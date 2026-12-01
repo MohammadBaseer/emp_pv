@@ -307,9 +307,9 @@ button { cursor: pointer; }
 .editor-toolbar .tb:hover { background: var(--bg-surface); color: var(--text); }
 .editor-toolbar .tb svg { width: 17px; height: 17px; }
 .editor-area { border-radius: 0 0 12px 12px; min-height: 360px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
-.md h1 { font-size: 34px; letter-spacing: -0.02em; margin: 6px 0 18px; color: var(--text-strong); }
-.md h2 { font-size: 22px; margin: 26px 0 10px; color: var(--text-strong); font-weight: 600; }
-.md h3 { font-size: 17px; margin: 20px 0 8px; }
+.md .md-h1 { font-size: 34px; letter-spacing: -0.02em; margin: 6px 0 18px; color: var(--text-strong); font-weight: 700; }
+.md .md-h2 { font-size: 22px; margin: 26px 0 10px; color: var(--text-strong); font-weight: 600; }
+.md .md-h3 { font-size: 17px; margin: 20px 0 8px; font-weight: 600; }
 .md p { margin: 0 0 12px; }
 .md ul, .md ol { margin: 0 0 12px; padding-left: 22px; }
 .md li { margin-bottom: 8px; }

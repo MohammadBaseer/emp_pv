@@ -172,9 +172,10 @@ export function Markdown({ source }: { source: string }) {
     <div className="md">
       {parseMarkdown(source).map((b, i) => {
         switch (b.type) {
-          case "h1": return <h1 key={i}><Inline text={b.text} /></h1>;
-          case "h2": return <h2 key={i}><Inline text={b.text} /></h2>;
-          case "h3": return <h3 key={i}><Inline text={b.text} /></h3>;
+          // Headings are shifted down one level so embedded Markdown never adds a second <h1> to the page.
+          case "h1": return <h2 key={i} className="md-h1"><Inline text={b.text} /></h2>;
+          case "h2": return <h3 key={i} className="md-h2"><Inline text={b.text} /></h3>;
+          case "h3": return <h4 key={i} className="md-h3"><Inline text={b.text} /></h4>;
           case "quote": return <blockquote key={i}><Inline text={b.text} /></blockquote>;
           case "p": return <p key={i}><Inline text={b.text} /></p>;
           case "ul": return <ul key={i}>{b.items.map((it, j) => <li key={j}><Inline text={it} /></li>)}</ul>;

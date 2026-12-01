@@ -41,6 +41,7 @@ test("hire wizard validates each step and adds the employee to the team", async 
   await expect(page.getByText("Keep the FAQ up to date.")).toBeVisible();
   await page.getByRole("button", { name: /Approve job description & hire/ }).click();
 
+  await expect(page).toHaveURL(/\/p\/northstar\/employees\/emp-/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mila");
   await expect(page.getByText(/Joined the Northstar team as Customer Support Agent after Alex approved job description version 1/)).toBeVisible();
   await page.getByRole("navigation").getByRole("link", { name: "Your team" }).click();

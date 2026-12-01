@@ -58,7 +58,7 @@ test("pages render without console errors", async ({ page }) => {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   for (const path of ["", "/team", "/kanban", "/employees", "/employees/nadia", "/employees/quinn", "/employees/new", "/approvals", "/activity", "/calendar"]) {
     await page.goto(`/p/northstar${path}`);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1); // one h1 per page
   }
   expect(errors).toEqual([]);
 });
