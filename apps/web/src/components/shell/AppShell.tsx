@@ -1,0 +1,122 @@
+"use client";
+
+import clsx from "clsx";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import {
+  LuActivity, LuBell, LuBookOpen, LuCalendarDays, LuColumns3, LuFileText, LuInbox, LuLayoutDashboard, LuLogOut,
+  LuNetwork, LuOctagonX, LuPanelLeftClose, LuPanelLeftOpen, LuPlug, LuRotateCcw, LuShieldCheck, LuSparkles, LuUsers,
+} from "react-icons/lu";
+import { ConversationPanel } from "@/features/conversation/ConversationPanel";
+import { routes } from "@/lib/routes";
+import { pendingApprovals } from "@/lib/selectors";
+import { actions, useAppState } from "@/lib/store";
+import { ui, useUI } from "@/lib/ui-store";
+import { ConfirmDialog, Toaster, toast } from "../ui";
+
+export function AppShell({ projectId, children }: { projectId: string; children: ReactNode }) {
+  const state = useAppState();
+  const { conversationId, sidebarCollapsed } = useUI();
+  const pathname = usePathname() ?? "";
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const approvals = pendingApprovals(state).length;
+  const unread = state.notifications.filter((n) => !n.read).length;
+
+  const main = [
+    { href: routes.dashboard(projectId), label: "Dashboard", icon: <LuLayoutDashboard />, exact: true },
+    { href: routes.team(projectId), label: "Your team", icon: <LuNetwork /> },
+    { href: routes.kanban(projectId), label: "Kanban", icon: <LuColumns3 /> },
+    { href: routes.feedback(projectId), label: "Feedback", icon: <LuInbox /> },
+    { href: routes.calendar(projectId), label: "Team calendar", icon: <LuCalendarDays /> },
+    { href: routes.jobDescriptions(projectId), label: "Job descriptions", icon: <LuFileText /> },
+    { href: routes.employees(projectId), label: "AI employees", icon: <LuUsers /> },
+    { href: routes.tools(projectId), label: "Tools", icon: <LuPlug /> },
+  ];
+  const oversight = [
+    { href: routes.approvals(projectId), label: "Approvals", icon: <LuShieldCheck />, badge: approvals },
+    { href: routes.activity(projectId), label: "Activity", icon: <LuActivity /> },
+    { href: routes.knowledge(projectId), label: "Knowledge", icon: <LuBookOpen /> },
+  ];
+  const isActive = (href: string, exact?: boolean) => (exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
+
+  const navItem = (n: { href: string; label: string; icon: ReactNode; exact?: boolean; badge?: number }) => (
+    <Link key={n.href} href={n.href} className={clsx("nav-item", isActive(n.href, n.exact) && "active")} aria-current={isActive(n.href, n.exact) ? "page" : undefined} title={sidebarCollapsed ? n.label : undefined}>
+      {n.icon}
+      <span className="nav-label">{n.label}</span>
+      {!!n.badge && <span className="nav-badge" aria-label={`${n.badge} pending`}>{n.badge}</span>}
+    </Link>
+  );
+
+  return (
+    <div className="shell">
+      <aside className={clsx("sidebar", sidebarCollapsed && "collapsed")} aria-label="Main navigation">
+        <div className="brand">
+          <span className="brand-logo"><LuSparkles size={20} /></span>
+          <div className="brand-text">
+            <div className="brand-name">{state.project.name}</div>
+            <div className="overline" style={{ fontSize: 10.5 }}>Project · AI team</div>
+          </div>
+          <button className="collapse-btn" onClick={ui.toggleSidebar} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
+            {sidebarCollapsed ? <LuPanelLeftOpen size={18} /> : <LuPanelLeftClose size={18} />}
+          </button>
+        </div>
+        <nav className="nav">
+          {main.map(navItem)}
+          <div className="nav-section overline">Oversight</div>
+          {oversight.map(navItem)}
+        </nav>
+        <div className="account">
+          {menuOpen && (
+            <div className="menu" role="menu">
+              <button role="menuitem" onClick={() => { actions.markNotificationsRead(); setMenuOpen(false); }}>
+                <LuBell size={16} /> Mark {unread} notifications read
+              </button>
+              <button role="menuitem" onClick={() => { setMenuOpen(false); actions.setKillSwitch(!state.killSwitch); toast(state.killSwitch ? "Employees can work again" : "All employees stopped"); }}>
+                <LuOctagonX size={16} /> {state.killSwitch ? "Turn kill switch off" : "Stop all employees"}
+              </button>
+              <button role="menuitem" onClick={() => { setMenuOpen(false); setConfirmReset(true); }}>
+                <LuRotateCcw size={16} /> Reset demo data
+              </button>
+              <button role="menuitem" onClick={() => router.push(routes.login())}>
+                <LuLogOut size={16} /> Sign out
+              </button>
+            </div>
+          )}
+          <button className="account-btn" onClick={() => setMenuOpen((v) => !v)} aria-haspopup="menu" aria-expanded={menuOpen}>
+            <span className="avatar" style={{ width: 34, height: 34, fontSize: 13, background: "#2a2a35", boxShadow: "none" }}>{state.user.name[0]}</span>
+            <span className="account-text" style={{ minWidth: 0 }}>
+              <span style={{ display: "block", fontWeight: 600, color: "var(--text-strong)" }}>{state.user.name}</span>
+              <span className="small faint">Demo workspace{unread ? ` · ${unread} new` : ""}</span>
+            </span>
+          </button>
+        </div>
+      </aside>
+      <div className="main">
+        <main className="content" id="main">
+          {state.killSwitch && (
+            <div className="killswitch-banner" role="alert">
+              <LuOctagonX /> All AI employees are stopped. No runs will start until you turn the kill switch off.
+              <button className="btn btn-sm btn-secondary" style={{ marginLeft: "auto" }} onClick={() => actions.setKillSwitch(false)}>Turn off</button>
+            </div>
+          )}
+          {children}
+        </main>
+        {conversationId && <ConversationPanel key={conversationId} conversationId={conversationId} projectId={projectId} />}
+      </div>
+      {confirmReset && (
+        <ConfirmDialog
+          title="Reset demo data?"
+          body="This restores the sample team, tasks and conversations. Changes you made in this browser are lost."
+          confirmLabel="Reset"
+          danger
+          onCancel={() => setConfirmReset(false)}
+          onConfirm={() => { actions.resetDemo(); ui.closeConversation(); setConfirmReset(false); toast("Demo data reset"); }}
+        />
+      )}
+      <Toaster />
+    </div>
+  );
+}

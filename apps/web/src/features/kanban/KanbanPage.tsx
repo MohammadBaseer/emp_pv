@@ -1,0 +1,284 @@
+"use client";
+
+import clsx from "clsx";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  LuCircleAlert, LuCircleCheck, LuGitBranch, LuListChecks, LuPlay, LuPlus, LuSearch, LuShieldCheck, LuSquare, LuTrash2, LuWrench, LuX,
+} from "react-icons/lu";
+import { Avatar, ConfirmDialog, Modal, PageHeader, TimeAgo, toast, useEscape, Waveform } from "@/components/ui";
+import { formatDate, formatDateTime, money } from "@/lib/format";
+import { routes } from "@/lib/routes";
+import { activeRun, byId, STATUS_LABEL, TASK_COLUMNS, taskKey } from "@/lib/selectors";
+import { actions, useAppState } from "@/lib/store";
+import type { AppState, Priority, RunStep, Task, TaskStatus } from "@/lib/types";
+
+const PRIORITIES: Priority[] = ["none", "low", "medium", "high", "urgent"];
+
+export function KanbanPage({ projectId, initialTaskId }: { projectId: string; initialTaskId?: string }) {
+  const state = useAppState();
+  const router = useRouter();
+  const [openId, setOpenId] = useState<string | undefined>(initialTaskId);
+  const [creating, setCreating] = useState<TaskStatus | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [over, setOver] = useState<TaskStatus | null>(null);
+  const [q, setQ] = useState("");
+  const [assignee, setAssignee] = useState("");
+
+  const open = (id?: string) => {
+    setOpenId(id);
+    router.replace(id ? `${routes.kanban(projectId)}?task=${id}` : routes.kanban(projectId));
+  };
+  const visible = useMemo(
+    () => state.tasks.filter((t) => (!q || t.title.toLowerCase().includes(q.toLowerCase())) && (!assignee || (assignee === "none" ? !t.assigneeId : t.assigneeId === assignee))),
+    [state.tasks, q, assignee],
+  );
+  const columns = TASK_COLUMNS.map((c) => ({
+    ...c,
+    tasks: visible.filter((t) => t.status === c.status || (c.status === "todo" && t.status === "failed")).sort((a, b) => a.order - b.order),
+  }));
+  const assignees = state.employees.filter((e) => e.status !== "fired");
+  const openTask = state.tasks.find((t) => t.id === openId);
+
+  const drop = (status: TaskStatus) => {
+    if (dragId) {
+      const t = state.tasks.find((x) => x.id === dragId);
+      actions.moveTask(dragId, status);
+      if (t && status === "in_progress" && !t.assigneeId) toast("Assign the task so an employee can work on it", "error");
+    }
+    setDragId(null);
+    setOver(null);
+  };
+
+  return (
+    <>
+      <PageHeader
+        crumb={`${state.project.name} / Sprint ${String(state.project.sprint).padStart(2, "0")}`}
+        title="Kanban"
+        subtitle="Drag a card to In progress and its AI assignee starts working on it."
+        actions={<button className="btn btn-primary" onClick={() => setCreating("todo")}><LuPlus /> New task</button>}
+      />
+      <div className="row" style={{ marginBottom: 16, flexWrap: "wrap" }}>
+        <div className="search" style={{ width: 260 }}><LuSearch /><input className="input" aria-label="Search tasks" placeholder="Search tasks" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <select className="select" aria-label="Filter by assignee" style={{ width: 220 }} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+          <option value="">All assignees</option>
+          <option value="none">Unassigned</option>
+          {assignees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+        </select>
+      </div>
+      <div className="board" data-testid="board">
+        {columns.map((col) => (
+          <section
+            key={col.status}
+            className={clsx("column", over === col.status && "drop")}
+            aria-label={col.label}
+            data-testid={`column-${col.status}`}
+            onDragOver={(e) => { e.preventDefault(); setOver(col.status); }}
+            onDragLeave={() => setOver((o) => (o === col.status ? null : o))}
+            onDrop={(e) => { e.preventDefault(); drop(col.status); }}
+          >
+            <div className="column-head">
+              {col.label}<span className="badge">{col.tasks.length}</span>
+              <button className="btn btn-ghost btn-sm" style={{ marginLeft: "auto", padding: 4 }} aria-label={`Add task to ${col.label}`} onClick={() => setCreating(col.status)}><LuPlus /></button>
+            </div>
+            {col.tasks.map((t) => <TaskCard key={t.id} t={t} state={state} onOpen={() => open(t.id)} onDragStart={() => setDragId(t.id)} />)}
+            {col.tasks.length === 0 && <p className="small faint" style={{ textAlign: "center", padding: "24px 0" }}>Drop tasks here</p>}
+          </section>
+        ))}
+      </div>
+      {creating && <NewTaskDialog state={state} initialStatus={creating} onClose={() => setCreating(null)} />}
+      {openTask && <TaskDrawer task={openTask} state={state} projectId={projectId} onClose={() => open(undefined)} />}
+    </>
+  );
+}
+
+function TaskCard({ t, state, onOpen, onDragStart }: { t: Task; state: AppState; onOpen: () => void; onDragStart: () => void }) {
+  const e = byId(state, t.assigneeId);
+  const run = activeRun(t);
+  return (
+    <button className={clsx("task-card", t.status === "failed" && "failed")} draggable onDragStart={(ev) => { ev.dataTransfer.setData("text/plain", t.id); onDragStart(); }} onClick={onOpen} data-testid={`task-${t.number}`}>
+      <div className="task-meta">
+        <span>{taskKey(state, t)}</span>
+        {t.priority !== "none" && <span className={clsx("prio", t.priority)}>{t.priority}</span>}
+        {t.status === "failed" && <span className="badge danger">Failed</span>}
+        {t.status === "waiting_approval" && <LuShieldCheck color="var(--warning)" aria-label="Waiting for approval" />}
+      </div>
+      <div className="t-title">{t.title}</div>
+      <div className="task-meta">
+        {e ? <><Avatar employee={e} size={22} /> {e.name}</> : <span className="faint">Unassigned</span>}
+        <span className="spacer" />
+        {run?.status === "running" ? <Waveform seed={t.id} mode="live" count={10} /> : t.dueAt ? <span suppressHydrationWarning>Due {formatDate(t.dueAt)}</span> : null}
+      </div>
+    </button>
+  );
+}
+
+function NewTaskDialog({ state, initialStatus, onClose }: { state: AppState; initialStatus: TaskStatus; onClose: () => void }) {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [assigneeId, setAssigneeId] = useState("");
+  const [priority, setPriority] = useState<Priority>("medium");
+  const [due, setDue] = useState("");
+  const [startNow, setStartNow] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const active = state.employees.filter((e) => e.status === "active");
+  const submit = () => {
+    setTouched(true);
+    if (!title.trim()) return;
+    const id = actions.createTask({ title, description, assigneeId: assigneeId || undefined, priority, status: initialStatus, dueAt: due ? new Date(`${due}T17:00:00`).getTime() : undefined });
+    if (startNow && assigneeId) {
+      const r = actions.startRun(id);
+      if (r.error) toast(r.error, "error");
+    }
+    toast("Task created");
+    onClose();
+  };
+  return (
+    <Modal title="New task" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={submit}>Create task</button></>}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <div className="field">
+          <label htmlFor="task-title">Title</label>
+          <input id="task-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+          {touched && !title.trim() && <span className="error-text">A title is required.</span>}
+        </div>
+        <div className="field"><label htmlFor="task-desc">Description</label><textarea id="task-desc" className="textarea" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What does done look like?" /></div>
+        <div className="grid grid-3">
+          <div className="field"><label htmlFor="task-assignee">Assignee</label>
+            <select id="task-assignee" className="select" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
+              <option value="">Unassigned</option>
+              {active.map((e) => <option key={e.id} value={e.id}>{e.name}{e.kind === "subagent" ? ` (${e.specialty})` : ""}</option>)}
+            </select>
+          </div>
+          <div className="field"><label htmlFor="task-priority">Priority</label>
+            <select id="task-priority" className="select" value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>{PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}</select>
+          </div>
+          <div className="field"><label htmlFor="task-due">Due date</label><input id="task-due" type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></div>
+        </div>
+        <label className="row small"><input type="checkbox" checked={startNow} disabled={!assigneeId} onChange={(e) => setStartNow(e.target.checked)} /> Start work right away</label>
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}
+
+const STEP_ICON: Record<RunStep["type"], ReactNode> = {
+  plan: <LuListChecks />, tool_call: <LuWrench />, approval: <LuShieldCheck />, delegate: <LuGitBranch />, result: <LuCircleCheck />, error: <LuCircleAlert />,
+};
+
+function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: AppState; projectId: string; onClose: () => void }) {
+  const [comment, setComment] = useState("");
+  const [changes, setChanges] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [title, setTitle] = useState(task.title);
+  const [desc, setDesc] = useState(task.description);
+  const e = byId(state, task.assigneeId);
+  const run = activeRun(task);
+  const approval = state.approvals.find((a) => a.taskId === task.id && a.status === "pending");
+  const assignees = state.employees.filter((x) => x.status === "active" || x.id === task.assigneeId);
+  const start = () => {
+    const r = actions.startRun(task.id);
+    if (r.error) toast(r.error, "error");
+  };
+  const runs = [...task.runs].reverse();
+  useEscape(onClose);
+
+  return (
+    <div className="overlay" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label={`Task ${taskKey(state, task)}`}>
+        <div className="row" style={{ marginBottom: 12 }}>
+          <span className="overline">{taskKey(state, task)} · {STATUS_LABEL[task.status]}</span>
+          <button className="btn btn-ghost btn-sm" style={{ marginLeft: "auto" }} aria-label="Close task" onClick={onClose}><LuX /></button>
+        </div>
+        <input aria-label="Task title" className="input" style={{ fontSize: 22, fontWeight: 700, border: "1px solid transparent", padding: "6px 8px", marginLeft: -8 }} value={title} onChange={(ev) => setTitle(ev.target.value)} onBlur={() => title.trim() && title !== task.title && actions.updateTask(task.id, { title: title.trim() })} />
+
+        <div className="grid grid-3" style={{ margin: "16px 0" }}>
+          <div className="field"><label htmlFor="d-status">Status</label>
+            <select id="d-status" className="select" value={task.status} onChange={(ev) => actions.moveTask(task.id, ev.target.value as TaskStatus)}>
+              {(Object.keys(STATUS_LABEL) as TaskStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+            </select>
+          </div>
+          <div className="field"><label htmlFor="d-assignee">Assignee</label>
+            <select id="d-assignee" className="select" value={task.assigneeId ?? ""} disabled={!!run} onChange={(ev) => actions.updateTask(task.id, { assigneeId: ev.target.value || undefined })}>
+              <option value="">Unassigned</option>
+              {assignees.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </div>
+          <div className="field"><label htmlFor="d-priority">Priority</label>
+            <select id="d-priority" className="select" value={task.priority} onChange={(ev) => actions.updateTask(task.id, { priority: ev.target.value as Priority })}>{PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}</select>
+          </div>
+        </div>
+
+        <div className="card card-pad" style={{ background: "var(--primary-50)", boxShadow: "none", marginBottom: 18 }}>
+          <div className="row" style={{ flexWrap: "wrap" }}>
+            {e ? <><Avatar employee={e} size={30} /><strong>{e.name}</strong></> : <span className="muted">Assign an AI employee to run this task.</span>}
+            <span className="spacer" />
+            {run?.status === "running" && <><Waveform seed={task.id} mode="live" count={12} /><button className="btn btn-secondary btn-sm" onClick={() => actions.cancelRun(task.id)}><LuSquare /> Cancel run</button></>}
+            {approval && <Link className="btn btn-primary btn-sm" href={routes.approvals(projectId)}><LuShieldCheck /> Review approval</Link>}
+            {!run && task.status !== "done" && task.status !== "needs_review" && (
+              <button className="btn btn-primary btn-sm" disabled={!e} onClick={start}><LuPlay /> {task.runs.length ? "Retry" : "Start work"}</button>
+            )}
+          </div>
+          {task.status === "needs_review" && (
+            <div className="stack" style={{ marginTop: 14 }}>
+              <textarea aria-label="Feedback for changes" className="textarea" style={{ minHeight: 60 }} placeholder="Optional: what should change?" value={changes} onChange={(ev) => setChanges(ev.target.value)} />
+              <div className="row" style={{ justifyContent: "flex-end" }}>
+                <button className="btn btn-secondary btn-sm" onClick={() => { actions.reviewTask(task.id, "changes", changes); setChanges(""); toast("Sent back with your feedback"); }}>Request changes</button>
+                <button className="btn btn-primary btn-sm" onClick={() => { actions.reviewTask(task.id, "accept"); toast("Task accepted"); }}><LuCircleCheck /> Accept</button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="field" style={{ marginBottom: 22 }}>
+          <label htmlFor="d-desc">Description</label>
+          <textarea id="d-desc" className="textarea" value={desc} onChange={(ev) => setDesc(ev.target.value)} onBlur={() => desc !== task.description && actions.updateTask(task.id, { description: desc })} />
+        </div>
+
+        <h3 style={{ margin: "0 0 10px", fontSize: 17 }}>Runs</h3>
+        {runs.length === 0 && <p className="small muted">No runs yet.</p>}
+        {runs.map((r, i) => (
+          <div key={r.id} className="card card-pad" style={{ marginBottom: 12 }} data-testid="run">
+            <div className="row small muted" style={{ marginBottom: 6 }}>
+              <strong style={{ color: "var(--text-strong)" }}>Attempt {runs.length - i}</strong>
+              <span className={clsx("badge", r.status === "succeeded" && "success", r.status === "failed" && "danger", r.status === "waiting_approval" && "warning", r.status === "running" && "primary")}>{r.status.replace("_", " ")}</span>
+              <span className="spacer" />
+              <span suppressHydrationWarning>{formatDateTime(r.startedAt)}</span>
+              {r.costCents > 0 && <span>{money(r.costCents)}</span>}
+            </div>
+            <ul className="steps">
+              {r.steps.map((s) => (
+                <li key={s.id}>
+                  <span className={clsx("step-icon", s.type)}>{STEP_ICON[s.type]}</span>
+                  <div><div style={{ fontWeight: 500 }}>{s.label}</div>{s.detail && <div className="small muted mono" style={{ whiteSpace: "pre-wrap" }}>{s.detail}</div>}</div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+
+        <h3 style={{ margin: "22px 0 10px", fontSize: 17 }}>Comments</h3>
+        {task.comments.map((c) => (
+          <div key={c.id} className="list-row" style={{ padding: "10px 0" }}>
+            <strong>{c.author === "user" ? state.user.name : byId(state, c.author)?.name}</strong>
+            <span style={{ flex: 1 }}>{c.body}</span>
+            <span className="small faint"><TimeAgo at={c.at} /></span>
+          </div>
+        ))}
+        <form className="row" style={{ marginTop: 10 }} onSubmit={(ev) => { ev.preventDefault(); if (comment.trim()) { actions.addComment(task.id, comment); setComment(""); } }}>
+          <input className="input" aria-label="Add a comment" placeholder="Add a comment" value={comment} onChange={(ev) => setComment(ev.target.value)} />
+          <button className="btn btn-secondary" type="submit" disabled={!comment.trim()}>Comment</button>
+        </form>
+
+        <div className="row" style={{ marginTop: 32 }}>
+          <span className="small faint" suppressHydrationWarning>Created {formatDateTime(task.createdAt)} · source: {task.source}</span>
+          <button className="btn btn-ghost btn-sm" style={{ marginLeft: "auto", color: "var(--danger)" }} onClick={() => setConfirmDelete(true)}><LuTrash2 /> Delete</button>
+        </div>
+        {confirmDelete && (
+          <ConfirmDialog title="Delete this task?" body="The task, its runs and comments are removed. This can't be undone." confirmLabel="Delete task" danger onCancel={() => setConfirmDelete(false)}
+            onConfirm={() => { actions.deleteTask(task.id); onClose(); toast("Task deleted"); }} />
+        )}
+      </aside>
+    </div>
+  );
+}

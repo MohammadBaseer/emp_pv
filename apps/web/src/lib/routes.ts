@@ -1,0 +1,17 @@
+export const routes = {
+  login: () => "/login",
+  dashboard: (p: string) => `/p/${p}`,
+  team: (p: string) => `/p/${p}/team`,
+  kanban: (p: string) => `/p/${p}/kanban`,
+  feedback: (p: string) => `/p/${p}/feedback`,
+  calendar: (p: string) => `/p/${p}/calendar`,
+  jobDescriptions: (p: string) => `/p/${p}/job-descriptions`,
+  jobDescription: (p: string, id: string) => `/p/${p}/job-descriptions/${id}`,
+  employees: (p: string) => `/p/${p}/employees`,
+  hire: (p: string) => `/p/${p}/employees/new`,
+  employee: (p: string, id: string, tab?: string) => `/p/${p}/employees/${id}${tab ? `?tab=${tab}` : ""}`,
+  tools: (p: string) => `/p/${p}/tools`,
+  approvals: (p: string) => `/p/${p}/approvals`,
+  activity: (p: string) => `/p/${p}/activity`,
+  knowledge: (p: string) => `/p/${p}/knowledge`,
+};

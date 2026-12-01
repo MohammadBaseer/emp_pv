@@ -1,0 +1,114 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { LuArchive, LuPlus, LuSearch, LuUsers } from "react-icons/lu";
+import { AppTile, Avatar, ConfirmDialog, EmptyState, PageHeader, StatusLabel, TimeAgo, toast } from "@/components/ui";
+import { money, plural } from "@/lib/format";
+import { routes } from "@/lib/routes";
+import { grantsFor, OPEN } from "./shared";
+import { actions, useAppState } from "@/lib/store";
+import type { EmployeeStatus } from "@/lib/types";
+
+type Filter = "all" | EmployeeStatus;
+
+export function EmployeesPage({ projectId }: { projectId: string }) {
+  const state = useAppState();
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [showSubagents, setShowSubagents] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+
+  const teammates = state.employees.filter((e) => e.kind === "teammate");
+  const fired = teammates.filter((e) => e.status === "fired").length;
+  const openChats = state.conversations.filter((c) => !c.archived).length;
+  const rows = useMemo(
+    () => state.employees
+      .filter((e) => showSubagents || e.kind === "teammate")
+      .filter((e) => filter === "all" || e.status === filter)
+      .filter((e) => !q || `${e.name} ${e.title}`.toLowerCase().includes(q.toLowerCase()))
+      .sort((a, b) => Number(a.status === "fired") - Number(b.status === "fired")),
+    [state.employees, showSubagents, filter, q],
+  );
+
+  return (
+    <>
+      <PageHeader
+        crumb={`${state.project.name} / AI employees`}
+        title="Your people. Their context."
+        subtitle="Roles, activity and the knowledge that stays with each teammate."
+        actions={
+          <>
+            <button className="btn btn-secondary" disabled={!openChats} onClick={() => setConfirmArchive(true)}><LuArchive /> Archive all chats ({openChats})</button>
+            <span className="pill">{plural(teammates.length - fired, "teammate")} · {fired} fired</span>
+            <Link href={routes.hire(projectId)} className="btn btn-primary"><LuPlus /> Hire employee</Link>
+          </>
+        }
+      />
+      <div className="row" style={{ marginBottom: 16, flexWrap: "wrap" }}>
+        <div className="search" style={{ width: 280 }}>
+          <LuSearch />
+          <input className="input" placeholder="Search employees" aria-label="Search employees" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div className="chip-group" role="group" aria-label="Filter by status">
+          {(["all", "active", "paused", "fired"] as Filter[]).map((f) => (
+            <button key={f} className="chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f[0].toUpperCase() + f.slice(1)}</button>
+          ))}
+        </div>
+        <label className="row small muted" style={{ marginLeft: "auto", gap: 8 }}>
+          <input type="checkbox" checked={showSubagents} onChange={(e) => setShowSubagents(e.target.checked)} /> Show subagents
+        </label>
+      </div>
+      <div className="card" style={{ overflowX: "auto" }}>
+        {rows.length === 0 ? (
+          <EmptyState icon={<LuUsers />} title="No employees match" body="Try a different search or filter." />
+        ) : (
+          <table className="table">
+            <thead>
+              <tr><th>Name</th><th>Title</th><th>Last worked</th><th>Activity signal</th><th>Tools</th><th>Spend</th><th>Open tasks</th><th><span className="sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody>
+              {rows.map((e) => {
+                const tools = grantsFor(state, e.id).map((g) => state.integrations.find((i) => i.id === g.integrationId)!);
+                const allTools = state.grants.filter((g) => g.employeeId === e.id).map((g) => state.integrations.find((i) => i.id === g.integrationId)!);
+                const shown = e.status === "fired" ? allTools : tools;
+                const open = state.tasks.filter((t) => t.assigneeId === e.id && OPEN.includes(t.status)).length;
+                return (
+                  <tr key={e.id} className={e.status === "fired" ? "dim" : undefined} data-testid={`employee-row-${e.id}`}>
+                    <td><div className="row" style={{ gap: 14 }}><Avatar employee={e} size={42} /><strong style={{ color: e.status === "fired" ? undefined : "var(--text-strong)" }}>{e.name}</strong></div></td>
+                    <td>{e.title}</td>
+                    <td>
+                      {e.status === "fired" ? "Fired" : e.status === "paused" ? "Paused" : <TimeAgo at={e.lastWorkedAt} />}
+                      <div className="small faint">{e.status === "fired" ? "Not on the org chart" : e.focus || e.specialty}</div>
+                    </td>
+                    <td><StatusLabel employee={e} /></td>
+                    <td>
+                      <div className="tile-stack">
+                        {shown.slice(0, 4).map((i) => <AppTile key={i.id} integration={i} size="sm" />)}
+                        {shown.length > 4 && <span className="small muted">+{shown.length - 4}</span>}
+                        {shown.length === 0 && <span className="small faint">None</span>}
+                      </div>
+                    </td>
+                    <td className="small">{money(e.spentCents)} <span className="faint">/ {money(e.monthlyBudgetCents)}</span></td>
+                    <td>{open}</td>
+                    <td><Link className="btn btn-secondary btn-sm" href={routes.employee(projectId, e.id)}>Details</Link></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <p className="table-foot">Demo data · Activity is simulated · Changes are saved in this browser until the API is connected.</p>
+      {confirmArchive && (
+        <ConfirmDialog
+          title={`Archive all ${openChats} chats?`}
+          body="Every employee gets a fresh start. Archived chats stay readable in each profile's chat history."
+          confirmLabel="Archive all"
+          onCancel={() => setConfirmArchive(false)}
+          onConfirm={() => { actions.archiveAllChats(); setConfirmArchive(false); toast("All chats archived"); }}
+        />
+      )}
+    </>
+  );
+}
