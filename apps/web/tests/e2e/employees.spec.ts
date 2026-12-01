@@ -1,4 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** Next.js renders a hidden route announcer with role="alert"; match only the app's own alerts. */
+const appAlert = (page: Page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
+
 
 test("hire wizard validates each step and adds the employee to the team", async ({ page }) => {
   await page.goto("/p/northstar/employees");
@@ -6,15 +10,15 @@ test("hire wizard validates each step and adds the employee to the team", async 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hire an AI employee");
 
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Choose a role to start from.");
+  await expect(appAlert(page)).toHaveText("Choose a role to start from.");
   await page.getByRole("radio", { name: /Customer Support Agent/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
 
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Give your teammate a name.");
+  await expect(appAlert(page)).toHaveText("Give your teammate a name.");
   await page.getByLabel("Name").fill("Nadia");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Someone on the team already has this name.");
+  await expect(appAlert(page)).toHaveText("Someone on the team already has this name.");
   await page.getByLabel("Name").fill("Mila");
   await expect(page.getByLabel("Job title")).toHaveValue("Customer Support Agent");
   await page.getByRole("button", { name: "Continue" }).click();
@@ -29,7 +33,7 @@ test("hire wizard validates each step and adds the employee to the team", async 
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Monthly budget (USD)").fill("0");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Set a monthly budget above 0.");
+  await expect(appAlert(page)).toHaveText("Set a monthly budget above 0.");
   await page.getByLabel("Monthly budget (USD)").fill("75");
   await page.getByRole("button", { name: "Continue" }).click();
 

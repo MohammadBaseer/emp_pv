@@ -1,4 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** Next.js renders a hidden route announcer with role="alert"; match only the app's own alerts. */
+const appAlert = (page: Page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
+
 
 test("root redirects to the team page", async ({ page }) => {
   await page.goto("/");
@@ -42,7 +46,7 @@ test("login validates input and signs in", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Password").fill("short");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("alert")).toHaveText(/at least 8 characters/);
+  await expect(appAlert(page)).toHaveText(/at least 8 characters/);
   await page.getByLabel("Password").fill("long-enough-password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/p\/northstar\/team$/);

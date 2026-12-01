@@ -1,4 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** Next.js renders a hidden route announcer with role="alert"; match only the app's own alerts. */
+const appAlert = (page: Page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
+
 
 test("a task runs, waits for approval, and lands in review after approval", async ({ page }) => {
   await page.goto("/p/northstar/kanban");
@@ -96,12 +100,12 @@ test("the kill switch stops everyone and blocks new runs", async ({ page }) => {
   await page.goto("/p/northstar/kanban");
   await page.getByRole("button", { name: /Alex/ }).click();
   await page.getByRole("menuitem", { name: "Stop all employees" }).click();
-  await expect(page.getByRole("alert")).toContainText("All AI employees are stopped");
+  await expect(appAlert(page)).toContainText("All AI employees are stopped");
   await page.getByTestId("task-2").click();
   await page.getByRole("dialog", { name: "Task NS-2" }).getByRole("button", { name: "Start work" }).click();
   await expect(page.getByText("All employees are stopped (kill switch is on)")).toBeVisible();
   await page.getByRole("dialog", { name: "Task NS-2" }).getByRole("button", { name: "Close task" }).click();
-  await page.getByRole("alert").getByRole("button", { name: "Turn off" }).click();
+  await appAlert(page).getByRole("button", { name: "Turn off" }).click();
   await expect(page.getByText("All AI employees are stopped")).toHaveCount(0);
 });
 
