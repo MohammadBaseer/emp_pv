@@ -3,7 +3,8 @@ import { toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler } from "express";
 import type { Auth } from "./auth.js";
 import { employeeRoutes } from "./employees.js";
-import { checkOrigin, requireUser } from "./http.js";
+import { checkOrigin, requireUser, sendError } from "./http.js";
+import { invitationRoutes, isPlatformAdmin, publicInvitationRoutes } from "./invitations.js";
 import { listMemberships, organizationRoutes, type Db } from "./organizations.js";
 
 export interface AppOptions {
@@ -11,9 +12,24 @@ export interface AppOptions {
   db?: Db;
   /** Origins allowed to make changing requests. */
   allowedOrigins?: string[];
+  /**
+   * "invite_only" (default): people join through invitations; the public sign-up endpoint is closed.
+   * "open": anyone can create an account (phase 2, once billing and usage limits exist).
+   */
+  signupMode?: SignupMode;
+  /** Emails of platform administrators (case-insensitive). */
+  platformAdminEmails?: string[];
+  /** Web app origin, used in invitation links. */
+  webOrigin?: string;
 }
 
-export function createApp({ auth, db, allowedOrigins = [] }: AppOptions = {}) {
+export const SIGNUP_MODES = ["invite_only", "open"] as const;
+export type SignupMode = (typeof SIGNUP_MODES)[number];
+
+export function createApp({
+  auth, db, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000",
+}: AppOptions = {}) {
+  const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
   app.disable("x-powered-by");
 
@@ -22,6 +38,10 @@ export function createApp({ auth, db, allowedOrigins = [] }: AppOptions = {}) {
     res.setHeader("X-Request-Id", res.locals.requestId);
     next();
   });
+  // Closed before Better Auth sees it. Invitations create accounts server-side instead.
+  if (auth && signupMode === "invite_only") {
+    app.all("/api/auth/sign-up/*splat", (_req, res) => sendError(res, 403, "signup_closed", "Sign-up is by invitation only"));
+  }
   // Better Auth reads the raw body, so it is mounted before express.json().
   if (auth) app.all("/api/auth/*splat", toNodeHandler(auth));
   app.use(express.json());
@@ -31,17 +51,25 @@ export function createApp({ auth, db, allowedOrigins = [] }: AppOptions = {}) {
     res.json({ status: "ok" });
   });
 
+  // Public: lets the web app show or hide its sign-up page.
+  app.get("/api/v1/auth-config", (_req, res) => {
+    res.json({ signupMode });
+  });
+
   if (auth && db) {
+    app.use("/api/v1", checkOrigin(allowedOrigins), publicInvitationRoutes(db, { auth }));
+
     const api = express.Router();
     api.use(checkOrigin(allowedOrigins), requireUser(auth));
     api.get("/me", async (_req, res) => {
       const { id, email, name } = res.locals.user;
-      res.json({ id, email, name, organizations: await listMemberships(db, id) });
+      res.json({ id, email, name, isPlatformAdmin: isPlatformAdmin(adminEmails, email), organizations: await listMemberships(db, id) });
     });
     api.use(organizationRoutes(db));
     api.use(employeeRoutes(db));
+    api.use(invitationRoutes(db, { auth, webOrigin, platformAdminEmails: adminEmails }));
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
-    app.use("/api/v1", (req, res, next) => (/^\/(me|orgs)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
+    app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
   }
   app.use((_req, res) => {
     res.status(404).json({ error: { code: "not_found", message: "Route not found", requestId: res.locals.requestId } });

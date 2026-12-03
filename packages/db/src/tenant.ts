@@ -28,3 +28,29 @@ export function withUser<H extends PgQueryResultHKT, S extends Schema, T>(
     return work(tx as PgTransaction<H, S, ExtractTablesWithRelations<S>>);
   });
 }
+
+/** Runs `work` able to read only the invitation whose token hashes to `tokenHash` (and its organisation). */
+export function withInviteToken<H extends PgQueryResultHKT, S extends Schema, T>(
+  db: PgDatabase<H, S>,
+  tokenHash: string,
+  work: (tx: PgTransaction<H, S, ExtractTablesWithRelations<S>>) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.invite_token_hash', ${tokenHash}, true)`);
+    return work(tx as PgTransaction<H, S, ExtractTablesWithRelations<S>>);
+  });
+}
+
+/**
+ * Runs `work` able to read every organisation, membership and invitation (not write them).
+ * Only call this after checking that the signed-in user is a platform administrator.
+ */
+export function withPlatformAdmin<H extends PgQueryResultHKT, S extends Schema, T>(
+  db: PgDatabase<H, S>,
+  work: (tx: PgTransaction<H, S, ExtractTablesWithRelations<S>>) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.platform_admin', 'on', true)`);
+    return work(tx as PgTransaction<H, S, ExtractTablesWithRelations<S>>);
+  });
+}

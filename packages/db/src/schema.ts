@@ -133,3 +133,21 @@ export const aiEmployees = pgTable(
     index().on(t.projectId, t.status),
   ],
 );
+
+// Invitations into an organization. Only a SHA-256 hash of the link token is stored.
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    email: citext("email").notNull(),
+    role: orgRole("role").notNull().default("member"),
+    tokenHash: text("token_hash").notNull().unique(),
+    invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: timestamptz("expires_at").notNull(),
+    acceptedAt: timestamptz("accepted_at"),
+    revokedAt: timestamptz("revoked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.organizationId)],
+);

@@ -23,6 +23,7 @@
 | 14 | [14-estimates-and-team.md](14-estimates-and-team.md) | Time & team estimates |
 | 15 | [15-mvp-scope.md](15-mvp-scope.md) | MVP scope & acceptance scenarios |
 | 16 | [16-future-enhancements.md](16-future-enhancements.md) | Future roadmap |
+| 17 | [17-admin-controls-and-access.md](17-admin-controls-and-access.md) | Admin controls, user management, onboarding and access rules |
 
 Diagrams are Mermaid; they render on GitHub/GitLab and in VS Code with a Mermaid preview extension.
 

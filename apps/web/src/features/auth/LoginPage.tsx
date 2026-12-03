@@ -1,17 +1,23 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { LuSparkles } from "react-icons/lu";
+import { api, safeNext } from "@/lib/api";
 import { signIn } from "@/lib/auth";
 import { routes } from "@/lib/routes";
 
-export function LoginPage() {
+export function LoginPage({ next }: { next?: string } = {}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [signupOpen, setSignupOpen] = useState(false);
+  useEffect(() => {
+    api<{ signupMode: string }>("/auth-config").then((r) => setSignupOpen(r.signupMode === "open"), () => setSignupOpen(false));
+  }, []);
   const submit = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter a valid email address.");
     if (!password) return setError("Enter your password.");
@@ -22,7 +28,7 @@ export function LoginPage() {
       setBusy(false);
       return setError(failure);
     }
-    router.push("/start");
+    router.push(safeNext(next) ?? "/start");
   };
   return (
     <div className="auth-wrap">
@@ -38,6 +44,9 @@ export function LoginPage() {
           <div className="field"><label htmlFor="password">Password</label><input id="password" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
           {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
           <button className="btn btn-primary" type="submit" disabled={busy}>Sign in</button>
+          <p className="small muted" style={{ margin: 0, textAlign: "center" }}>
+            {signupOpen ? <>New here? <Link className="link-btn" href={routes.signup()}>Create an account</Link></> : "Got an invitation? Open the link you received."}
+          </p>
           <p className="small faint" style={{ margin: 0, textAlign: "center" }}>Teams are saved to the database; other features are not connected yet.</p>
         </form>
       </div>

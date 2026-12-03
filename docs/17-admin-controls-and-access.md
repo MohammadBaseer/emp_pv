@@ -1,0 +1,201 @@
+# 17 — Admin Controls, User Management and Access Rules
+
+This document adds what the original blueprint did not cover: **who controls what**, how customers get access, and the rules (conditions) the platform enforces. It extends [03 — features](03-feature-list-and-functional-requirements.md) and [12 — security](12-security-requirements.md).
+
+Status legend: ✅ built · 🟡 next · ⬜ later.
+
+---
+
+## 1. Two levels of administration
+
+| Level | Who | Controls | Where |
+|---|---|---|---|
+| **Platform admin** | You (the company running Crew) | All customers, all users, plans and limits, terms, AI and integration policies, platform settings | `/admin` |
+| **Organization admin** | Each customer's owners and admins | Their own members, projects, AI employees, tools, budgets, security settings | Members page and organization settings inside the app |
+
+Platform admins **do not** become members of customer organizations and do not see customer work by default (see §6.4, support access).
+
+## 2. Onboarding: hybrid (decided)
+
+| Phase | How people get in | Switch |
+|---|---|---|
+| **Phase 1 — invite-only (now)** | Platform admin creates a customer organization and invites its owner. Owners and admins invite their own team. Public sign-up is closed. | `SIGNUP_MODE=invite_only` (default) ✅ |
+| **Phase 2 — open sign-up** | Anyone signs up, creates an organization, starts a trial. Requires email verification, billing, plan limits and terms acceptance first. | `SIGNUP_MODE=open` ✅ switch exists; prerequisites 🟡⬜ |
+
+Invitation rules (✅ built):
+- Link token: 32 random bytes; only its SHA-256 hash is stored. The link is shown once.
+- Valid for **7 days**, **single use**, can be **withdrawn**; inviting the same email again replaces the old link.
+- Only **admins and owners** invite; only **owners** invite owners.
+- An existing account must **sign in as the invited email** to accept; a new person sets name and password (≥ 12 characters).
+- No email service yet: the inviter copies the link. 🟡 Send invitation emails automatically.
+
+## 3. Platform admin panel (`/admin`)
+
+### 3.1 Customers (organizations)
+| Control | Status |
+|---|---|
+| List all organizations with plan, member count, pending invitations, created date | ✅ |
+| Create organization for a customer + owner invitation | ✅ |
+| Organization detail page: members, projects, AI employees, usage, invoices, audit trail | 🟡 |
+| Change plan, trial end date, and per-organization limit overrides | 🟡 |
+| Resend or withdraw the owner invitation; invite an additional owner | 🟡 |
+| **Suspend / reactivate** organization (see §5.3 for effects) | 🟡 |
+| Delete organization (30-day grace period, then permanent; export first) | ⬜ |
+| Search and filter (name, plan, status, created, spend) | 🟡 |
+
+### 3.2 Users (all people on the platform)
+| Control | Status |
+|---|---|
+| Search users by email/name; see their organizations and roles, last sign-in, 2FA status | 🟡 |
+| **Disable / enable** an account (blocks sign-in everywhere, ends all sessions) | 🟡 |
+| **Sign out everywhere** (revoke all sessions) | 🟡 |
+| Send a password-reset link (admins never see or set passwords) | 🟡 (needs email) |
+| Remove a user from an organization (e.g. on a customer's request) | 🟡 |
+| Delete a user and their personal data (GDPR request); organization data stays with the organization | ⬜ |
+| Sign-in history (time, IP, device) per user | ⬜ |
+
+### 3.3 Plans, limits and usage
+| Control | Status |
+|---|---|
+| Plan catalogue: AI employees per organization, projects, members, monthly AI credit, voice minutes, computer hours, integrations | ⬜ |
+| Per-organization overrides of any limit | ⬜ |
+| Usage and cost per organization (LLM tokens, voice, computers) vs. what they pay → margin | ⬜ |
+| Alerts: organization near limit, unusual spend spike (> 3× daily average) | ⬜ |
+| Billing (Stripe): subscriptions, invoices, failed payments → automatic grace period then suspension | ⬜ |
+
+### 3.4 AI and integrations policy
+| Control | Status |
+|---|---|
+| Allowed AI models per plan; default model | ⬜ |
+| **Global kill switch** (stop every AI employee on the platform) and per-organization kill switch | ⬜ (per-project switch exists in the demo UI) |
+| Integration catalogue: which apps / MCP servers customers may connect; block a misbehaving integration | ⬜ |
+| Default approval rules for new AI employees (e.g. always ask before external actions on the trial plan) | ⬜ |
+
+### 3.5 Terms, privacy and legal conditions
+| Control | Status |
+|---|---|
+| Publish Terms of Service and Privacy Policy **versions** (text, date, version number) | ⬜ |
+| Users must **accept the current terms** when they sign up or accept an invitation; acceptance is recorded (user, version, time, IP) | ⬜ |
+| When terms change: users must re-accept at next sign-in (material change) or are notified (minor change) | ⬜ |
+| Data Processing Agreement (DPA) acceptance per organization (business customers, GDPR) | ⬜ |
+| Acceptable-use rules for AI employees (no spam, no illegal content) referenced in the terms | ⬜ |
+
+### 3.6 Platform settings, security and audit
+| Control | Status |
+|---|---|
+| Sign-up mode (invite-only / open) | ✅ env variable · 🟡 switch in the admin UI |
+| "Request access" form + waitlist for invite-only phase | 🟡 |
+| Platform admins managed in the database (add/remove, roles: super admin, support, billing) instead of `PLATFORM_ADMIN_EMAILS` | 🟡 |
+| Platform admins must use 2FA | 🟡 |
+| **Admin audit log**: every admin action (who, what, which customer, when, IP), read-only, exportable | 🟡 |
+| System-wide announcement banner (maintenance, incidents) | ⬜ |
+
+## 4. Organization admin controls (customer side)
+
+| Area | Control | Status |
+|---|---|---|
+| Members | List members with roles | ✅ |
+| | Invite (link), withdraw invitation, see pending invitations | ✅ |
+| | **Change a member's role**, **remove a member** | 🟡 |
+| | **Transfer ownership** | 🟡 |
+| Roles | owner > admin > member > viewer (matrix in [12 §2](12-security-requirements.md)) | ✅ enforced in API |
+| Projects | Create (admin+) | ✅ API · 🟡 UI |
+| AI employees | Create, edit, pause, fire, rehire | ✅ API · 🟡 connect UI |
+| Budgets & usage | Organization and per-employee monthly budgets, usage dashboard | ⬜ |
+| Security | Require 2FA for members, session length, allowed email domains for invitations | ⬜ |
+| Audit log | Organization activity: member changes, role changes, tool grants, approvals | ⬜ |
+| Data | Export all organization data; request deletion | ⬜ |
+| Billing | Plan, invoices, payment method (owners only) | ⬜ |
+
+## 5. Rules (conditions) the platform enforces
+
+### 5.1 Accounts
+1. Email must be verified before full access (when open sign-up starts; invitations count as verification of the invited address once emails are sent by the platform).
+2. Passwords: at least 12 characters; checked against known-breached passwords.
+3. 2FA required for platform admins, and for organization owners if the organization enables it.
+4. Too many failed sign-ins → temporary lock and notification.
+5. A disabled account cannot sign in and all its sessions end immediately.
+
+### 5.2 Organizations and roles
+1. Every organization always has **at least one owner**; the last owner cannot leave, be removed or be demoted.
+2. Only owners can make someone an owner, transfer ownership, change billing or delete the organization.
+3. Admins cannot change an owner's role or remove an owner.
+4. Every membership or role change is written to the audit log.
+5. An invitation never grants more than the inviter's own role (owners → owner; admins → admin and below).
+
+### 5.3 Suspension and deletion
+| State | Effect |
+|---|---|
+| **Active** | Normal |
+| **Suspended** (non-payment, abuse, customer request) | Members can sign in but see a notice; all AI employees paused; scheduled work stopped; integrations' tokens kept but unused; data kept; reactivation restores everything |
+| **Pending deletion** | Like suspended, plus a countdown (30 days) and a final export link |
+| **Deleted** | All organization data permanently removed (backups expire per retention policy) |
+
+### 5.4 Usage and cost
+1. Each plan has limits; reaching a limit blocks new work with a clear message, never silently.
+2. AI budgets are hard stops (organization and employee); owners get alerts at 80 % and 100 %.
+3. Trials have a credit cap and an end date; afterwards AI employees pause until a plan is chosen.
+
+### 5.5 Platform admin conduct
+1. Admins act through the admin panel only; no direct database edits in production.
+2. Admins **cannot read customer conversations, memories or documents** by default.
+3. **Support access**: the customer's owner grants time-limited access (e.g. 24 hours) for a support case; every action during that time is audited and visible to the customer.
+4. All admin actions are audit-logged and the log cannot be edited.
+
+## 6. Data model additions
+
+| Table / column | Purpose | Status |
+|---|---|---|
+| `invitations` (hashed token, role, expiry, accepted/revoked) | Invitations | ✅ |
+| `platform_admins (user_id, role, created_by)` | Replace `PLATFORM_ADMIN_EMAILS` | 🟡 |
+| `users.disabled_at`, `users.disabled_reason` | Disable accounts | 🟡 |
+| `organizations.status` (`active`/`suspended`/`pending_deletion`), `suspended_at`, `suspension_reason` | Suspension | 🟡 |
+| `admin_audit_log` (append-only) | Platform admin actions | 🟡 |
+| `plans`, `organization_limits` | Plans and overrides | ⬜ |
+| `terms_versions`, `terms_acceptances` | Terms of service | ⬜ |
+| `support_access_grants (organization_id, granted_by, expires_at)` | Support access | ⬜ |
+| `access_requests` (name, email, company, status) | Waitlist / request access | 🟡 |
+
+All customer tables keep `organization_id` + row-level security. Platform-admin reads use the read-only `app.platform_admin` policy (✅); platform-admin **writes** to customer data go through dedicated, audited endpoints only.
+
+## 7. API endpoints
+
+✅ built in this phase:
+```
+GET    /api/v1/auth-config                       → { signupMode }
+GET    /api/v1/orgs/:orgId/members               (viewer+)
+GET    /api/v1/orgs/:orgId/invitations           (admin+)
+POST   /api/v1/orgs/:orgId/invitations           (admin+; owner role needs owner)
+DELETE /api/v1/orgs/:orgId/invitations/:id       (admin+)
+GET    /api/v1/invitations/:token                (public)
+POST   /api/v1/invitations/:token/accept         (public; creates account or uses session)
+GET    /api/v1/admin/organizations               (platform admin)
+POST   /api/v1/admin/organizations               (platform admin)
+GET    /api/v1/me                                → adds isPlatformAdmin
+```
+
+🟡 next:
+```
+PATCH  /api/v1/orgs/:orgId/members/:userId       { role }          (admin+, owner rules §5.2)
+DELETE /api/v1/orgs/:orgId/members/:userId                         (admin+, or self to leave)
+POST   /api/v1/orgs/:orgId/transfer-ownership    { userId }        (owner)
+GET    /api/v1/admin/organizations/:id
+PATCH  /api/v1/admin/organizations/:id           { plan, trialEndsAt, limits }
+POST   /api/v1/admin/organizations/:id/suspend   { reason } · /reactivate
+GET    /api/v1/admin/users?q=
+POST   /api/v1/admin/users/:id/disable · /enable · /sign-out-everywhere
+GET    /api/v1/admin/audit-log
+POST   /api/v1/access-requests                   (public, rate-limited)
+```
+
+## 8. Delivery phases
+
+| Phase | Scope | Depends on |
+|---|---|---|
+| **A — Invite-only onboarding** ✅ | Sign-up switch, invitations, accept page, Members page (list + invite), platform admin: create customer + list | — |
+| **B — Member and user management** 🟡 | Change role, remove member, transfer ownership, last-owner rule; admin users list, disable/enable, sign out everywhere; `platform_admins` table; admin audit log | A |
+| **C — Email and access requests** 🟡 | Email service (invitations, password reset, verification); request-access form and waitlist review in admin | A |
+| **D — Customer lifecycle** ⬜ | Organization detail page, suspend/reactivate, deletion with grace period, export | B |
+| **E — Plans, limits, terms** ⬜ | Plan catalogue and overrides, limit enforcement, terms versions and acceptance, DPA | D |
+| **F — Billing and open sign-up** ⬜ | Stripe, trials, failed-payment flow, usage dashboard and margins, then `SIGNUP_MODE=open` | C, E |
+| **G — Support access and AI policy** ⬜ | Time-limited support access, global kill switch, model and integration allowlists | B |

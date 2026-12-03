@@ -36,6 +36,7 @@ export default defineConfig({
             SEED_USER_NAME: "E2E User",
             SEED_USER_EMAIL: process.env.E2E_EMAIL,
             SEED_USER_PASSWORD: process.env.E2E_PASSWORD,
+            PLATFORM_ADMIN_EMAILS: process.env.E2E_EMAIL,
           },
         },
         {

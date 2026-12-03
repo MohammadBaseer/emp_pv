@@ -46,7 +46,9 @@ The API uses Better Auth with email and password (`/api/auth/*`, and `/api/v1/me
 
 To create a first account, set `SEED_USER_*` in `apps/api/.env` and run `pnpm --filter @crew/api run seed:user`.
 
-The web app signs in through the API, so run `pnpm dev:api` alongside `pnpm dev`. Set `API_URL` if the API is not on port 4000. After sign-in, a new user names an organization and a first project.
+**Access is invite-only by default** (`SIGNUP_MODE=invite_only`). Add your email to `PLATFORM_ADMIN_EMAILS` to use `/admin`, where you create a customer's organization and get an invitation link for its owner; owners then invite their team from **Members**. Set `SIGNUP_MODE=open` to allow public sign-up at `/signup` (planned once billing and limits exist). See [docs/17](docs/17-admin-controls-and-access.md).
+
+The web app signs in through the API, so run `pnpm dev:api` alongside `pnpm dev`. Set `API_URL` if the API is not on port 4000. After sign-in (or accepting an invitation), a new user names an organization and a first project.
 
 ## API so far
 
