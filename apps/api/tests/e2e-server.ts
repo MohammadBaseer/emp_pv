@@ -23,6 +23,7 @@ const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
 createApp({
   auth,
   db,
+  llm: { model: "fake", generate: async () => ({ text: "Here is the finished release plan.", inputTokens: 1, outputTokens: 1 }) },
   allowedOrigins: [webOrigin],
   webOrigin,
   platformAdminEmails: (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(","),

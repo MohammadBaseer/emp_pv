@@ -33,8 +33,8 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 
 ## Not done yet
 
-- **Next: first real agent run.** Start work on a task, the employee follows its approved job description, the answer is saved, the task moves to Needs review, a person accepts or asks for changes. No tools in this version. Keep the model provider replaceable and test with a fake model.
-- Provider not decided. Ollama (local or cloud) and Claude were discussed. The first PC (8 GB RAM, integrated graphics) can only run small local models.
+- First agent run is built on `feat/agent-runs` (`apps/api/src/runs.ts`, provider in `llm.ts`, Google Gemini via `GEMINI_API_KEY`). Tests use a fake model.
+- Next for runs: tools, approvals, spending limits and rate limits, a job queue (runs are lost on restart), evals.
 - Runs, subtasks and review in the API; approvals, activity, tools and integrations, chat, memory, knowledge
 - Email service, email verification, password reset, Google sign-in, 2FA
 - Admin phases B to G (`docs/17-admin-controls-and-access.md`)

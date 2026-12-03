@@ -1,6 +1,7 @@
 import { databaseConfig } from "@crew/db";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import { createGemini } from "./llm.js";
 import { createApp, SIGNUP_MODES, type SignupMode } from "./app.js";
 import { createAuth } from "./auth.js";
 
@@ -32,7 +33,7 @@ const signupMode = (process.env.SIGNUP_MODE ?? "invite_only") as SignupMode;
 if (!SIGNUP_MODES.includes(signupMode)) throw new Error(`SIGNUP_MODE must be one of: ${SIGNUP_MODES.join(", ")}`);
 const platformAdminEmails = (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",");
 
-const server = createApp({ auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin }).listen(port, (error?: Error) => {
+const server = createApp({ llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin }).listen(port, (error?: Error) => {
   if (error) throw error;
   console.log(`API listening on http://localhost:${port}`);
 });

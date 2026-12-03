@@ -68,7 +68,7 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
   return data.map((t) => ({
     id: t.id, number: t.number, title: t.title, description: t.descriptionMd ?? "", status: t.status, priority: t.priority,
     assigneeId: t.assigneeEmployeeId ?? undefined, dueAt: t.dueAt ? Date.parse(t.dueAt) : undefined, createdAt: Date.parse(t.createdAt),
-    source: "manual", runs: [], comments: previous.find((p) => p.id === t.id)?.comments ?? [], order: t.sortOrder,
+    source: "manual", runs: previous.find((p) => p.id === t.id)?.runs ?? [], comments: previous.find((p) => p.id === t.id)?.comments ?? [], order: t.sortOrder,
   }));
 }
 
@@ -306,6 +306,39 @@ export const board = {
   async comment(taskId: ID, body: string) {
     if (!current) return actions.addComment(taskId, body);
     await api(`${taskUrl(taskId)}/comments`, "POST", { bodyMd: body });
+    await board.loadComments(taskId);
+  },
+};
+
+interface ApiRun { id: string; status: "running" | "succeeded" | "failed"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null }
+
+export const agent = {
+  /** Reloads a task's runs and, once none is running, the tasks themselves. */
+  async loadRuns(taskId: ID) {
+    if (!current) return;
+    const { data } = await api<{ data: ApiRun[] }>(`${taskUrl(taskId)}/runs`);
+    const runs = data.map((r) => ({
+      id: r.id, status: r.status, costCents: 0, startedAt: Date.parse(r.startedAt), finishedAt: r.finishedAt ? Date.parse(r.finishedAt) : undefined,
+      steps: r.status === "running" ? [] : [{
+        id: r.id, at: Date.parse(r.finishedAt ?? r.startedAt),
+        ...(r.status === "succeeded"
+          ? { type: "result" as const, label: "Answer", detail: r.resultMd ?? "" }
+          : { type: "error" as const, label: r.error ?? "The run failed" }),
+      }],
+    }));
+    const wasRunning = appStore.get().tasks.find((t) => t.id === taskId)?.runs.some((r) => r.status === "running");
+    appStore.mutate((s) => {
+      const t = s.tasks.find((x) => x.id === taskId);
+      if (t) t.runs = runs;
+    });
+    if (wasRunning && !runs.some((r) => r.status === "running")) await saved(async () => {});
+  },
+  async start(taskId: ID) {
+    await saved(() => api(`${taskUrl(taskId)}/runs`, "POST"));
+    await agent.loadRuns(taskId);
+  },
+  async review(taskId: ID, decision: "accept" | "changes", note: string) {
+    await saved(() => api(`${taskUrl(taskId)}/review`, "POST", { decision, note: note.trim() || undefined }));
     await board.loadComments(taskId);
   },
 };

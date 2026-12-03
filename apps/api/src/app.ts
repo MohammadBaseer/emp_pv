@@ -3,6 +3,9 @@ import { toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler } from "express";
 import type { Auth } from "./auth.js";
 import { taskRoutes } from "./tasks.js";
+import type { Llm } from "./llm.js";
+import { runRoutes } from "./runs.js";
+import { modelRoutes } from "./models.js";
 import { employeeRoutes } from "./employees.js";
 import { checkOrigin, requireUser, sendError } from "./http.js";
 import { jobDescriptionRoutes } from "./job-descriptions.js";
@@ -12,6 +15,8 @@ import { listMemberships, organizationRoutes, type Db } from "./organizations.js
 export interface AppOptions {
   auth?: Auth;
   db?: Db;
+  /** Model behind agent runs; without it, starting a run is refused. */
+  llm?: Llm;
   /** Origins allowed to make changing requests. */
   allowedOrigins?: string[];
   /**
@@ -29,7 +34,7 @@ export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000",
+  auth, db, llm, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000",
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -71,6 +76,8 @@ export function createApp({
     api.use(employeeRoutes(db));
     api.use(jobDescriptionRoutes(db));
     api.use(taskRoutes(db));
+    api.use(runRoutes(db, llm));
+    api.use(modelRoutes(db, llm));
     api.use(invitationRoutes(db, { auth, webOrigin, platformAdminEmails: adminEmails }));
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
     app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin)(\/|$)/.test(req.path) ? api(req, res, next) : next()));

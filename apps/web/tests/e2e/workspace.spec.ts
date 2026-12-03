@@ -88,16 +88,40 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.reload();
   await expect(page.getByRole("dialog")).toContainText("On track");
   await expect(page.getByTestId("column-in_progress")).toContainText("Ship the beta");
+  // The employee (a fake model here) works on the task, and a person accepts the answer.
+  await page.getByRole("button", { name: /Start work|Retry/ }).click();
+  await expect(page.getByTestId("run")).toContainText("Here is the finished release plan.");
+  await page.getByRole("button", { name: "Accept" }).click();
+  await expect(page.getByTestId("column-done")).toContainText("Ship the beta");
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete task" }).click();
   await expect(page.getByTestId("task-1")).toHaveCount(0);
   await page.goto(profile);
+
+  // The project's model can be chosen, and models are marked free or paid.
+  await page.goto(`${base}/model`);
+  await expect(page.getByTestId("model-gemini-3.8-flash")).toContainText("Free");
+  await expect(page.getByTestId("model-gemini-4-neon")).toContainText("Paid");
+  await page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" }).click();
+  await expect(page.getByTestId("active-model")).toHaveText("Gemini 3.5 Flash-Lite");
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" })).toBeChecked();
 
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);
   const trigger = page.getByRole("button", { name: /^Switch project/ });
   const dialog = page.getByRole("dialog", { name: "Switch project" });
   await trigger.click();
+  // Nothing on the page may paint over the dialog, such as the avatars on the team page.
+  const covered = await dialog.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    let hits = 0;
+    for (let x = box.left + 20; x < box.right - 20; x += 20) {
+      for (let y = box.top + 20; y < box.bottom - 20; y += 20) if (!el.contains(document.elementFromPoint(x, y))) hits++;
+    }
+    return hits;
+  });
+  expect(covered).toBe(0);
   await dialog.getByRole("button", { name: "New project" }).click();
   await dialog.getByLabel("Project name").fill("Launch");
   await dialog.getByRole("button", { name: "Create project" }).click();

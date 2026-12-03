@@ -17,6 +17,7 @@ import { routes } from "@/lib/routes";
 import { pendingApprovals } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
 import { ui, useUI } from "@/lib/ui-store";
+import { LuCpu } from "react-icons/lu";
 import { ConfirmDialog, Toaster, toast } from "../ui";
 
 export function AppShell({ projectId, children }: { projectId: string; children: ReactNode }) {
@@ -48,6 +49,7 @@ export function AppShell({ projectId, children }: { projectId: string; children:
     { href: routes.activity(projectId), label: "Activity", icon: <LuActivity /> },
     { href: routes.knowledge(projectId), label: "Knowledge", icon: <LuBookOpen /> },
     { href: routes.members(projectId), label: "Members", icon: <LuUserCog /> },
+    { href: routes.model(projectId), label: "AI model", icon: <LuCpu /> },
   ];
   const isActive = (href: string, exact?: boolean) => (exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
 
