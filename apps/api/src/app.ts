@@ -5,6 +5,7 @@ import type { Auth } from "./auth.js";
 import { taskRoutes } from "./tasks.js";
 import type { Llm } from "./llm.js";
 import { runRoutes } from "./runs.js";
+import { DEFAULT_DAILY_RUN_LIMIT, usageRoutes } from "./usage.js";
 import { modelRoutes } from "./models.js";
 import { employeeRoutes } from "./employees.js";
 import { checkOrigin, requireUser, sendError } from "./http.js";
@@ -17,6 +18,8 @@ export interface AppOptions {
   db?: Db;
   /** Model behind agent runs; without it, starting a run is refused. */
   llm?: Llm;
+  /** Agent runs each organization may start per UTC day. */
+  dailyRunLimit?: number;
   /** Origins allowed to make changing requests. */
   allowedOrigins?: string[];
   /**
@@ -34,7 +37,7 @@ export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, llm, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000",
+  auth, db, llm, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000",
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -76,7 +79,8 @@ export function createApp({
     api.use(employeeRoutes(db));
     api.use(jobDescriptionRoutes(db));
     api.use(taskRoutes(db));
-    api.use(runRoutes(db, llm));
+    api.use(runRoutes(db, llm, dailyRunLimit));
+    api.use(usageRoutes(db, dailyRunLimit));
     api.use(modelRoutes(db, llm));
     api.use(invitationRoutes(db, { auth, webOrigin, platformAdminEmails: adminEmails }));
     // Unknown paths skip this router (and its sign-in check) so they still return 404.

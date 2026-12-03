@@ -18,7 +18,9 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | Job descriptions API (versions and approval) | Merged to `main` ([PR #8](https://github.com/MohammadBaseer/emp_pv/pull/8)); web pages connected on `main` |
 | Tasks API (board, assignment, comments) | Merged to `main` ([PR #9](https://github.com/MohammadBaseer/emp_pv/pull/9)); Kanban page connected on `feat/web-kanban`; runs, subtasks and review not yet |
 | Replace the web demo store with the API | Started: organizations, projects (with project switcher, ORG-4), employees, job descriptions and tasks are connected ([PR #6](https://github.com/MohammadBaseer/emp_pv/pull/6)) |
-| First real agent run, shown on the Kanban board | Built on `feat/agent-runs` with Google Gemini: one answer per run, human review, no tools |
+| First real agent run, shown on the Kanban board | Merged to `main` with Google Gemini: one answer per run, human review, no tools |
+| Run limits and employee budgets | Built on `feat/usage-limits`; costs are estimates |
+| Live view (working indicator, board updates by polling) | Built on `feat/usage-limits`; streaming and Socket.IO not yet |
 
 Tooling decisions: TypeScript everywhere; pnpm workspaces + Turborepo; no Docker. API tests use Vitest and Supertest; the web unit tests still use `node:test` via tsx; end-to-end tests use Playwright.
 

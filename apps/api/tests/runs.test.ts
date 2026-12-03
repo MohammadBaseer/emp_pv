@@ -11,13 +11,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/auth.js";
 import { createGemini, type Llm } from "../src/llm.js";
+import { runCost } from "../src/usage.js";
 
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);
 const origin = "http://localhost:4000";
 const auth = createAuth({ db, secret: randomBytes(32).toString("hex"), baseUrl: origin });
 const generate = vi.fn<Llm["generate"]>(async () => ({ text: "Done: the plan", inputTokens: 10, outputTokens: 5 }));
-const app = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open", llm: { model: "fake", generate } });
+const app = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open", llm: { model: "fake", generate }, dailyRunLimit: 6 });
 const path = (relative: string) => fileURLToPath(new URL(`../../../packages/db/${relative}`, import.meta.url));
 
 async function signedIn(email: string) {
@@ -54,7 +55,14 @@ describe("agent runs", () => {
     await alice.post(`${org}/job-description-versions/${version}/submit`);
     await alice.post(`${org}/job-description-versions/${version}/approve`);
 
+    // While the model is busy, the run is listed as active.
+    let finish!: () => void;
+    generate.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ text: "Done: the plan", inputTokens: 10, outputTokens: 5 }); }));
+    const activeUrl = `${org}/projects/${project}/active-runs`;
     expect((await alice.post(`${url}/runs`)).status).toBe(202);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    expect((await alice.get(activeUrl)).body.data).toMatchObject([{ taskId: task.id, employeeId: employee.id }]);
+    finish();
     await vi.waitFor(async () => expect(await status()).toBe("needs_review"));
     expect(generate.mock.calls[0][0].system).toContain("Be brief.");
     expect((await alice.get(`${url}/runs`)).body.data[0]).toMatchObject({ status: "succeeded", resultMd: "Done: the plan", model: "fake", outputTokens: 5 });
@@ -82,8 +90,34 @@ describe("agent runs", () => {
     await alice.post(`${org}/tasks/${second.id}/runs`).expect(202);
     await vi.waitFor(() => expect(generate.mock.calls.at(-1)![0].model).toBe("gemini-4-neon"));
 
+    // Usage is reported, and an employee over budget or an organization over its daily limit cannot start.
+    const usageUrl = `${org}/projects/${project}/usage`;
+    await vi.waitFor(async () => expect((await alice.get(`${org}/tasks/${second.id}`)).body.status).toBe("needs_review"));
+    const usage = (await alice.get(usageUrl)).body;
+    expect(usage).toMatchObject({ runsToday: 4, dailyRunLimit: 6 });
+    expect(usage.employees[0].spentCents).toBeGreaterThan(0);
+    const third = (await alice.post(`${org}/projects/${project}/tasks`).send({ title: "Third", assigneeEmployeeId: employee.id })).body;
+    generate.mockResolvedValueOnce({ text: "Long", inputTokens: 0, outputTokens: 100_000 });
+    await alice.patch(`${org}/employees/${employee.id}`).send({ monthlyBudgetCents: 10 });
+    await alice.post(`${org}/tasks/${third.id}/runs`).expect(202);
+    await vi.waitFor(async () => expect((await alice.get(`${org}/tasks/${third.id}`)).body.status).toBe("needs_review"));
+    await alice.post(`${org}/tasks/${third.id}/review`).send({ decision: "changes" });
+    expect((await alice.post(`${org}/tasks/${third.id}/runs`)).body.error.code).toBe("budget_reached");
+    await alice.patch(`${org}/employees/${employee.id}`).send({ monthlyBudgetCents: 0 });
+    await alice.post(`${org}/tasks/${third.id}/runs`).expect(202);
+    await vi.waitFor(async () => expect((await alice.get(`${org}/tasks/${third.id}`)).body.status).toBe("needs_review"));
+    await alice.post(`${org}/tasks/${third.id}/review`).send({ decision: "changes" });
+    // Deleting a task keeps its usage.
+    await alice.delete(`${org}/tasks/${second.id}`).expect(204);
+    expect((await alice.get(usageUrl)).body.runsToday).toBe(6);
+    expect((await alice.post(`${org}/tasks/${third.id}/runs`)).body.error.code).toBe("daily_limit");
+    expect(runCost("gemini-3.5-flash-lite", 1000, 1000)).toBe(2800);
+    expect(runCost("unknown", 0, 1)).toBe(20);
+
     // Another organization cannot see or start anything.
     const other = `/api/v1/orgs/${(await eve.post("/api/v1/orgs").send({ name: "E", slug: "e" })).body.id}`;
+    expect((await eve.get(`${other}/projects/${project}/active-runs`)).status).toBe(404);
+    expect((await eve.get(`${other}/projects/${project}/usage`)).status).toBe(404);
     expect((await eve.get(`${other}/projects/${project}/model`)).status).toBe(404);
     expect((await eve.put(`${other}/projects/${project}/model`).send({ model: null })).status).toBe(404);
     expect((await eve.put(modelUrl).send({ model: null })).status).toBe(404);

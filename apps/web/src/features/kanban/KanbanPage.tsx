@@ -125,7 +125,7 @@ function TaskCard({ t, state, onOpen, onDragStart }: { t: Task; state: AppState;
       <div className="task-meta">
         {e ? <><Avatar employee={e} size={22} /> {e.name}</> : <span className="faint">Unassigned</span>}
         <span className="spacer" />
-        {run?.status === "running" ? <Waveform seed={t.id} mode="live" count={10} /> : t.dueAt ? <span suppressHydrationWarning>Due {formatDate(t.dueAt)}</span> : null}
+        {run?.status === "running" ? <span className="row small" data-testid="working">Working <Waveform seed={t.id} mode="live" count={10} /></span> : t.dueAt ? <span suppressHydrationWarning>Due {formatDate(t.dueAt)}</span> : null}
       </div>
     </button>
   );
