@@ -35,7 +35,10 @@ const platformAdminEmails = (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",")
 
 const dailyRunLimit = process.env.DAILY_RUN_LIMIT ? Number(process.env.DAILY_RUN_LIMIT) : undefined;
 if (dailyRunLimit !== undefined && !(Number.isInteger(dailyRunLimit) && dailyRunLimit >= 0)) throw new Error("DAILY_RUN_LIMIT must be a whole number, 0 or more");
-const server = createApp({ dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin }).listen(port, (error?: Error) => {
+const app = createApp({ dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
+// Picks up runs that were waiting or interrupted when the API last stopped.
+app.locals.worker?.start();
+const server = app.listen(port, (error?: Error) => {
   if (error) throw error;
   console.log(`API listening on http://localhost:${port}`);
 });

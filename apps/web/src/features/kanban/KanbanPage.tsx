@@ -248,7 +248,7 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
           <div className="row" style={{ flexWrap: "wrap" }}>
             {e ? <><Avatar employee={e} size={30} /><strong>{e.name}</strong></> : <span className="muted">Assign an AI employee to run this task.</span>}
             <span className="spacer" />
-            {run?.status === "running" && <><Waveform seed={task.id} mode="live" count={12} />{demo && <button className="btn btn-secondary btn-sm" onClick={() => actions.cancelRun(task.id)}><LuSquare /> Cancel run</button>}</>}
+            {run?.status === "running" && <><Waveform seed={task.id} mode="live" count={12} /><button className="btn btn-secondary btn-sm" onClick={() => demo ? actions.cancelRun(task.id) : void attempt(agent.cancel(task.id, run.id), "Run cancelled")}><LuSquare /> Cancel run</button></>}
             {approval && <Link className="btn btn-primary btn-sm" href={routes.approvals(projectId)}><LuShieldCheck /> Review approval</Link>}
             {!run && task.status !== "done" && task.status !== "needs_review" && (
               <button className="btn btn-primary btn-sm" disabled={!e} onClick={start}><LuPlay /> {task.runs.length ? "Retry" : "Start work"}</button>

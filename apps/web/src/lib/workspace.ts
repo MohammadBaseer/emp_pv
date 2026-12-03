@@ -318,7 +318,7 @@ export const board = {
   },
 };
 
-interface ApiRun { id: string; status: "running" | "succeeded" | "failed"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null }
+interface ApiRun { id: string; status: "running" | "succeeded" | "failed" | "cancelled"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null }
 
 export const agent = {
   /** Reloads a task's runs and, once none is running, the tasks themselves. */
@@ -327,11 +327,14 @@ export const agent = {
     const { data } = await api<{ data: ApiRun[] }>(`${taskUrl(taskId)}/runs`);
     const runs = data.map((r) => ({
       id: r.id, status: r.status, costCents: 0, startedAt: Date.parse(r.startedAt), finishedAt: r.finishedAt ? Date.parse(r.finishedAt) : undefined,
-      steps: r.status === "running" ? [] : [{
+      steps: r.status === "running" && !r.error ? [] : [{
         id: r.id, at: Date.parse(r.finishedAt ?? r.startedAt),
         ...(r.status === "succeeded"
           ? { type: "result" as const, label: "Answer", detail: r.resultMd ?? "" }
-          : { type: "error" as const, label: r.error ?? "The run failed" }),
+          : {
+              type: "error" as const,
+              label: r.status === "cancelled" ? "Cancelled" : r.status === "running" ? `Trying again after: ${r.error}` : r.error ?? "The run failed",
+            }),
       }],
     }));
     const wasRunning = appStore.get().tasks.find((t) => t.id === taskId)?.runs.some((r) => r.status === "running");
@@ -343,6 +346,10 @@ export const agent = {
   },
   async start(taskId: ID) {
     await saved(() => api(`${taskUrl(taskId)}/runs`, "POST"));
+    await agent.loadRuns(taskId);
+  },
+  async cancel(taskId: ID, runId: ID) {
+    await saved(() => api(`/orgs/${current!.orgId}/runs/${runId}/cancel`, "POST"));
     await agent.loadRuns(taskId);
   },
   async review(taskId: ID, decision: "accept" | "changes", note: string) {
