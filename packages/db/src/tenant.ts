@@ -54,3 +54,17 @@ export function withPlatformAdmin<H extends PgQueryResultHKT, S extends Schema, 
     return work(tx as PgTransaction<H, S, ExtractTablesWithRelations<S>>);
   });
 }
+
+/**
+ * Runs `work` able to see and lock queued jobs of every organisation (job rows hold no content).
+ * Only for the background worker; it reads each run itself through `withOrg`.
+ */
+export function withWorker<H extends PgQueryResultHKT, S extends Schema, T>(
+  db: PgDatabase<H, S>,
+  work: (tx: PgTransaction<H, S, ExtractTablesWithRelations<S>>) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.worker', 'on', true)`);
+    return work(tx as PgTransaction<H, S, ExtractTablesWithRelations<S>>);
+  });
+}

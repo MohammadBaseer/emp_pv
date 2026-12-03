@@ -10,7 +10,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/auth.js";
-import { createGemini, type Llm } from "../src/llm.js";
+import { createGemini, LlmError, type Llm } from "../src/llm.js";
 import { runCost } from "../src/usage.js";
 
 const client = new PGlite({ extensions: { citext } });
@@ -18,7 +18,7 @@ const db = drizzle(client);
 const origin = "http://localhost:4000";
 const auth = createAuth({ db, secret: randomBytes(32).toString("hex"), baseUrl: origin });
 const generate = vi.fn<Llm["generate"]>(async () => ({ text: "Done: the plan", inputTokens: 10, outputTokens: 5 }));
-const app = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open", llm: { model: "fake", generate }, dailyRunLimit: 6 });
+const app = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open", llm: { model: "fake", generate }, dailyRunLimit: 6, retryDelaysMs: [0, 0] });
 const path = (relative: string) => fileURLToPath(new URL(`../../../packages/db/${relative}`, import.meta.url));
 
 async function signedIn(email: string) {
@@ -124,6 +124,65 @@ describe("agent runs", () => {
     expect((await eve.get(`${other}/tasks/${task.id}/runs`)).status).toBe(404);
     expect((await eve.post(`${other}/tasks/${task.id}/runs`)).status).toBe(404);
     expect((await eve.post(`${url}/runs`)).status).toBe(404);
+  });
+});
+
+describe("the run queue", () => {
+  it("retries temporary errors, gives up, cancels, and resumes after a restart", async () => {
+    const options = { auth, db, allowedOrigins: [origin], signupMode: "open" as const, retryDelaysMs: [0, 0] };
+    const model = vi.fn<Llm["generate"]>(async () => ({ text: "ok", inputTokens: 1, outputTokens: 1 }));
+    const queued = createApp({ ...options, llm: { model: "fake", generate: model } });
+    const agent = request.agent(queued);
+    await agent.post("/api/auth/sign-up/email").set("origin", origin).send({ name: "q", email: "q@example.test", password: randomBytes(12).toString("hex") }).expect(200);
+    const org = `/api/v1/orgs/${(await agent.post("/api/v1/orgs").send({ name: "Q", slug: "q" })).body.id}`;
+    const project = (await agent.post(`${org}/projects`).send({ name: "P", key: "PP" })).body.id;
+    const jd = (await agent.post(`${org}/projects/${project}/job-descriptions`).send({ title: "J", contentMd: "# J" })).body;
+    await agent.post(`${org}/job-description-versions/${jd.latestVersion.id}/submit`);
+    await agent.post(`${org}/job-description-versions/${jd.latestVersion.id}/approve`);
+    const employee = (await agent.post(`${org}/projects/${project}/employees`).send({ name: "Q", title: "Q", jobDescriptionId: jd.id })).body;
+    await agent.post(`${org}/employees/${employee.id}/submit-for-approval`);
+    await agent.post(`${org}/employees/${employee.id}/hire`);
+    const newTask = async () => `${org}/tasks/${(await agent.post(`${org}/projects/${project}/tasks`).send({ title: "T", assigneeEmployeeId: employee.id })).body.id}`;
+    const status = async (url: string) => (await agent.get(url)).body.status;
+    const runs = async (url: string) => (await agent.get(`${url}/runs`)).body.data;
+
+    const flaky = await newTask();
+    model.mockRejectedValueOnce(new LlmError("busy", true));
+    await agent.post(`${flaky}/runs`).expect(202);
+    await vi.waitFor(async () => expect(await status(flaky)).toBe("needs_review"));
+    expect(model).toHaveBeenCalledTimes(2);
+    expect((await runs(flaky))[0]).not.toHaveProperty("input");
+
+    const down = await newTask();
+    for (let i = 0; i < 3; i++) model.mockRejectedValueOnce(new LlmError("still busy", true));
+    await agent.post(`${down}/runs`).expect(202);
+    await vi.waitFor(async () => expect(await status(down)).toBe("failed"));
+    expect(model).toHaveBeenCalledTimes(5);
+
+    const stopped = await newTask();
+    let finish!: () => void;
+    model.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ text: "late", inputTokens: 1, outputTokens: 1 }); }));
+    const run = (await agent.post(`${stopped}/runs`)).body;
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    expect((await agent.post(`${org}/runs/${run.id}/cancel`)).body.status).toBe("cancelled");
+    finish();
+    expect(await status(stopped)).toBe("todo");
+    expect((await agent.post(`${org}/runs/${run.id}/cancel`)).status).toBe(409);
+    expect((await runs(stopped))[0].resultMd).toBeNull();
+
+    // A server that stops mid-run leaves a locked job; once the lease is over, another one finishes it.
+    const interrupted = await newTask();
+    model.mockImplementationOnce(() => new Promise(() => {}));
+    const lost = (await agent.post(`${interrupted}/runs`)).body;
+    await vi.waitFor(() => expect(model).toHaveBeenCalledTimes(7));
+    queued.locals.worker.stop();
+    await client.exec("RESET ROLE");
+    await client.query("update run_jobs set locked_until = now() - interval '1 second' where run_id = $1", [lost.id]);
+    await client.exec("SET ROLE crew_app");
+    const restarted = createApp({ ...options, llm: { model: "fake", generate: model } });
+    restarted.locals.worker.start();
+    await vi.waitFor(async () => expect(await status(interrupted)).toBe("needs_review"));
+    restarted.locals.worker.stop();
   });
 });
 

@@ -250,7 +250,7 @@ export const taskComments = pgTable(
   ],
 );
 
-export const runStatus = pgEnum("run_status", ["running", "succeeded", "failed"]);
+export const runStatus = pgEnum("run_status", ["running", "succeeded", "failed", "cancelled"]);
 
 // One attempt by an AI employee at a task. Steps, approvals and cost from docs/09 come with tools.
 export const taskRuns = pgTable(
@@ -262,6 +262,8 @@ export const taskRuns = pgTable(
     employeeId: uuid("employee_id").notNull().references(() => aiEmployees.id, { onDelete: "cascade" }),
     status: runStatus("status").notNull().default("running"),
     model: text("model").notNull(),
+    // What the model is asked, saved so that an interrupted run can be repeated exactly.
+    input: jsonb("input").$type<{ system: string; prompt: string; model: string }>(),
     resultMd: text("result_md"),
     error: text("error"),
     inputTokens: integer("input_tokens").notNull().default(0),
@@ -292,4 +294,17 @@ export const usageRecords = pgTable(
     foreignKey({ name: "usage_records_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
     index().on(t.organizationId, t.createdAt),
   ],
+);
+
+// The queue of runs still to be done; a row is removed when its run ends.
+export const runJobs = pgTable(
+  "run_jobs",
+  {
+    runId: uuid("run_id").primaryKey().references(() => taskRuns.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    attempts: integer("attempts").notNull().default(0),
+    availableAt: timestamptz("available_at").notNull().defaultNow(),
+    lockedUntil: timestamptz("locked_until"),
+  },
+  (t) => [index().on(t.availableAt)],
 );
