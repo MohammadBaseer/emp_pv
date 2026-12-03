@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { LuCircleAlert, LuCircleCheck, LuX } from "react-icons/lu";
 import { initials, timeAgo, waveformBars } from "@/lib/format";
 import { parseInline, parseMarkdown } from "@/lib/markdown";
@@ -120,7 +121,8 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
       prev?.focus?.();
     };
   }, [onClose]);
-  return (
+  // Rendered into <body>: inside a positioned parent such as the sidebar, page content could paint over it.
+  return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className={clsx("modal", wide && "wide")} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="row" style={{ alignItems: "flex-start" }}>
@@ -132,7 +134,8 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
         {children}
         {footer && <div className="modal-actions">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
