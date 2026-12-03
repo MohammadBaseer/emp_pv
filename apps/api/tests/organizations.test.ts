@@ -78,6 +78,48 @@ describe("organizations and projects", () => {
     expect((await bob.post(`/api/v1/orgs/${orgId}/projects`).send({ name: "Nope", key: "NO" })).status).toBe(403);
   });
 
+  it("runs the employee lifecycle and enforces its rules", async () => {
+    const projectId = (await alice.get(`/api/v1/orgs/${orgId}/projects`)).body.data[0].id;
+    const list = `/api/v1/orgs/${orgId}/projects/${projectId}/employees`;
+    const url = (id: string, action = "") => `/api/v1/orgs/${orgId}/employees/${id}${action && `/${action}`}`;
+
+    const lead = (await alice.post(list).send({ name: "Nadia", title: "Manager" })).body;
+    expect(lead.status).toBe("draft");
+    const dev = (await alice.post(list).send({ name: "Theo", title: "Engineer", managerId: lead.id })).body;
+    const sub = (await alice.post(list).send({ name: "Ada", title: "Helper", kind: "subagent", parentId: dev.id })).body;
+    expect(sub.parentId).toBe(dev.id);
+
+    expect((await alice.post(url(dev.id, "hire"))).status).toBe(409);
+    expect((await alice.post(url(dev.id, "submit-for-approval"))).body.status).toBe("pending_approval");
+    expect((await alice.post(url(dev.id, "hire"))).body.status).toBe("active");
+    expect((await alice.post(url(dev.id, "pause"))).body.status).toBe("paused");
+    expect((await alice.post(url(dev.id, "resume"))).body.status).toBe("active");
+
+    expect((await alice.patch(url(lead.id)).send({ managerId: dev.id })).status).toBe(400); // loop
+    expect((await alice.patch(url(dev.id)).send({ status: "fired" })).status).toBe(400); // not editable
+    expect((await alice.patch(url(dev.id)).send({ title: "Lead engineer" })).body.title).toBe("Lead engineer");
+
+    expect((await alice.post(url(dev.id, "fire"))).body.status).toBe("fired");
+    expect((await alice.get(url(sub.id))).body.status).toBe("fired");
+    expect((await alice.post(url(sub.id, "rehire"))).status).toBe(409);
+    expect((await alice.get(`${list}?status=fired`)).body.data).toHaveLength(2);
+
+    // Bob is a viewer here: reading works, changing does not.
+    expect((await bob.get(list)).status).toBe(200);
+    expect((await bob.post(list).send({ name: "X", title: "Y" })).status).toBe(403);
+    expect((await bob.post(url(dev.id, "rehire"))).status).toBe(403);
+  });
+
+  it("keeps employees inside their organization", async () => {
+    const projectId = (await alice.get(`/api/v1/orgs/${orgId}/projects`)).body.data[0].id;
+    const employee = (await alice.get(`/api/v1/orgs/${orgId}/projects/${projectId}/employees`)).body.data[0];
+    const other = (await bob.post("/api/v1/orgs").send({ name: "Bobco", slug: "bobco" })).body.id;
+    // Bob's own organization cannot be used to reach Alice's project or employee.
+    expect((await bob.get(`/api/v1/orgs/${other}/employees/${employee.id}`)).status).toBe(404);
+    expect((await bob.get(`/api/v1/orgs/${other}/projects/${projectId}/employees`)).status).toBe(404);
+    expect((await bob.post(`/api/v1/orgs/${other}/projects/${projectId}/employees`).send({ name: "X", title: "Y" })).status).toBe(404);
+  });
+
   it("validates input, reports duplicates, and rejects foreign origins", async () => {
     expect((await alice.post("/api/v1/orgs").send({ name: "", slug: "Bad Slug" })).status).toBe(400);
     expect((await alice.post("/api/v1/orgs").send({ name: "Other", slug: "ACME" })).status).toBe(409);
