@@ -50,6 +50,8 @@ export const projects = pgTable(
     briefMd: text("brief_md"),
     teamLabel: text("team_label").notNull().default("Your team"),
     archivedAt: timestamptz("archived_at"),
+    // Model for agent runs; null = the server's default.
+    llmModel: text("llm_model"),
     // A counter rather than max()+1, so numbers of deleted tasks are not reused.
     nextTaskNumber: integer("next_task_number").notNull().default(1),
     createdAt: createdAt(),
@@ -244,6 +246,32 @@ export const taskComments = pgTable(
   },
   (t) => [
     foreignKey({ name: "task_comments_task_fk", columns: [t.taskId, t.organizationId], foreignColumns: [tasks.id, tasks.organizationId] }).onDelete("cascade"),
+    index().on(t.taskId),
+  ],
+);
+
+export const runStatus = pgEnum("run_status", ["running", "succeeded", "failed"]);
+
+// One attempt by an AI employee at a task. Steps, approvals and cost from docs/09 come with tools.
+export const taskRuns = pgTable(
+  "task_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    taskId: uuid("task_id").notNull(),
+    employeeId: uuid("employee_id").notNull().references(() => aiEmployees.id, { onDelete: "cascade" }),
+    status: runStatus("status").notNull().default("running"),
+    model: text("model").notNull(),
+    resultMd: text("result_md"),
+    error: text("error"),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    startedBy: uuid("started_by").references(() => users.id, { onDelete: "set null" }),
+    startedAt: timestamptz("started_at").notNull().defaultNow(),
+    finishedAt: timestamptz("finished_at"),
+  },
+  (t) => [
+    foreignKey({ name: "task_runs_task_fk", columns: [t.taskId, t.organizationId], foreignColumns: [tasks.id, tasks.organizationId] }).onDelete("cascade"),
     index().on(t.taskId),
   ],
 );

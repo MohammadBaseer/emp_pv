@@ -1,0 +1,117 @@
+// Agent runs with a fake model, as a non-superuser so row-level security applies.
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { PGlite } from "@electric-sql/pglite";
+import { citext } from "@electric-sql/pglite/contrib/citext";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createApp } from "../src/app.js";
+import { createAuth } from "../src/auth.js";
+import { createGemini, type Llm } from "../src/llm.js";
+
+const client = new PGlite({ extensions: { citext } });
+const db = drizzle(client);
+const origin = "http://localhost:4000";
+const auth = createAuth({ db, secret: randomBytes(32).toString("hex"), baseUrl: origin });
+const generate = vi.fn<Llm["generate"]>(async () => ({ text: "Done: the plan", inputTokens: 10, outputTokens: 5 }));
+const app = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open", llm: { model: "fake", generate } });
+const path = (relative: string) => fileURLToPath(new URL(`../../../packages/db/${relative}`, import.meta.url));
+
+async function signedIn(email: string) {
+  const agent = request.agent(app);
+  await agent.post("/api/auth/sign-up/email").set("origin", origin).send({ name: email, email, password: randomBytes(12).toString("hex") }).expect(200);
+  return agent;
+}
+
+beforeAll(async () => {
+  await migrate(db, { migrationsFolder: path("migrations") });
+  await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
+  await client.exec("SET ROLE crew_app");
+});
+afterAll(async () => {
+  await client.close();
+});
+
+describe("agent runs", () => {
+  it("runs a task from the job description to review, and records failures", async () => {
+    const alice = await signedIn("alice@example.test");
+    const eve = await signedIn("eve@example.test");
+    const org = `/api/v1/orgs/${(await alice.post("/api/v1/orgs").send({ name: "A", slug: "a" })).body.id}`;
+    const project = (await alice.post(`${org}/projects`).send({ name: "P", key: "PP" })).body.id;
+    const jd = (await alice.post(`${org}/projects/${project}/job-descriptions`).send({ title: "Planner", contentMd: "# Planner\nBe brief." })).body;
+    const employee = (await alice.post(`${org}/projects/${project}/employees`).send({ name: "Mira", title: "Planner", jobDescriptionId: jd.id })).body;
+    await alice.post(`${org}/employees/${employee.id}/submit-for-approval`);
+    await alice.post(`${org}/employees/${employee.id}/hire`);
+    const task = (await alice.post(`${org}/projects/${project}/tasks`).send({ title: "Plan the release", assigneeEmployeeId: employee.id })).body;
+    const url = `${org}/tasks/${task.id}`;
+    const status = async () => (await alice.get(url)).body.status;
+
+    expect((await alice.post(`${url}/runs`)).status).toBe(409); // job description not approved yet
+    const version = jd.latestVersion.id;
+    await alice.post(`${org}/job-description-versions/${version}/submit`);
+    await alice.post(`${org}/job-description-versions/${version}/approve`);
+
+    expect((await alice.post(`${url}/runs`)).status).toBe(202);
+    await vi.waitFor(async () => expect(await status()).toBe("needs_review"));
+    expect(generate.mock.calls[0][0].system).toContain("Be brief.");
+    expect((await alice.get(`${url}/runs`)).body.data[0]).toMatchObject({ status: "succeeded", resultMd: "Done: the plan", model: "fake", outputTokens: 5 });
+    expect((await alice.post(`${url}/runs`)).status).toBe(409); // waiting for review
+
+    expect((await alice.post(`${url}/review`).send({ decision: "changes", note: "Shorter" })).body.status).toBe("todo");
+    generate.mockRejectedValueOnce(new Error("Model unavailable"));
+    await alice.post(`${url}/runs`).expect(202);
+    await vi.waitFor(async () => expect(await status()).toBe("failed"));
+    expect(generate.mock.calls[1][0].prompt).toContain("Shorter");
+    expect(generate.mock.calls[1][0].prompt).toContain("Done: the plan");
+
+    await alice.post(`${url}/runs`).expect(202);
+    await vi.waitFor(async () => expect(await status()).toBe("needs_review"));
+    expect((await alice.post(`${url}/review`).send({ decision: "accept" })).body.status).toBe("done");
+
+    // The project's chosen model is the one used; the list says which are free.
+    const modelUrl = `${org}/projects/${project}/model`;
+    const listed = (await alice.get(modelUrl)).body;
+    expect(listed).toMatchObject({ selected: null, default: "fake", configured: true });
+    expect(new Set(listed.models.map((m: { tier: string }) => m.tier))).toEqual(new Set(["free", "paid"]));
+    expect((await alice.put(modelUrl).send({ model: "made-up" })).status).toBe(400);
+    expect((await alice.put(modelUrl).send({ model: "gemini-4-neon" })).body.selected).toBe("gemini-4-neon");
+    const second = (await alice.post(`${org}/projects/${project}/tasks`).send({ title: "Again", assigneeEmployeeId: employee.id })).body;
+    await alice.post(`${org}/tasks/${second.id}/runs`).expect(202);
+    await vi.waitFor(() => expect(generate.mock.calls.at(-1)![0].model).toBe("gemini-4-neon"));
+
+    // Another organization cannot see or start anything.
+    const other = `/api/v1/orgs/${(await eve.post("/api/v1/orgs").send({ name: "E", slug: "e" })).body.id}`;
+    expect((await eve.get(`${other}/projects/${project}/model`)).status).toBe(404);
+    expect((await eve.put(`${other}/projects/${project}/model`).send({ model: null })).status).toBe(404);
+    expect((await eve.put(modelUrl).send({ model: null })).status).toBe(404);
+    expect((await eve.get(`${other}/tasks/${task.id}/runs`)).status).toBe(404);
+    expect((await eve.post(`${other}/tasks/${task.id}/runs`)).status).toBe(404);
+    expect((await eve.post(`${url}/runs`)).status).toBe(404);
+  });
+});
+
+describe("Gemini", () => {
+  const reply = (body: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+  it("sends the key in a header and reads the answer and token counts", async () => {
+    const fetcher = reply({
+      candidates: [{ content: { parts: [{ text: "Hello" }] }, finishReason: "STOP" }],
+      usageMetadata: { promptTokenCount: 7, candidatesTokenCount: 2, thoughtsTokenCount: 3 },
+    });
+    const llm = createGemini({ apiKey: "test-key", model: "m", fetcher });
+    expect(await llm.generate({ system: "s", prompt: "p" })).toEqual({ text: "Hello", inputTokens: 7, outputTokens: 5 });
+    const [target, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    expect(target).not.toContain("test-key");
+    expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("test-key");
+  });
+
+  it("reports errors and incomplete answers", async () => {
+    const failing = createGemini({ apiKey: "k", fetcher: reply({ error: { message: "quota" } }, 429) });
+    await expect(failing.generate({ system: "s", prompt: "p" })).rejects.toThrow("429");
+    const cut = createGemini({ apiKey: "k", fetcher: reply({ candidates: [{ content: { parts: [{ text: "Hal" }] }, finishReason: "MAX_TOKENS" }] }) });
+    await expect(cut.generate({ system: "s", prompt: "p" })).rejects.toThrow("MAX_TOKENS");
+  });
+});

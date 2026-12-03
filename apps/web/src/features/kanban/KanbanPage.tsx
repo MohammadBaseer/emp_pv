@@ -12,7 +12,7 @@ import { formatDate, formatDateTime, money } from "@/lib/format";
 import { routes } from "@/lib/routes";
 import { activeRun, byId, STATUS_LABEL, TASK_COLUMNS, taskKey } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
-import { board, isDemo } from "@/lib/workspace";
+import { agent, board, isDemo } from "@/lib/workspace";
 import type { AppState, Priority, RunStep, Task, TaskStatus } from "@/lib/types";
 
 const PRIORITIES: Priority[] = ["none", "low", "medium", "high", "urgent"];
@@ -73,7 +73,7 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
       <PageHeader
         crumb={`${state.project.name} / Sprint ${String(state.project.sprint).padStart(2, "0")}`}
         title="Kanban"
-        subtitle={demo ? "Drag a card to In progress and its AI assignee starts working on it." : "Drag cards to update their status. AI employees can't run tasks yet."}
+        subtitle={demo ? "Drag a card to In progress and its AI assignee starts working on it." : "Open a task to have its AI employee work on it."}
         actions={<button className="btn btn-primary" onClick={() => setCreating("todo")}><LuPlus /> New task</button>}
       />
       <div className="row" style={{ marginBottom: 16, flexWrap: "wrap" }}>
@@ -200,6 +200,7 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
   const approval = state.approvals.find((a) => a.taskId === task.id && a.status === "pending");
   const assignees = state.employees.filter((x) => x.status === "active" || x.id === task.assigneeId);
   const start = () => {
+    if (!isDemo(state.project.id)) return void attempt(agent.start(task.id));
     const r = actions.startRun(task.id);
     if (r.error) toast(r.error, "error");
   };
@@ -208,7 +209,14 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
   useEscape(onClose);
   useEffect(() => {
     attempt(board.loadComments(task.id));
+    attempt(agent.loadRuns(task.id));
   }, [task.id]);
+  const running = run?.status === "running";
+  useEffect(() => {
+    if (!running || demo) return;
+    const timer = setInterval(() => agent.loadRuns(task.id).catch(() => {}), 1500);
+    return () => clearInterval(timer);
+  }, [running, demo, task.id]);
 
   return (
     <div className="overlay" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
@@ -236,11 +244,11 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
           </div>
         </div>
 
-        {demo && <div className="card card-pad" style={{ background: "var(--primary-50)", boxShadow: "none", marginBottom: 18 }}>
+        <div className="card card-pad" style={{ background: "var(--primary-50)", boxShadow: "none", marginBottom: 18 }}>
           <div className="row" style={{ flexWrap: "wrap" }}>
             {e ? <><Avatar employee={e} size={30} /><strong>{e.name}</strong></> : <span className="muted">Assign an AI employee to run this task.</span>}
             <span className="spacer" />
-            {run?.status === "running" && <><Waveform seed={task.id} mode="live" count={12} /><button className="btn btn-secondary btn-sm" onClick={() => actions.cancelRun(task.id)}><LuSquare /> Cancel run</button></>}
+            {run?.status === "running" && <><Waveform seed={task.id} mode="live" count={12} />{demo && <button className="btn btn-secondary btn-sm" onClick={() => actions.cancelRun(task.id)}><LuSquare /> Cancel run</button>}</>}
             {approval && <Link className="btn btn-primary btn-sm" href={routes.approvals(projectId)}><LuShieldCheck /> Review approval</Link>}
             {!run && task.status !== "done" && task.status !== "needs_review" && (
               <button className="btn btn-primary btn-sm" disabled={!e} onClick={start}><LuPlay /> {task.runs.length ? "Retry" : "Start work"}</button>
@@ -250,20 +258,27 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
             <div className="stack" style={{ marginTop: 14 }}>
               <textarea aria-label="Feedback for changes" className="textarea" style={{ minHeight: 60 }} placeholder="Optional: what should change?" value={changes} onChange={(ev) => setChanges(ev.target.value)} />
               <div className="row" style={{ justifyContent: "flex-end" }}>
-                <button className="btn btn-secondary btn-sm" onClick={() => { actions.reviewTask(task.id, "changes", changes); setChanges(""); toast("Sent back with your feedback"); }}>Request changes</button>
-                <button className="btn btn-primary btn-sm" onClick={() => { actions.reviewTask(task.id, "accept"); toast("Task accepted"); }}><LuCircleCheck /> Accept</button>
+                <button className="btn btn-secondary btn-sm" onClick={async () => {
+                  if (demo) { actions.reviewTask(task.id, "changes", changes); toast("Sent back with your feedback"); }
+                  else if (!(await attempt(agent.review(task.id, "changes", changes), "Sent back with your feedback"))) return;
+                  setChanges("");
+                }}>Request changes</button>
+                <button className="btn btn-primary btn-sm" onClick={() => {
+                  if (demo) { actions.reviewTask(task.id, "accept"); toast("Task accepted"); }
+                  else attempt(agent.review(task.id, "accept", changes), "Task accepted");
+                }}><LuCircleCheck /> Accept</button>
               </div>
             </div>
           )}
-        </div>}
+        </div>
 
         <div className="field" style={{ marginBottom: 22 }}>
           <label htmlFor="d-desc">Description</label>
           <textarea id="d-desc" className="textarea" value={desc} onChange={(ev) => setDesc(ev.target.value)} onBlur={() => desc !== task.description && attempt(board.update(task.id, { description: desc }))} />
         </div>
 
-        {demo && <h3 style={{ margin: "0 0 10px", fontSize: 17 }}>Runs</h3>}
-        {demo && runs.length === 0 && <p className="small muted">No runs yet.</p>}
+        <h3 style={{ margin: "0 0 10px", fontSize: 17 }}>Runs</h3>
+        {runs.length === 0 && <p className="small muted">No runs yet.</p>}
         {runs.map((r, i) => (
           <div key={r.id} className="card card-pad" style={{ marginBottom: 12 }} data-testid="run">
             <div className="row small muted" style={{ marginBottom: 6 }}>
