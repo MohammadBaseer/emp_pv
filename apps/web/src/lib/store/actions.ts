@@ -50,7 +50,6 @@ export function createActions(store: Store<AppState>, deps: Deps = defaultDeps) 
   const { now, schedule, id } = deps;
   const S = () => store.get();
   const emp = (s: AppState, eid: ID) => s.employees.find((e) => e.id === eid);
-  const userName = () => S().user.name;
   const taskKey = (n: number) => `${S().project.key}-${n}`;
 
   function notify(s: AppState, text: string) {

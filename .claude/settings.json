@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./apps/api/.env)",
+      "Read(./**/*.crt)",
+      "Bash(git push --force:*)",
+      "PowerShell(git push --force:*)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "PowerShell(git push:*)",
+      "Bash(pnpm --filter @crew/db run db:migrate:*)",
+      "PowerShell(pnpm --filter @crew/db run db:migrate:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/harness/lint-edited.cjs\"" }]
+      }
+    ]
+  }
+}
