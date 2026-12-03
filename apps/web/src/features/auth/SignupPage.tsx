@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LuSparkles } from "react-icons/lu";
-import { api, slugify } from "@/lib/api";
+import { api } from "@/lib/api";
 import { routes } from "@/lib/routes";
 
 /** Public sign-up. Only usable when the API runs with SIGNUP_MODE=open; otherwise explains invitations. */
@@ -14,36 +14,35 @@ export function SignupPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [company, setCompany] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void api<{ signupMode: "open" | "invite_only" }>("GET", "/api/v1/auth-config").then((r) => setMode(r.ok ? r.data.signupMode : "unavailable"));
+    api<{ signupMode: "open" | "invite_only" }>("/auth-config").then((r) => setMode(r.signupMode), () => setMode("unavailable"));
   }, []);
 
   const submit = async () => {
     if (!name.trim()) return setError("Enter your name.");
     if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter a valid email address.");
     if (password.length < 12) return setError("Use at least 12 characters for your password.");
-    if (!slugify(company)) return setError("Enter your company or team name.");
     setBusy(true);
     setError("");
-    const account = await api("POST", "/api/auth/sign-up/email", { name: name.trim(), email: email.trim(), password });
-    if (!account.ok) {
+    let status = 0;
+    try {
+      status = (await fetch("/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
+      })).status;
+    } catch {
+      // network error: status stays 0
+    }
+    if (status !== 200) {
       setBusy(false);
-      return setError(account.error.status === 422 ? "An account with this email already exists. Sign in instead." : "Could not create your account. Try again.");
+      return setError(status === 422 ? "An account with this email already exists. Sign in instead." : status === 403 ? "Sign-up is by invitation only." : "Could not create your account. Try again.");
     }
-    const base = slugify(company);
-    let org = await api("POST", "/api/v1/orgs", { name: company.trim(), slug: base });
-    if (!org.ok && org.error.status === 409) {
-      org = await api("POST", "/api/v1/orgs", { name: company.trim(), slug: `${base.slice(0, 44)}-${Math.random().toString(36).slice(2, 7)}` });
-    }
-    if (!org.ok) {
-      setBusy(false);
-      return setError("Your account was created, but the organization wasn't. Sign in and try again.");
-    }
-    router.push("/");
+    // Signed in now; the start page asks for the organization and first project names.
+    router.push("/start");
   };
 
   return (
@@ -67,7 +66,6 @@ export function SignupPage() {
             <div className="field"><label htmlFor="su-name">Your name</label><input id="su-name" className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
             <div className="field"><label htmlFor="su-email">Work email</label><input id="su-email" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
             <div className="field"><label htmlFor="su-password">Password</label><input id="su-password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /><span className="small faint">At least 12 characters.</span></div>
-            <div className="field"><label htmlFor="su-company">Company or team name</label><input id="su-company" className="input" value={company} onChange={(e) => setCompany(e.target.value)} /></div>
             {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
             <button className="btn btn-primary" type="submit" disabled={busy}>Create account</button>
             <p className="small muted" style={{ margin: 0, textAlign: "center" }}>Already have an account? <Link className="link-btn" href={routes.login()}>Sign in</Link></p>

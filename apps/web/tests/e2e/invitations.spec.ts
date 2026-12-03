@@ -22,8 +22,19 @@ async function acceptAsNewUser(page: Page, url: string, name: string, orgName: s
   await page.getByLabel("Choose a password").fill(password);
   await page.getByLabel("Repeat password").fill(password);
   await page.getByRole("button", { name: "Create account and join" }).click();
-  await expect(page).toHaveURL(/\/p\/northstar\/team$/);
+  // The start page opens the organization's project, or asks for a first one.
+  await expect(page).toHaveURL(/\/(start|p\/[0-9a-f-]{36}\/team)$/);
 }
+
+/** The new owner of an empty organization names its first project on the start page. */
+async function createFirstProject(page: Page, orgName: string) {
+  await expect(page.getByText(`Add a first project to ${orgName}.`)).toBeVisible();
+  await page.getByLabel("Project name").fill("Launch");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}\/team$/);
+}
+
+const openMembers = (page: Page) => page.getByRole("navigation").getByRole("link", { name: "Members" }).click();
 
 test("platform admin onboards a customer, who then invites a colleague", async ({ page, browser }) => {
   const suffix = randomBytes(4).toString("hex");
@@ -46,11 +57,12 @@ test("platform admin onboards a customer, who then invites a colleague", async (
   // 2. The owner opens the link, creates an account and lands in the app.
   const owner = await signedOut(browser);
   await acceptAsNewUser(owner, ownerLink, "Olivia Owner", orgName);
+  await createFirstProject(owner, orgName);
   const me = await (await owner.request.get("/api/v1/me")).json();
   expect(me.organizations).toEqual([expect.objectContaining({ name: orgName, role: "owner" })]);
 
   // 3. The owner invites a colleague from the Members page.
-  await owner.getByRole("navigation").getByRole("link", { name: "Members" }).click();
+  await openMembers(owner);
   await expect(owner.getByTestId("member-row")).toHaveCount(1);
   await owner.getByLabel("Email").fill(`colleague-${suffix}@example.test`);
   await owner.getByLabel("Role").selectOption("viewer");
@@ -60,19 +72,21 @@ test("platform admin onboards a customer, who then invites a colleague", async (
 
   const colleague = await signedOut(browser);
   await acceptAsNewUser(colleague, colleagueLink, "Cleo Colleague", orgName);
+  await expect(colleague).toHaveURL(/\/p\/[0-9a-f-]{36}\/team$/); // straight into the existing project
   await owner.reload();
   await expect(owner.getByTestId("member-row")).toHaveCount(2);
   await expect(owner.getByTestId("invitation-row")).toHaveCount(0);
 
-  // 4. A used link stops working, and non-admins cannot see the platform admin page.
+  // 4. Viewers see members but cannot invite.
+  await openMembers(colleague);
+  await expect(colleague.getByTestId("member-row")).toHaveCount(2);
+  await expect(colleague.getByRole("button", { name: "Create invitation link" })).toHaveCount(0);
+
+  // 5. A used link stops working, and non-admins cannot see the platform admin page.
   await colleague.goto(ownerLink);
   await expect(appAlert(colleague)).toHaveText("This invitation has already been used");
   await colleague.goto("/admin");
   await expect(colleague.getByRole("heading", { level: 1 })).toHaveText("Page not found");
-  // Viewers see members but cannot invite.
-  await colleague.goto("/p/northstar/members");
-  await expect(colleague.getByTestId("member-row")).toHaveCount(2);
-  await expect(colleague.getByRole("button", { name: "Create invitation link" })).toHaveCount(0);
 });
 
 test("owners can withdraw an invitation", async ({ page, browser }) => {
@@ -83,8 +97,8 @@ test("owners can withdraw an invitation", async ({ page, browser }) => {
   await page.getByRole("button", { name: "Create organization and invite owner" }).click();
   const owner = await signedOut(browser);
   await acceptAsNewUser(owner, await page.getByLabel("Owner invitation link").inputValue(), "Owner", `Beta ${suffix}`);
-
-  await owner.goto("/p/northstar/members");
+  await createFirstProject(owner, `Beta ${suffix}`);
+  await openMembers(owner);
   await owner.getByLabel("Email").fill(`late-${suffix}@example.test`);
   await owner.getByRole("button", { name: "Create invitation link" }).click();
   const link = await owner.getByLabel("Invitation link").inputValue();

@@ -4,10 +4,10 @@ import { expect, test, type Page } from "@playwright/test";
 const appAlert = (page: Page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
 
 
-test("root redirects to the team page", async ({ page }) => {
+test("root opens the workspace start page", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveURL(/\/p\/northstar\/team$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Great work starts with a great team.");
+  // Depending on test order the user may already have a workspace.
+  await expect(page).toHaveURL(/\/(start|p\/[0-9a-f-]{36}\/team)$/);
 });
 
 const PAGES: [string, string | RegExp][] = [
@@ -58,7 +58,8 @@ test.describe("signed out", () => {
     await expect(appAlert(page)).toHaveText("Wrong email or password.");
     await page.getByLabel("Password").fill(process.env.E2E_PASSWORD!);
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/p\/northstar\/team$/);
+    await expect(page).toHaveURL(/\/(start|p\/[0-9a-f-]{36}\/team)$/);
+    await page.goto("/p/northstar/team");
 
     await page.locator(".account-btn").click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();

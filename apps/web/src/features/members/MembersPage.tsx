@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { LuCopy, LuMailPlus, LuTrash2, LuUsers } from "react-icons/lu";
 import { ConfirmDialog, EmptyState, PageHeader, toast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { api, ROLE_RANK, type Me, type OrgRole } from "@/lib/api";
+import { useAppState } from "@/lib/store";
+import { isDemo } from "@/lib/workspace";
 
 interface Member { userId: string; name: string; email: string; role: OrgRole }
 interface Invitation { id: string; email: string; role: OrgRole; expiresAt: string }
@@ -16,10 +19,12 @@ const ROLE_HELP: Record<OrgRole, string> = {
   viewer: "Read-only",
 };
 
-/** People in your organization (real data from the API). */
-export function MembersPage() {
+/** People in the current project's organization (real data from the API). */
+export function MembersPage({ projectId }: { projectId: string }) {
+  const state = useAppState();
+  // The organization that owns the open project (real workspaces only).
+  const orgId = state.project.workspaces?.find((w) => w.projects.some((p) => p.id === projectId))?.id ?? "";
   const [me, setMe] = useState<Me | null>(null);
-  const [orgId, setOrgId] = useState("");
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loadError, setLoadError] = useState("");
@@ -30,37 +35,34 @@ export function MembersPage() {
   const [revoking, setRevoking] = useState<Invitation | null>(null);
 
   useEffect(() => {
-    void api<Me>("GET", "/api/v1/me").then((r) => {
-      if (!r.ok) return setLoadError(r.error.message);
-      setMe(r.data);
-      setOrgId((current) => current || r.data.organizations[0]?.id || "");
-    });
-  }, []);
+    if (isDemo(projectId)) return;
+    api<Me>("/me").then(setMe, (e: Error) => setLoadError(e.message));
+  }, [projectId]);
 
   const org = me?.organizations.find((o) => o.id === orgId);
   const canInvite = !!org && ROLE_RANK[org.role] >= ROLE_RANK.admin;
 
   const load = useCallback(async () => {
-    if (!orgId) return;
-    const m = await api<{ data: Member[] }>("GET", `/api/v1/orgs/${orgId}/members`);
-    if (!m.ok) return setLoadError(m.error.message);
-    setMembers(m.data.data);
-    if (canInvite) {
-      const i = await api<{ data: Invitation[] }>("GET", `/api/v1/orgs/${orgId}/invitations`);
-      if (i.ok) setInvitations(i.data.data);
-    } else {
-      setInvitations([]);
+    if (!orgId || !org) return;
+    try {
+      setMembers((await api<{ data: Member[] }>(`/orgs/${orgId}/members`)).data);
+      setInvitations(canInvite ? (await api<{ data: Invitation[] }>(`/orgs/${orgId}/invitations`)).data : []);
+    } catch (e) {
+      setLoadError((e as Error).message);
     }
-  }, [orgId, canInvite]);
+  }, [orgId, org, canInvite]);
 
   useEffect(() => { void load(); }, [load]);
 
   const invite = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setFormError("Enter a valid email address.");
     setFormError("");
-    const res = await api<{ email: string; url: string }>("POST", `/api/v1/orgs/${orgId}/invitations`, { email: email.trim(), role });
-    if (!res.ok) return setFormError(res.error.message);
-    setLink({ email: res.data.email, url: res.data.url });
+    try {
+      const res = await api<{ email: string; url: string }>(`/orgs/${orgId}/invitations`, "POST", { email: email.trim(), role });
+      setLink({ email: res.email, url: res.url });
+    } catch (e) {
+      return setFormError((e as Error).message);
+    }
     setEmail("");
     void load();
   };
@@ -78,16 +80,8 @@ export function MembersPage() {
     <>
       <PageHeader crumb={org ? `${org.name} / Members` : "Members"} title="Members" subtitle="The people in your organization and what they can do." />
       {loadError && <p className="error-text" role="alert">{loadError}</p>}
-      {me && me.organizations.length === 0 && (
-        <div className="card"><EmptyState icon={<LuUsers />} title="You're not in an organization yet" body="Ask an organization admin to invite you." /></div>
-      )}
-      {me && me.organizations.length > 1 && (
-        <div className="field" style={{ maxWidth: 320, marginBottom: 16 }}>
-          <label htmlFor="org-select">Organization</label>
-          <select id="org-select" className="select" value={orgId} onChange={(e) => { setOrgId(e.target.value); setLink(null); }}>
-            {me.organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
-        </div>
+      {isDemo(projectId) && (
+        <div className="card"><EmptyState icon={<LuUsers />} title="Members belong to a real workspace" body="The demo project has no organization. Open your own workspace to see and invite members." action={<Link className="btn btn-primary" href="/start">Go to your workspace</Link>} /></div>
       )}
       {org && (
         <div className="grid" style={{ gridTemplateColumns: canInvite ? "minmax(0, 1fr) 380px" : "1fr", alignItems: "start" }}>
@@ -154,9 +148,14 @@ export function MembersPage() {
           danger
           onCancel={() => setRevoking(null)}
           onConfirm={async () => {
-            const res = await api("DELETE", `/api/v1/orgs/${orgId}/invitations/${revoking.id}`);
             setRevoking(null);
-            if (res.ok) { toast("Invitation withdrawn"); void load(); } else toast(res.error.message, "error");
+            try {
+              await api(`/orgs/${orgId}/invitations/${revoking.id}`, "DELETE");
+              toast("Invitation withdrawn");
+              void load();
+            } catch (e) {
+              toast((e as Error).message, "error");
+            }
           }}
         />
       )}

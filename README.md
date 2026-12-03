@@ -15,7 +15,7 @@ API: `pnpm run dev:api` (http://localhost:4000/api/v1/health).
 ```bash
 # from the repository root
 pnpm install
-pnpm run dev          # http://localhost:3000 → redirects to /p/northstar/team
+pnpm run dev          # http://localhost:3000 → opens your workspace; the demo is at /p/northstar/team
 ```
 
 Tests:
@@ -27,7 +27,7 @@ pnpm --filter @crew/web exec playwright install chromium
 pnpm run test:e2e     # builds, starts Next.js, runs the Playwright suite
 ```
 
-The frontend currently runs on a **local demo store** (seeded data, simulated agent runs, saved in `localStorage`). Every mutation goes through one actions module (`apps/web/src/lib/store/actions.ts`) whose operations mirror the planned API endpoints, so it can be swapped for the Express API without changing the UI.
+The frontend has two modes. `/p/northstar` is a **local demo** (seeded data, simulated agent runs, saved in `localStorage`). Your own projects (`/p/<project id>`) load the organization, project and employees from the API and save employee changes to the database; other features there are not connected yet and are lost on reload.
 
 ## Database
 
@@ -48,7 +48,7 @@ To create a first account, set `SEED_USER_*` in `apps/api/.env` and run `pnpm --
 
 **Access is invite-only by default** (`SIGNUP_MODE=invite_only`). Add your email to `PLATFORM_ADMIN_EMAILS` to use `/admin`, where you create a customer's organization and get an invitation link for its owner; owners then invite their team from **Members**. Set `SIGNUP_MODE=open` to allow public sign-up at `/signup` (planned once billing and limits exist). See [docs/17](docs/17-admin-controls-and-access.md).
 
-The web app signs in through the API, so run `pnpm dev:api` alongside `pnpm dev`. Set `API_URL` if the API is not on port 4000. Workspace content is still demo data.
+The web app signs in through the API, so run `pnpm dev:api` alongside `pnpm dev`. Set `API_URL` if the API is not on port 4000. After sign-in (or accepting an invitation), a new user names an organization and a first project.
 
 ## API so far
 

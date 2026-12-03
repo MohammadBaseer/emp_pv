@@ -16,7 +16,7 @@ export function LoginPage({ next }: { next?: string } = {}) {
   const [busy, setBusy] = useState(false);
   const [signupOpen, setSignupOpen] = useState(false);
   useEffect(() => {
-    void api<{ signupMode: string }>("GET", "/api/v1/auth-config").then((r) => setSignupOpen(r.ok && r.data.signupMode === "open"));
+    api<{ signupMode: string }>("/auth-config").then((r) => setSignupOpen(r.signupMode === "open"), () => setSignupOpen(false));
   }, []);
   const submit = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter a valid email address.");
@@ -28,7 +28,7 @@ export function LoginPage({ next }: { next?: string } = {}) {
       setBusy(false);
       return setError(failure);
     }
-    router.push(safeNext(next) ?? routes.team("northstar"));
+    router.push(safeNext(next) ?? "/start");
   };
   return (
     <div className="auth-wrap">
@@ -47,7 +47,7 @@ export function LoginPage({ next }: { next?: string } = {}) {
           <p className="small muted" style={{ margin: 0, textAlign: "center" }}>
             {signupOpen ? <>New here? <Link className="link-btn" href={routes.signup()}>Create an account</Link></> : "Got an invitation? Open the link you received."}
           </p>
-          <p className="small faint" style={{ margin: 0, textAlign: "center" }}>Workspace content is still demo data.</p>
+          <p className="small faint" style={{ margin: 0, textAlign: "center" }}>Teams are saved to the database; other features are not connected yet.</p>
         </form>
       </div>
     </div>

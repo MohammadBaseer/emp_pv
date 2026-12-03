@@ -7,6 +7,7 @@ import { createActions, recoverInterruptedRuns } from "./actions";
 import { createStore } from "./core";
 
 const STORAGE_KEY = "crew-demo-state";
+export const DEMO_PROJECT_ID = "northstar";
 const HOUR = 3_600_000;
 
 // Server render and hydration both use a seed anchored to the current hour, so they match.
@@ -39,7 +40,8 @@ function flush() {
   pending = undefined;
 }
 function persist(state: AppState) {
-  if (typeof window === "undefined") return;
+  // Only the demo is kept in the browser; real workspaces live in the database.
+  if (typeof window === "undefined" || state.project.id !== DEMO_PROJECT_ID) return;
   pending = state;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flush, 150);
@@ -52,6 +54,12 @@ if (typeof window !== "undefined") {
 
 export const appStore = createStore<AppState>(loadInitial(), persist);
 export const actions = createActions(appStore);
+
+export function showDemo() {
+  if (appStore.get().project.id === DEMO_PROJECT_ID) return;
+  flush();
+  appStore.replace(loadInitial());
+}
 
 /** Subscribe to the whole app state. Derive slices with useMemo in components. */
 export function useAppState(): AppState {

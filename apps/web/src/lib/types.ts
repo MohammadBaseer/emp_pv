@@ -194,6 +194,13 @@ export interface Notification {
   read: boolean;
 }
 
+export interface Workspace {
+  id: string;
+  name: string;
+  canCreate: boolean;
+  projects: { id: string; name: string; key: string }[];
+}
+
 export interface Project {
   id: ID;
   name: string;
@@ -201,6 +208,10 @@ export interface Project {
   brief: string;
   sprint: number;
   teamLabel: string;
+  /** Set for database-backed projects. */
+  orgName?: string;
+  /** The user's organizations and their projects, for the switcher. */
+  workspaces?: Workspace[];
 }
 
 export interface AppState {

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LuArrowLeft, LuBuilding2, LuCopy, LuShieldCheck } from "react-icons/lu";
 import { EmptyState, PageHeader, Toaster, toast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
-import { api, slugify, type Me } from "@/lib/api";
+import { api, ApiError, slugify, type Me } from "@/lib/api";
 
 interface Org { id: string; name: string; slug: string; plan: string; createdAt: string; members: number; pendingInvitations: number }
 
@@ -22,15 +22,21 @@ export function AdminPage() {
   const [created, setCreated] = useState<{ name: string; email: string; url: string } | null>(null);
 
   const load = useCallback(async () => {
-    const r = await api<{ data: Org[] }>("GET", "/api/v1/admin/organizations");
-    if (r.ok) setOrgs(r.data.data);
+    try {
+      setOrgs((await api<{ data: Org[] }>("/admin/organizations")).data);
+    } catch {
+      // The list keeps its last state; creating still reports its own errors.
+    }
   }, []);
 
   useEffect(() => {
-    void api<Me>("GET", "/api/v1/me").then((r) => {
-      setMe(r.ok ? r.data : "error");
-      if (r.ok && r.data.isPlatformAdmin) void load();
-    });
+    api<Me>("/me").then(
+      (me) => {
+        setMe(me);
+        if (me.isPlatformAdmin) void load();
+      },
+      () => setMe("error"),
+    );
   }, [load]);
 
   const submit = async () => {
@@ -39,10 +45,14 @@ export function AdminPage() {
     if (!/^\S+@\S+\.\S+$/.test(ownerEmail.trim())) return setError("Enter the owner's email address.");
     setBusy(true);
     setError("");
-    const r = await api<{ name: string; invitation: { email: string; url: string } }>("POST", "/api/v1/admin/organizations", { name: name.trim(), slug, ownerEmail: ownerEmail.trim() });
-    setBusy(false);
-    if (!r.ok) return setError(r.error.status === 409 ? "That web name is taken. Choose another." : r.error.message);
-    setCreated({ name: r.data.name, email: r.data.invitation.email, url: r.data.invitation.url });
+    try {
+      const r = await api<{ name: string; invitation: { email: string; url: string } }>("/admin/organizations", "POST", { name: name.trim(), slug, ownerEmail: ownerEmail.trim() });
+      setCreated({ name: r.name, email: r.invitation.email, url: r.invitation.url });
+    } catch (e) {
+      return setError(e instanceof ApiError && e.status === 409 ? "That web name is taken. Choose another." : (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
     setName(""); setSlug(""); setSlugEdited(false); setOwnerEmail("");
     void load();
   };

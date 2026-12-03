@@ -1,6 +1,8 @@
 # @crew/web — frontend
 
-Sign-in uses the API (`apps/api`). All other content comes from the local demo store.
+Sign-in, organizations, projects and employees use the API (`apps/api`, see `src/lib/workspace.ts`). The sidebar header opens a dialog to search, switch and create projects (owners and admins). The demo project `/p/northstar` and everything else use the local demo store.
+
+Not saved yet for real projects: the hire wizard's responsibilities and tools, job descriptions, tasks, chats, tools, approvals and knowledge.
 
 Next.js (App Router) + React 19 + TypeScript. Implements the MVP screens from [`docs/05-ui-ux-specification.md`](../../docs/05-ui-ux-specification.md) on top of a local demo store.
 

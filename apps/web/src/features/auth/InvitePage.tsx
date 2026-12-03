@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LuMailCheck, LuSparkles } from "react-icons/lu";
-import { api, type Me, type OrgRole } from "@/lib/api";
+import { api, ApiError, type Me, type OrgRole } from "@/lib/api";
 import { signOut } from "@/lib/auth";
 import { routes } from "@/lib/routes";
 
@@ -35,13 +35,14 @@ export function InvitePage({ token }: { token: string }) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [invitation, me] = await Promise.all([api<Invitation>("GET", `/api/v1/invitations/${token}`), api<Me>("GET", "/api/v1/me")]);
+      const [invitation, me] = await Promise.allSettled([api<Invitation>(`/invitations/${token}`), api<Me>("/me")]);
       if (cancelled) return;
-      if (!invitation.ok) {
-        const message = invitation.error.status === 404 ? "This invitation link is not valid. Check that you copied the whole link." : invitation.error.message;
+      if (invitation.status === "rejected") {
+        const error = invitation.reason as Error;
+        const message = error instanceof ApiError && error.status === 404 ? "This invitation link is not valid. Check that you copied the whole link." : error.message;
         setState({ kind: "error", message });
       } else {
-        setState({ kind: "ready", invitation: invitation.data, me: me.ok ? me.data : null });
+        setState({ kind: "ready", invitation: invitation.value, me: me.status === "fulfilled" ? me.value : null });
       }
     })();
     return () => { cancelled = true; };
@@ -50,13 +51,14 @@ export function InvitePage({ token }: { token: string }) {
   const accept = async (body: object) => {
     setBusy(true);
     setError("");
-    const res = await api<{ organization: { name: string } }>("POST", `/api/v1/invitations/${token}/accept`, body);
-    if (res.ok) {
-      router.push("/");
-      return;
+    try {
+      await api(`/invitations/${token}/accept`, "POST", body);
+      // The start page opens the organization's project, or asks the new owner to create the first one.
+      router.push("/start");
+    } catch (e) {
+      setBusy(false);
+      setError(e instanceof ApiError && e.code === "validation_failed" ? "Check your name and password." : (e as Error).message);
     }
-    setBusy(false);
-    setError(res.error.code === "validation_failed" ? "Check your name and password." : res.error.message);
   };
 
   const createAccount = () => {

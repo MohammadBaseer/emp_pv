@@ -1,32 +1,22 @@
-// Small client for the Express API, reached through the /api rewrite in next.config.ts.
-
-export interface ApiError {
-  status: number;
-  code: string;
-  message: string;
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code = "error") {
+    super(message);
+  }
 }
 
-export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError };
-
-const UNAVAILABLE: ApiError = { status: 0, code: "unavailable", message: "Cannot reach the server. Check that the API is running." };
-
-export async function api<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<ApiResult<T>> {
-  try {
-    const res = await fetch(path, {
-      method,
-      cache: "no-store",
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (res.status === 204) return { ok: true, data: undefined as T };
-    const json = await res.json().catch(() => null);
-    // A non-JSON success (e.g. an HTML page from a misrouted proxy) is not a usable answer.
-    if (res.ok) return json === null ? { ok: false, error: UNAVAILABLE } : { ok: true, data: json as T };
-    const e = (json as { error?: { code?: string; message?: string } } | null)?.error;
-    return { ok: false, error: { status: res.status, code: e?.code ?? "error", message: e?.message ?? "Something went wrong" } };
-  } catch {
-    return { ok: false, error: UNAVAILABLE };
-  }
+/** JSON request to the API through the /api rewrite. Throws an ApiError with the API's message. */
+export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const res = await fetch(`/api/v1${path}`, {
+    method,
+    cache: "no-store",
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => null)) as { error?: { message?: string; code?: string } } | null;
+  if (!res.ok) throw new ApiError(data?.error?.message ?? `Request failed (${res.status})`, res.status, data?.error?.code);
+  // A non-JSON success (e.g. an HTML page from a misrouted proxy) is not a usable answer; 204 has no body.
+  if (data === null && res.status !== 204) throw new ApiError("Unexpected response from the server", res.status, "bad_response");
+  return data as T;
 }
 
 export type OrgRole = "owner" | "admin" | "member" | "viewer";
