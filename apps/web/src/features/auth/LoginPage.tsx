@@ -22,7 +22,7 @@ export function LoginPage() {
       setBusy(false);
       return setError(failure);
     }
-    router.push(routes.team("northstar"));
+    router.push("/start");
   };
   return (
     <div className="auth-wrap">
@@ -38,7 +38,7 @@ export function LoginPage() {
           <div className="field"><label htmlFor="password">Password</label><input id="password" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
           {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
           <button className="btn btn-primary" type="submit" disabled={busy}>Sign in</button>
-          <p className="small faint" style={{ margin: 0, textAlign: "center" }}>Workspace content is still demo data.</p>
+          <p className="small faint" style={{ margin: 0, textAlign: "center" }}>Teams are saved to the database; other features are not connected yet.</p>
         </form>
       </div>
     </div>

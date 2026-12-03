@@ -24,7 +24,7 @@ export function JobDescriptionEditor({ jdId, usedBy }: { jdId: string; usedBy?: 
   const [viewing, setViewing] = useState<number | undefined>(undefined);
   const ref = useRef<HTMLTextAreaElement>(null);
 
-  if (!jd || !latest) return <p className="muted">Job description not found.</p>;
+  if (!jd || !latest) return <p className="muted">No job description yet.</p>;
   const shown = viewing ? jd.versions.find((v) => v.version === viewing)! : latest;
   const dirty = draft !== latest.content;
 
