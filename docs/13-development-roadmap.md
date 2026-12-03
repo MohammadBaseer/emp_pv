@@ -1,0 +1,103 @@
+# 13 — Development Roadmap (10 phases)
+
+Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (≈7 people). Phases **overlap**; weeks are calendar weeks from kickoff. MVP scope is defined in [15-mvp-scope.md](15-mvp-scope.md); voice calls and virtual computers land in **v1.1** after the MVP.
+
+```mermaid
+gantt
+  title Roadmap (illustrative kickoff Mon 4 Jan 2027 = W0)
+  dateFormat  YYYY-MM-DD
+  axisFormat  %d %b
+  section Product
+  P1 Discovery & analysis            :p1, 2027-01-04, 14d
+  P2 Requirements & sitemap          :p2, 2027-01-11, 14d
+  P3 UI/UX & design system           :p3, 2027-01-18, 42d
+  section Build (MVP)
+  P4 DB & backend foundation         :p4, 2027-01-25, 49d
+  P5 Frontend                        :p5, 2027-02-08, 84d
+  P6 AI employee engine              :p6, 2027-02-15, 77d
+  P7 Tasks & workflow automation     :p7, 2027-03-08, 63d
+  P8 Integrations (MCP)              :p8, 2027-03-08, 70d
+  section Ship
+  P9 Testing, security, optimisation :p9, 2027-04-12, 56d
+  P10 Production deployment & beta   :p10, 2027-05-17, 35d
+  section v1.1
+  Voice calls & virtual computers    :v11, 2027-06-07, 70d
+```
+
+---
+
+## Phase 1 — Product discovery & screenshot analysis (W0–W2)
+- **Tasks:** Review reference (this blueprint); watch the source masterclass end-to-end to capture behaviours not in screenshots; 8–10 interviews with target SMB owners/ops leads; competitor teardown (agent platforms, AI “employee” products); define ICP and 3 launch role templates; pricing hypotheses; legal check (brand/assets originality, GDPR/AVV for EU).
+- **Features:** none (research).
+- **Dependencies:** none.
+- **Deliverables:** Discovery report, personas, ICP, top 10 jobs-to-be-done, success metrics (activation = first task Done within 24 h).
+- **Timeline:** 2 weeks.
+- **Challenges:** reference is a simulated demo — validate that users actually want voice-first management vs text; avoid over-scoping.
+
+## Phase 2 — Product requirements & application sitemap (W1–W3)
+- **Tasks:** Finalise PRD from [03](03-feature-list-and-functional-requirements.md) with Must/Should/Could; sitemap & routes ([04](04-application-sitemap.md)); acceptance criteria per requirement; analytics event plan; ADRs for stack choices; define approval matrix & autonomy defaults; role-template content (JDs for Manager, Fullstack Engineer, Support Agent, etc.).
+- **Dependencies:** Phase 1.
+- **Deliverables:** PRD v1, sitemap, ADRs, backlog in Linear/Jira with epics per module.
+- **Timeline:** 2 weeks (overlapping).
+- **Challenges:** precise semantics of pause/fire/archive/memory; deciding which actions are reversible.
+
+## Phase 3 — UI/UX design & design system (W2–W8)
+- **Tasks:** Tokens & components ([05 Part A](05-ui-ux-specification.md)); hi-fi screens for Your team, Employees, Profile (5 tabs), Hire wizard, Kanban + task drawer + run timeline, Approvals, Tools, Dashboard, Chat panel; empty/loading/error states; responsive rules; prototype & 5 usability tests; accessibility review (WCAG 2.2 AA).
+- **Dependencies:** Phase 2 (sitemap); continues just-in-time for later screens (Workflows, Calendar, Voice, Computer).
+- **Deliverables:** Figma library, page designs, interaction specs, Storybook components (with frontend).
+- **Timeline:** 6 weeks (design system done by W4 so frontend can start W5).
+- **Challenges:** making agent activity (run timelines, waveforms) understandable without overwhelming users; original visual identity (no reuse of reference assets).
+
+## Phase 4 — Database & backend architecture (W3–W10)
+- **Tasks:** Monorepo scaffold; Docker Compose dev env; Drizzle schema & migrations ([09](09-database-schema.md)); RLS policies + tenant transaction wrapper; Better Auth (email, Google, sessions, orgs); RBAC module; Express app structure (routers, Zod validation, error handler, request IDs, pino); OpenAPI generation; Socket.IO gateway with Redis adapter; BullMQ setup + queue dashboard (Bull Board, admin-only); S3 presigned uploads; email service; seed data; CI pipeline (lint, typecheck, test, migrations check).
+- **Features:** Orgs, members, invitations, projects, sprints, employees CRUD, JDs with versions/approval, memories CRUD, tasks CRUD, notifications, audit log writes.
+- **Dependencies:** Phase 2 ADRs.
+- **Deliverables:** Running API with auth, tenancy, core CRUD, realtime events, CI; API docs.
+- **Timeline:** 7 weeks.
+- **Challenges:** RLS + connection pooling (`SET LOCAL` inside transactions only); cross-tenant test harness; keeping Next.js and Express auth in sync.
+
+## Phase 5 — Frontend development (W5–W17)
+- **Tasks:** Next.js app shell (sidebar, project switcher, account menu); auth & onboarding; typed API client + TanStack Query; Socket.IO hooks; pages: Dashboard, Your team (org chart), AI employees, Profile tabs (memory, JD editor with Tiptap + AI refine, tools, chat history), Hire wizard, Kanban (dnd-kit) + task drawer + run timeline, Chat panel (text, streaming), Approvals inbox, Activity, Tools/integrations, Knowledge, Settings (members, usage, budgets, audit); Storybook; Playwright E2E for core flows.
+- **Dependencies:** Phase 3 designs (per screen), Phase 4 endpoints (mock with MSW until ready).
+- **Deliverables:** Production-quality MVP UI.
+- **Timeline:** 12 weeks.
+- **Challenges:** realtime consistency (optimistic updates vs socket events), org chart layout for large teams, streaming UX, accessible drag & drop.
+
+## Phase 6 — AI employee engine (W6–W17)
+- **Tasks:** `agent-runtime` package ([10](10-ai-employee-architecture.md)): LLM gateway (2 providers, retries, fallbacks, cost calc), prompt compiler (8 layers), platform tools, policy engine & approval matrix, durable loop with checkpoints, delegation (manager → reports/subagents), memory extraction & retrieval (pgvector), knowledge ingestion pipeline & hybrid search, chat interactive mode with streaming, run timeline events, self-verification step, eval harness + golden tasks per role, Langfuse tracing.
+- **Dependencies:** Phase 4 (schema, queues); Phase 8 for MCP tools (develop against platform tools + a mock MCP server first).
+- **Deliverables:** Employees that can plan, use tools, ask for approval, delegate, remember, and report; eval dashboard.
+- **Timeline:** 11 weeks (most critical-path phase).
+- **Challenges:** reliability of multi-step tool use, resumability after approvals, context-window management, cost per task, preventing delegation loops, prompt injection via tool data.
+
+## Phase 7 — Task management & workflow automation (W9–W18)
+- **Tasks:** Task → run orchestration (assignment triggers, retries, review flow, subtasks progress); approvals inbox and decisions resuming runs; activity feed; rollback framework (compensation registry, reverse execution, partial results) for supported tools; kill switch; recurring tasks (MVP) via BullMQ repeatable jobs; full workflow engine (triggers, steps, conditions, error policies, versions, run history) for v1.0; calendar aggregation; feedback inbox → tasks.
+- **Dependencies:** Phase 6 runtime; Phase 4 queues.
+- **Deliverables:** Kanban fully agent-aware; approvals; recurring tasks; workflows (v1.0).
+- **Timeline:** 9 weeks.
+- **Challenges:** exactly-once semantics for side effects (idempotency keys), workflow versioning with in-flight runs, timezone-correct schedules.
+
+## Phase 8 — Third-party integrations (W9–W19)
+- **Tasks:** MCP client manager (streamable HTTP; session pooling; tool discovery; schema normalisation); OAuth framework + encrypted token store + refresh; connection health checks; per-employee grants with scopes & resource filters; launch integrations: Slack, GitHub, Gmail, Google Calendar, Google Drive, Notion, Linear (MVP: Slack, GitHub, Gmail, Notion, Linear); then Sentry, Figma, Vercel; custom MCP server support; inbound webhooks → integration events; Slack approvals (interactive messages); compensations for common write tools (delete message, close PR, archive Notion page…).
+- **Dependencies:** Phase 4 (credentials, webhooks), Phase 6 (tool registry/policy).
+- **Deliverables:** 5 integrations at MVP, 10 at v1.0, custom MCP.
+- **Timeline:** 10 weeks (parallel with 6/7).
+- **Challenges:** OAuth app reviews (Google restricted scopes need verification — start early!), quality/variance of third-party MCP servers, rate limits, mapping tools to read/write/destructive effects.
+
+## Phase 9 — Testing, security & optimisation (W14–W22, continuous from W4)
+- **Tasks:** Unit (Vitest), integration (Supertest + Testcontainers), E2E (Playwright), cross-tenant isolation suite, permission matrix tests, agent eval suites (success rate gates), load tests (k6: API, sockets, queue throughput), chaos tests (kill workers mid-run → resume), security review against [12](12-security-requirements.md) + external pentest, prompt-injection red-teaming, accessibility audit, performance budgets (LCP < 2.5 s), cost optimisation (caching, routing).
+- **Dependencies:** features from 4–8.
+- **Deliverables:** Test reports, pentest report & fixes, SLO dashboards, runbooks.
+- **Timeline:** 8 weeks of focus (with continuous testing earlier).
+- **Challenges:** non-deterministic LLM tests (use evals with thresholds, recorded tool fixtures), sandboxed test accounts for integrations.
+
+## Phase 10 — Production deployment (W19–W24)
+- **Tasks:** Terraform for prod (VPC, ECS/Fargate or k8s, RDS Postgres + pgvector, ElastiCache Redis, S3, KMS, Secrets Manager); Vercel/containers for web; CI/CD with staged rollouts and DB migration gates; backups & PITR, restore drill; monitoring/alerting; status page; billing (Stripe) & plan limits; legal (ToS, privacy, DPA, sub-processors); onboarding emails; private beta with 10–20 design partners → feedback loop → public launch decision.
+- **Dependencies:** Phase 9 sign-off.
+- **Deliverables:** Production environment, beta cohort live, launch checklist complete.
+- **Timeline:** 5 weeks (private beta from ~W22).
+- **Challenges:** cost visibility from day one, support load, incident response readiness.
+
+## v1.1 — Voice & computers (W22–W32)
+- LiveKit integration, voice agent workers, STT/TTS selection & latency tuning, multi-party calls with `add_participant`, call summaries, ticket button; sandbox provider integration (E2B or self-hosted), Computer tab with live view, Relay mode, take-over, recordings, egress controls; computer-use evals.
+- **Challenges:** voice latency < 1 s, turn-taking among multiple agents, sandbox cost & start time, computer-use reliability.
