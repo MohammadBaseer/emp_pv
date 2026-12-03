@@ -1,12 +1,12 @@
 import { schema, withOrg } from "@crew/db";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 
-const { aiEmployees, jobDescriptions, projects } = schema;
+const { aiEmployees, jobDescriptions, projects, tasks } = schema;
 type Status = (typeof aiEmployees.$inferSelect)["status"];
 
 const details = {
@@ -165,6 +165,9 @@ export function employeeRoutes(db: Db) {
         if (action === "fire") {
           await tx.update(aiEmployees).set({ managerId: null }).where(eq(aiEmployees.managerId, id));
           await tx.update(aiEmployees).set({ status: "fired", firedAt: new Date(), pausedAt: null }).where(eq(aiEmployees.parentId, id));
+          // Open tasks of the employee and their subagents become unassigned; finished ones keep their history.
+          const gone = tx.select({ id: aiEmployees.id }).from(aiEmployees).where(or(eq(aiEmployees.id, id), eq(aiEmployees.parentId, id)));
+          await tx.update(tasks).set({ assigneeEmployeeId: null }).where(and(inArray(tasks.assigneeEmployeeId, gone), ne(tasks.status, "done")));
         }
         return () => res.json(updated);
       }).then((respond) => respond());
