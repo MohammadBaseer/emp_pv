@@ -13,7 +13,7 @@ import { createAuth } from "../src/auth.js";
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);
 const origin = "http://localhost:4000";
-const app = createApp({ auth: createAuth({ db, secret: randomBytes(32).toString("hex"), baseUrl: origin }) });
+const app = createApp({ db, auth: createAuth({ db, secret: randomBytes(32).toString("hex"), baseUrl: origin }) });
 const user = { name: "Test User", email: "user@example.test", password: randomBytes(12).toString("hex") };
 const post = (path: string) => request(app).post(`/api/auth${path}`).set("origin", origin);
 

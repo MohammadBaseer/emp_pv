@@ -16,3 +16,15 @@ export function withOrg<H extends PgQueryResultHKT, S extends Schema, T>(
     return work(tx as PgTransaction<H, S, ExtractTablesWithRelations<S>>);
   });
 }
+
+/** Runs `work` able to read only the given user's own memberships and organisations. */
+export function withUser<H extends PgQueryResultHKT, S extends Schema, T>(
+  db: PgDatabase<H, S>,
+  userId: string,
+  work: (tx: PgTransaction<H, S, ExtractTablesWithRelations<S>>) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.user_id', ${userId}, true)`);
+    return work(tx as PgTransaction<H, S, ExtractTablesWithRelations<S>>);
+  });
+}
