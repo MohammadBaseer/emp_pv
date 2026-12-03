@@ -16,7 +16,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | Organizations, roles and projects API | Merged to `main` ([PR #4](https://github.com/MohammadBaseer/emp_pv/pull/4)) |
 | Employees API (create, edit, lifecycle) | Merged to `main` ([PR #5](https://github.com/MohammadBaseer/emp_pv/pull/5)) |
 | Job descriptions API (versions and approval) | Built on `feat/job-descriptions`; web page not yet connected |
-| Tasks API | Planned |
+| Tasks API (board, assignment, comments) | Built on `feat/tasks`; runs, subtasks, review and web page not yet |
 | Replace the web demo store with the API | Started: organizations, projects (with project switcher, ORG-4) and employees are connected ([PR #6](https://github.com/MohammadBaseer/emp_pv/pull/6)) |
 | First real agent run, shown live on the Kanban board | Planned |
 
