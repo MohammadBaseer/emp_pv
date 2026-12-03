@@ -9,9 +9,10 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | Frontend on a local demo store (`apps/web`) | Merged to `main` ([PR #1](https://github.com/MohammadBaseer/emp_pv/pull/1)) |
 | API scaffold (`apps/api`) and database package | Merged to `main` ([PR #2](https://github.com/MohammadBaseer/emp_pv/pull/2)) |
 | Database, tenancy and row-level security (`packages/db`) | Started: users, organizations, memberships, projects; tested in-process, not yet applied to a server |
-| Email and password login (Better Auth) | Built on `feat/auth`, including web sign-in and sign-out; not yet merged |
+| Email and password login (Better Auth) | Merged to `main`, including web sign-in and sign-out ([PR #3](https://github.com/MohammadBaseer/emp_pv/pull/3)) |
 | Email verification, password reset, Google sign-in, 2FA, organization membership | Planned |
-| Core CRUD | Planned |
+| Organizations, roles and projects API | Built on `feat/organizations`, not yet merged |
+| Employees, job descriptions and tasks API | Planned |
 | Replace the web demo store with the API | Planned |
 | First real agent run, shown live on the Kanban board | Planned |
 

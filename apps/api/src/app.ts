@@ -1,9 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
+import { toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler } from "express";
 import type { Auth } from "./auth.js";
+import { checkOrigin, requireUser } from "./http.js";
+import { listMemberships, organizationRoutes, type Db } from "./organizations.js";
 
-export function createApp({ auth }: { auth?: Auth } = {}) {
+export interface AppOptions {
+  auth?: Auth;
+  db?: Db;
+  /** Origins allowed to make changing requests. */
+  allowedOrigins?: string[];
+}
+
+export function createApp({ auth, db, allowedOrigins = [] }: AppOptions = {}) {
   const app = express();
   app.disable("x-powered-by");
 
@@ -21,16 +30,16 @@ export function createApp({ auth }: { auth?: Auth } = {}) {
     res.json({ status: "ok" });
   });
 
-  if (auth) {
-    app.get("/api/v1/me", async (req, res) => {
-      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
-      if (!session) {
-        res.status(401).json({ error: { code: "unauthorized", message: "Sign in required", requestId: res.locals.requestId } });
-        return;
-      }
-      const { id, email, name } = session.user;
-      res.json({ id, email, name });
+  if (auth && db) {
+    const api = express.Router();
+    api.use(checkOrigin(allowedOrigins), requireUser(auth));
+    api.get("/me", async (_req, res) => {
+      const { id, email, name } = res.locals.user;
+      res.json({ id, email, name, organizations: await listMemberships(db, id) });
     });
+    api.use(organizationRoutes(db));
+    // Unknown paths skip this router (and its sign-in check) so they still return 404.
+    app.use("/api/v1", (req, res, next) => (/^\/(me|orgs)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
   }
   app.use((_req, res) => {
     res.status(404).json({ error: { code: "not_found", message: "Route not found", requestId: res.locals.requestId } });

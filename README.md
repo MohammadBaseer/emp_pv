@@ -47,3 +47,9 @@ The API uses Better Auth with email and password (`/api/auth/*`, and `/api/v1/me
 To create a first account, set `SEED_USER_*` in `apps/api/.env` and run `pnpm --filter @crew/api run seed:user`.
 
 The web app signs in through the API, so run `pnpm dev:api` alongside `pnpm dev`. Set `API_URL` if the API is not on port 4000. Workspace content is still demo data.
+
+## API so far
+
+`GET /api/v1/me`, `POST /api/v1/orgs`, `GET /api/v1/orgs/:orgId`, and `GET`/`POST /api/v1/orgs/:orgId/projects`.
+
+Before real use, create the restricted database account with [`packages/db/sql/app-role.sql`](packages/db/sql/app-role.sql) and set `DATABASE_APP_USER` and `DATABASE_APP_PASSWORD`.
