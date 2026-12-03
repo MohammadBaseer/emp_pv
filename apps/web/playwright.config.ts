@@ -13,5 +13,5 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : { command: `npm run build && npm run start -- -p ${PORT}`, url: baseURL, reuseExistingServer: !process.env.CI, timeout: 180_000 },
+    : { command: `pnpm run build && pnpm run start -p ${PORT}`, url: baseURL, reuseExistingServer: !process.env.CI, timeout: 180_000 },
 });

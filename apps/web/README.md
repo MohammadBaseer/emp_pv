@@ -41,5 +41,5 @@ Design tokens live in `src/app/globals.css` (plain CSS variables from the spec).
 
 ## Testing
 
-- `npm run test:unit` — 29 unit tests (node:test + tsx): employee lifecycle, approval-gated runs, budget and kill-switch guards, conversations, job-description versioning, memory, rollback, markdown, intent parsing.
-- `npm run test:e2e` — 30 Playwright tests across navigation, team & conversations, employees and work flows. By default Playwright builds and starts Next.js; set `E2E_BASE_URL` to run against an already running server.
+- `pnpm run test:unit` — 29 unit tests (node:test + tsx): employee lifecycle, approval-gated runs, budget and kill-switch guards, conversations, job-description versioning, memory, rollback, markdown, intent parsing.
+- `pnpm run test:e2e` — 30 Playwright tests across navigation, team & conversations, employees and work flows. By default Playwright builds and starts Next.js; set `E2E_BASE_URL` to run against an already running server.
