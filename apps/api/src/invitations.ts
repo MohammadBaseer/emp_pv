@@ -106,8 +106,8 @@ export function invitationRoutes(db: Db, { webOrigin, platformAdminEmails }: Inv
   });
 
   router.delete("/orgs/:orgId/invitations/:id", requireRole(db, "admin"), async (req, res) => {
-    const orgId = req.params.orgId as string;
-    const id = z.uuid().safeParse(req.params.id);
+    const { orgId, id: rawId } = req.params as { orgId: string; id: string };
+    const id = z.uuid().safeParse(rawId);
     if (!id.success) return sendError(res, 404, "not_found", "Invitation not found");
     const revoked = await withOrg(db, orgId, (tx) =>
       tx
@@ -196,7 +196,7 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
     (await db.select({ id: users.id }).from(users).where(eq(users.email, address))).length > 0;
 
   router.get("/invitations/:token", async (req, res) => {
-    const row = await load(req.params.token);
+    const row = await load((req.params as { token: string }).token);
     if (unusable(res, row)) return;
     res.json({
       organization: { name: row!.organizationName },
@@ -208,7 +208,7 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
   });
 
   router.post("/invitations/:token/accept", async (req, res) => {
-    const row = await load(req.params.token);
+    const row = await load((req.params as { token: string }).token);
     if (unusable(res, row)) return;
     const invitation = row!;
 
