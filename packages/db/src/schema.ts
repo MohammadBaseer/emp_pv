@@ -1,5 +1,6 @@
 // First slice of docs/09-database-schema.md: identity and tenancy.
-import { boolean, customType, index, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, check, customType, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
@@ -51,7 +52,8 @@ export const projects = pgTable(
     archivedAt: timestamptz("archived_at"),
     createdAt: createdAt(),
   },
-  (t) => [unique().on(t.organizationId, t.key)],
+  // The second constraint is the target for same-organization foreign keys.
+  (t) => [unique().on(t.organizationId, t.key), unique().on(t.id, t.organizationId)],
 );
 
 // Better Auth tables. Global rather than tenant data, so they have no row-level security.
@@ -92,3 +94,42 @@ export const verifications = pgTable("verifications", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [index().on(t.identifier)]);
+
+export const employeeStatus = pgEnum("employee_status", ["draft", "pending_approval", "active", "paused", "fired"]);
+export const employeeKind = pgEnum("employee_kind", ["teammate", "subagent"]);
+export const autonomyLevel = pgEnum("autonomy_level", ["suggest", "ask_before_external", "act_and_report"]);
+
+// Job description, model and presence columns from docs/09 arrive with the features that use them.
+export const aiEmployees = pgTable(
+  "ai_employees",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    kind: employeeKind("kind").notNull().default("teammate"),
+    name: text("name").notNull(),
+    title: text("title").notNull(),
+    specialty: text("specialty"),
+    currentFocus: text("current_focus"),
+    managerId: uuid("manager_id"),
+    parentId: uuid("parent_id"),
+    status: employeeStatus("status").notNull().default("draft"),
+    callable: boolean("callable").notNull().default(true),
+    autonomy: autonomyLevel("autonomy").notNull().default("ask_before_external"),
+    monthlyBudgetCents: integer("monthly_budget_cents"),
+    hiredAt: timestamptz("hired_at"),
+    pausedAt: timestamptz("paused_at"),
+    firedAt: timestamptz("fired_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // Foreign key checks ignore row-level security, so these include the tenant or project columns.
+    foreignKey({ columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    unique("ai_employees_id_project_unique").on(t.id, t.projectId),
+    foreignKey({ name: "ai_employees_manager_fk", columns: [t.managerId, t.projectId], foreignColumns: [t.id, t.projectId] }),
+    foreignKey({ name: "ai_employees_parent_fk", columns: [t.parentId, t.projectId], foreignColumns: [t.id, t.projectId] }),
+    check("ai_employees_subagent_has_parent", sql`${t.kind} <> 'subagent' OR ${t.parentId} IS NOT NULL`),
+    index().on(t.projectId, t.status),
+  ],
+);

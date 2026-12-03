@@ -11,8 +11,9 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | Database, tenancy and row-level security (`packages/db`) | Started: users, organizations, memberships, projects; tested in-process, not yet applied to a server |
 | Email and password login (Better Auth) | Merged to `main`, including web sign-in and sign-out ([PR #3](https://github.com/MohammadBaseer/emp_pv/pull/3)) |
 | Email verification, password reset, Google sign-in, 2FA, organization membership | Planned |
-| Organizations, roles and projects API | Built on `feat/organizations`, not yet merged |
-| Employees, job descriptions and tasks API | Planned |
+| Organizations, roles and projects API | Merged to `main` ([PR #4](https://github.com/MohammadBaseer/emp_pv/pull/4)) |
+| Employees API (create, edit, lifecycle) | Built on `feat/employees`, not yet merged |
+| Job descriptions and tasks API | Planned |
 | Replace the web demo store with the API | Planned |
 | First real agent run, shown live on the Kanban board | Planned |
 

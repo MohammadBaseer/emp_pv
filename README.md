@@ -53,3 +53,5 @@ The web app signs in through the API, so run `pnpm dev:api` alongside `pnpm dev`
 `GET /api/v1/me`, `POST /api/v1/orgs`, `GET /api/v1/orgs/:orgId`, and `GET`/`POST /api/v1/orgs/:orgId/projects`.
 
 Before real use, create the restricted database account with [`packages/db/sql/app-role.sql`](packages/db/sql/app-role.sql) and set `DATABASE_APP_USER` and `DATABASE_APP_PASSWORD`.
+
+Employees: `GET`/`POST /api/v1/orgs/:orgId/projects/:projectId/employees`, `GET`/`PATCH /api/v1/orgs/:orgId/employees/:id`, and `POST .../:id/{submit-for-approval,hire,pause,resume,fire,rehire}`. These are nested under the organization, unlike the shorter paths in docs/11.

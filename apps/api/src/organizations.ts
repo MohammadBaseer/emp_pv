@@ -21,7 +21,7 @@ const newProject = z.object({
   key: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{1,9}$/),
 });
 
-const isDuplicate = (error: unknown) => (error as { cause?: { code?: string } })?.cause?.code === "23505";
+export const isDuplicate = (error: unknown) => (error as { cause?: { code?: string } })?.cause?.code === "23505";
 
 export function listMemberships(db: Db, userId: string) {
   return withUser(db, userId, (tx) =>
@@ -35,7 +35,7 @@ export function listMemberships(db: Db, userId: string) {
 }
 
 /** Requires at least `minimum` role in :orgId. Non-members get 404, so IDs are not confirmed to them. */
-function requireRole(db: Db, minimum: Role): RequestHandler<{ orgId: string }> {
+export function requireRole(db: Db, minimum: Role): RequestHandler<{ orgId: string }> {
   return async (req, res, next) => {
     const orgId = z.uuid().safeParse(req.params.orgId);
     if (!orgId.success) return sendError(res, 404, "not_found", "Organization not found");
@@ -54,7 +54,7 @@ function requireRole(db: Db, minimum: Role): RequestHandler<{ orgId: string }> {
   };
 }
 
-function parse<T>(res: Response, shape: z.ZodType<T>, body: unknown): T | null {
+export function parse<T>(res: Response, shape: z.ZodType<T>, body: unknown): T | null {
   const result = shape.safeParse(body);
   if (result.success) return result.data;
   sendError(res, 400, "validation_failed", "Invalid request", result.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
