@@ -22,7 +22,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | Run limits and employee budgets | Merged to `main`; costs are estimates |
 | Live view (working indicator, board updates by polling) | Merged to `main`; streaming and Socket.IO not yet |
 | Reliable runs (PostgreSQL queue, retries, cancel) | Merged to `main` ([PR #12](https://github.com/MohammadBaseer/emp_pv/pull/12)); replaces BullMQ for now |
-| Approvals and subtasks | Built on `feat/approvals`: an employee can ask to add subtasks, and a person approves, edits or rejects. No outside tools yet; the run does not continue after the decision |
+| Approvals and subtasks | Merged to `main`: an employee can ask to add subtasks, and a person approves, edits or rejects. No outside tools yet; the run does not continue after the decision |
 
 Tooling decisions: TypeScript everywhere; pnpm workspaces + Turborepo; no Docker. API tests use Vitest and Supertest; the web unit tests still use `node:test` via tsx; end-to-end tests use Playwright.
 

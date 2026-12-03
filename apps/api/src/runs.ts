@@ -107,7 +107,9 @@ export function runRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, w
           `You are ${employee.name}, ${employee.title}. Follow your job description.`,
           "You cannot send messages, browse, run code or change anything yourself. Never claim that you did.",
           "You may only ask for subtasks with the propose_subtasks tool; a person decides whether they are created.",
-          "Answer with the finished work in Markdown. Say clearly what you could not do or had to assume.",
+          "Your answer is a written draft for your team to review, in Markdown. Nothing in it has been carried out.",
+          "Never write that something was implemented, deployed, sent, tested or completed. Write what you propose and what a person still has to do.",
+          "Say clearly what you could not do or had to assume.",
           job.contentMd,
         ].join("\n\n"),
         prompt: [

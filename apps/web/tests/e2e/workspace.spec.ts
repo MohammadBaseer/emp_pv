@@ -102,6 +102,7 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(watcher.getByTestId("working")).toHaveCount(0);
   await watcher.close();
   await expect(page.getByTestId("run").first()).toContainText("Here is the finished release plan.", { timeout: 15_000 });
+  await expect(page.getByTestId("run").first()).toContainText("Nothing outside Crew was changed");
   await page.getByRole("button", { name: "Accept" }).click();
   await expect(page.getByTestId("column-done")).toContainText("Ship the beta");
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();

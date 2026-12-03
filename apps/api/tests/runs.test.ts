@@ -65,6 +65,7 @@ describe("agent runs", () => {
     finish();
     await vi.waitFor(async () => expect(await status()).toBe("needs_review"));
     expect(generate.mock.calls[0][0].system).toContain("Be brief.");
+    expect(generate.mock.calls[0][0].system).toContain("Nothing in it has been carried out.");
     expect((await alice.get(`${url}/runs`)).body.data[0]).toMatchObject({ status: "succeeded", resultMd: "Done: the plan", model: "fake", outputTokens: 5 });
     expect((await alice.post(`${url}/runs`)).status).toBe(409); // waiting for review
 
