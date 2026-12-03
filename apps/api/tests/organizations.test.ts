@@ -146,10 +146,12 @@ describe("organizations and projects", () => {
     const second = (await alice.post(`${url}/versions`).send({ contentMd: "v2" })).body;
     expect(second).toMatchObject({ version: 2, status: "draft" });
     expect((await alice.get(url)).body.currentVersion.version).toBe(1);
+    await alice.post(`${url}/versions`).send({ contentMd: "# Senior engineer\n\nv2" });
     await alice.post(decide(second.id, "submit"));
     await alice.post(decide(second.id, "approve"));
+    expect((await alice.get(url)).body.title).toBe("Senior engineer");
     expect((await alice.get(`${url}/versions`)).body.data.map((v: { status: string }) => v.status)).toEqual(["approved", "superseded"]);
-    expect((await alice.get(list)).body.data[0].currentVersion.contentMd).toBe("v2");
+    expect((await alice.get(list)).body.data[0].currentVersion.contentMd).toContain("v2");
 
     const employee = await alice.post(`/api/v1/orgs/${orgId}/projects/${projectId}/employees`)
       .send({ name: "Mira", title: "Engineer", jobDescriptionId: created.body.id });

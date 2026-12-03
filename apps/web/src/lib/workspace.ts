@@ -1,17 +1,18 @@
 // Real workspaces: the organization, project and employees come from the API.
 // The "northstar" project stays the local demo. Everything without an API yet is empty and in memory only.
 import { api, ApiError } from "./api";
-import { createSeed } from "./seed";
+import { createSeed, jdMarkdown } from "./seed";
 import { actions, appStore, DEMO_PROJECT_ID, showDemo } from "./store";
 import type { HireInput } from "./store/actions";
-import type { AppState, Autonomy, Employee, ID } from "./types";
+import type { AppState, Autonomy, Employee, ID, JDStatus, JobDescription } from "./types";
 
 export interface Org { id: string; name: string; role: string }
 export interface ApiProject { id: string; name: string; key: string }
 interface Me { name: string; email: string; organizations: Org[] }
+interface ApiVersion { id: string; version: number; contentMd: string; status: JDStatus; createdAt: string; approvedBy: string | null; approvedAt: string | null }
 interface ApiEmployee {
   id: string; name: string; title: string; kind: "teammate" | "subagent"; specialty: string | null; currentFocus: string | null;
-  managerId: string | null; parentId: string | null; status: "draft" | "pending_approval" | "active" | "paused" | "fired";
+  managerId: string | null; parentId: string | null; jobDescriptionId: string | null; status: "draft" | "pending_approval" | "active" | "paused" | "fired";
   callable: boolean; autonomy: Autonomy; monthlyBudgetCents: number | null; hiredAt: string | null; firedAt: string | null;
 }
 
@@ -26,7 +27,7 @@ function toEmployee(e: ApiEmployee & { status: Employee["status"] }, index: numb
   return {
     id: e.id, name: e.name, title: e.title, kind: e.kind, status: e.status, callable: e.callable, autonomy: e.autonomy,
     specialty: e.specialty ?? undefined, managerId: e.managerId ?? undefined, parentId: e.parentId ?? undefined,
-    focus: e.currentFocus ?? "", presence: "idle", color: COLORS[index % COLORS.length], jobDescriptionId: "",
+    focus: e.currentFocus ?? "", presence: "idle", color: COLORS[index % COLORS.length], jobDescriptionId: e.jobDescriptionId ?? "",
     monthlyBudgetCents: e.monthlyBudgetCents ?? 0, spentCents: 0,
     hiredAt: e.hiredAt ? Date.parse(e.hiredAt) : 0, firedAt: e.firedAt ? Date.parse(e.firedAt) : undefined,
     computer: { status: "off", relay: false, log: [] },
@@ -37,6 +38,23 @@ async function fetchEmployees(orgId: string, projectId: string): Promise<Employe
   const { data } = await api<{ data: ApiEmployee[] }>(`/orgs/${orgId}/projects/${projectId}/employees`);
   // Drafts and pending hires have no screen yet.
   return data.filter((e): e is ApiEmployee & { status: Employee["status"] } => e.status !== "draft" && e.status !== "pending_approval").map(toEmployee);
+}
+
+async function fetchJobDescriptions(orgId: string, projectId: string): Promise<JobDescription[]> {
+  const [{ data }, members] = await Promise.all([
+    api<{ data: { id: string; title: string }[] }>(`/orgs/${orgId}/projects/${projectId}/job-descriptions`),
+    api<{ data: { userId: string; name: string }[] }>(`/orgs/${orgId}/members`),
+  ]);
+  const name = (userId: string | null) => members.data.find((m) => m.userId === userId)?.name;
+  return Promise.all(data.map(async ({ id, title }) => {
+    const history = await api<{ data: ApiVersion[] }>(`/orgs/${orgId}/job-descriptions/${id}/versions`);
+    // The API lists newest first; the screens expect oldest first.
+    const versions = history.data.reverse().map((v) => ({
+      id: v.id, version: v.version, content: v.contentMd, status: v.status, createdAt: Date.parse(v.createdAt),
+      approvedAt: v.approvedAt ? Date.parse(v.approvedAt) : undefined, approvedBy: name(v.approvedBy),
+    }));
+    return { id, title, versions };
+  }));
 }
 
 export async function findWorkspace(): Promise<{ me: Me; projects: (ApiProject & { org: Org })[] }> {
@@ -75,7 +93,9 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
   const { me, projects } = await findWorkspace();
   const project = projects.find((p) => p.id === projectId);
   if (!project) return false;
-  const employees = await fetchEmployees(project.org.id, project.id);
+  const [employees, jobDescriptions] = await Promise.all([
+    fetchEmployees(project.org.id, project.id), fetchJobDescriptions(project.org.id, project.id),
+  ]);
   const empty: AppState = {
     ...createSeed(Date.now()),
     project: { id: project.id, name: project.name, key: project.key, brief: "", sprint: 1, teamLabel: "Your team", orgName: project.org.name,
@@ -84,7 +104,7 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
         projects: projects.filter((p) => p.org.id === o.id).map((p) => ({ id: p.id, name: p.name, key: p.key })),
       })) },
     user: { name: me.name, email: me.email },
-    employees, jobDescriptions: [], integrations: [], grants: [], memories: [], conversations: [], tasks: [],
+    employees, jobDescriptions, integrations: [], grants: [], memories: [], conversations: [], tasks: [],
     approvals: [], activities: [], feedback: [], knowledge: [], notifications: [], killSwitch: false,
   };
   current = { orgId: project.org.id, projectId: project.id };
@@ -95,11 +115,14 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
 
 async function refresh() {
   if (!current) return;
-  const employees = await fetchEmployees(current.orgId, current.projectId);
-  appStore.mutate((s) => { s.employees = employees; });
+  const { orgId, projectId } = current;
+  const [employees, jobDescriptions] = await Promise.all([fetchEmployees(orgId, projectId), fetchJobDescriptions(orgId, projectId)]);
+  // The user may have switched projects while this was loading.
+  if (current?.projectId !== projectId) return;
+  appStore.mutate((s) => { s.employees = employees; s.jobDescriptions = jobDescriptions; });
 }
 
-/** Runs the API calls, then reloads employees even after a failure so the screen matches the database. */
+/** Runs the API calls, then reloads even after a failure so the screen matches the database. */
 async function saved(work: (base: string) => Promise<unknown>) {
   try {
     await work(`/orgs/${current!.orgId}/employees`);
@@ -107,6 +130,16 @@ async function saved(work: (base: string) => Promise<unknown>) {
     await refresh();
   }
 }
+
+/** Creates a job description with its first draft; returns the ids. */
+async function createJobDescription(title: string, contentMd: string) {
+  const { orgId, projectId } = current!;
+  const created = await api<{ id: string; latestVersion: { id: string } }>(`/orgs/${orgId}/projects/${projectId}/job-descriptions`, "POST", { title, contentMd });
+  return { id: created.id, versionId: created.latestVersion.id };
+}
+
+const decide = (versionId: string, action: "submit" | "approve" | "reject") =>
+  api(`/orgs/${current!.orgId}/job-description-versions/${versionId}/${action}`, "POST");
 
 type Patch = Parameters<typeof actions.updateEmployee>[1];
 
@@ -117,8 +150,12 @@ export const team = {
     const { orgId, projectId } = current;
     let id = "";
     await saved(async (base) => {
+      // Hiring approves the job description written in the wizard (EMP-3).
+      const jd = await createJobDescription(input.title, jdMarkdown(input.title, input.mission, input.responsibilities));
+      await decide(jd.versionId, "submit");
+      await decide(jd.versionId, "approve");
       ({ id } = await api<{ id: string }>(`/orgs/${orgId}/projects/${projectId}/employees`, "POST", {
-        name: input.name, title: input.title, managerId: input.managerId ?? null, autonomy: input.autonomy,
+        name: input.name, title: input.title, jobDescriptionId: jd.id, managerId: input.managerId ?? null, autonomy: input.autonomy,
         callable: input.callable, monthlyBudgetCents: input.monthlyBudgetCents, currentFocus: input.mission.replace(/\.$/, "").slice(0, 200),
       }));
       await api(`${base}/${id}/submit-for-approval`, "POST");
@@ -150,5 +187,33 @@ export const team = {
       await api(`${base}/${id}/rehire`, "POST");
       if (managerId) await api(`${base}/${id}`, "PATCH", { managerId });
     });
+  },
+};
+
+const latestVersionId = (jdId: ID) => appStore.get().jobDescriptions.find((j) => j.id === jdId)!.versions.at(-1)!.id!;
+
+export const jobs = {
+  /** For employees without a job description, e.g. those hired before they were saved. */
+  async create(employee: Employee) {
+    await saved(async (base) => {
+      const jd = await createJobDescription(employee.title, jdMarkdown(employee.title, employee.focus || "Describe the mission.", ["Describe the responsibilities."]));
+      await api(`${base}/${employee.id}`, "PATCH", { jobDescriptionId: jd.id });
+    });
+  },
+  async saveDraft(jdId: ID, content: string) {
+    if (!current) return actions.saveJobDescriptionDraft(jdId, content);
+    await saved(() => api(`/orgs/${current!.orgId}/job-descriptions/${jdId}/versions`, "POST", { contentMd: content }));
+  },
+  async submit(jdId: ID) {
+    if (!current) return actions.submitJobDescription(jdId);
+    await saved(() => decide(latestVersionId(jdId), "submit"));
+  },
+  async approve(jdId: ID) {
+    if (!current) return actions.approveJobDescription(jdId);
+    await saved(() => decide(latestVersionId(jdId), "approve"));
+  },
+  async reject(jdId: ID) {
+    if (!current) return actions.rejectJobDescription(jdId);
+    await saved(() => decide(latestVersionId(jdId), "reject"));
   },
 };

@@ -8,16 +8,16 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 |---|---|
 | Frontend on a local demo store (`apps/web`) | Merged to `main` ([PR #1](https://github.com/MohammadBaseer/emp_pv/pull/1)) |
 | API scaffold (`apps/api`) and database package | Merged to `main` ([PR #2](https://github.com/MohammadBaseer/emp_pv/pull/2)) |
-| Database, tenancy and row-level security (`packages/db`) | Started: users, organizations, memberships, projects; tested in-process, not yet applied to a server |
+| Database, tenancy and row-level security (`packages/db`) | Started: users, organizations, memberships, projects; applied to the server, but the API still connects as a superuser, so row-level security is not in effect there |
 | Email and password login (Better Auth) | Merged to `main`, including web sign-in and sign-out ([PR #3](https://github.com/MohammadBaseer/emp_pv/pull/3)) |
 | Invite-only onboarding: sign-up switch, invitations, Members page, platform admin (create customers) | Merged to `main` ([PR #7](https://github.com/MohammadBaseer/emp_pv/pull/7), [docs/17](17-admin-controls-and-access.md) phase A) |
 | Member/user management, admin audit log, email service, suspension, plans, terms | Planned ([docs/17](17-admin-controls-and-access.md), phases Bâ€“G) |
 | Email verification, password reset, Google sign-in, 2FA | Planned |
 | Organizations, roles and projects API | Merged to `main` ([PR #4](https://github.com/MohammadBaseer/emp_pv/pull/4)) |
 | Employees API (create, edit, lifecycle) | Merged to `main` ([PR #5](https://github.com/MohammadBaseer/emp_pv/pull/5)) |
-| Job descriptions API (versions and approval) | Built on `feat/job-descriptions`; web page not yet connected |
-| Tasks API (board, assignment, comments) | Built on `feat/tasks`; runs, subtasks, review and web page not yet |
-| Replace the web demo store with the API | Started: organizations, projects (with project switcher, ORG-4) and employees are connected ([PR #6](https://github.com/MohammadBaseer/emp_pv/pull/6)) |
+| Job descriptions API (versions and approval) | Merged to `main` ([PR #8](https://github.com/MohammadBaseer/emp_pv/pull/8)); web pages connected on `feat/web-job-descriptions` |
+| Tasks API (board, assignment, comments) | Merged to `main` ([PR #9](https://github.com/MohammadBaseer/emp_pv/pull/9)); runs, subtasks, review and web page not yet |
+| Replace the web demo store with the API | Started: organizations, projects (with project switcher, ORG-4), employees and job descriptions are connected ([PR #6](https://github.com/MohammadBaseer/emp_pv/pull/6)) |
 | First real agent run, shown live on the Kanban board | Planned |
 
 Tooling decisions: TypeScript everywhere; pnpm workspaces + Turborepo; no Docker. API tests use Vitest and Supertest; the web unit tests still use `node:test` via tsx; end-to-end tests use Playwright.
