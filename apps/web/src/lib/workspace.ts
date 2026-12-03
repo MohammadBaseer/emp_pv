@@ -3,8 +3,8 @@
 import { api, ApiError } from "./api";
 import { createSeed, jdMarkdown } from "./seed";
 import { actions, appStore, DEMO_PROJECT_ID, showDemo } from "./store";
-import type { HireInput } from "./store/actions";
-import type { AppState, Autonomy, Employee, ID, JDStatus, JobDescription } from "./types";
+import type { HireInput, TaskInput } from "./store/actions";
+import type { AppState, Autonomy, Employee, ID, JDStatus, JobDescription, Priority, Task, TaskStatus } from "./types";
 
 export interface Org { id: string; name: string; role: string }
 export interface ApiProject { id: string; name: string; key: string }
@@ -57,6 +57,21 @@ async function fetchJobDescriptions(orgId: string, projectId: string): Promise<J
   }));
 }
 
+interface ApiTask {
+  id: string; number: number; title: string; descriptionMd: string | null; status: TaskStatus; priority: Priority;
+  assigneeEmployeeId: string | null; dueAt: string | null; sortOrder: number; createdAt: string;
+}
+
+/** Comments are loaded when a task is opened, so already loaded ones are carried over. */
+async function fetchTasks(orgId: string, projectId: string, previous: Task[] = []): Promise<Task[]> {
+  const { data } = await api<{ data: ApiTask[] }>(`/orgs/${orgId}/projects/${projectId}/tasks`);
+  return data.map((t) => ({
+    id: t.id, number: t.number, title: t.title, description: t.descriptionMd ?? "", status: t.status, priority: t.priority,
+    assigneeId: t.assigneeEmployeeId ?? undefined, dueAt: t.dueAt ? Date.parse(t.dueAt) : undefined, createdAt: Date.parse(t.createdAt),
+    source: "manual", runs: [], comments: previous.find((p) => p.id === t.id)?.comments ?? [], order: t.sortOrder,
+  }));
+}
+
 export async function findWorkspace(): Promise<{ me: Me; projects: (ApiProject & { org: Org })[] }> {
   const me = await api<Me>("/me");
   const lists = await Promise.all(
@@ -93,8 +108,8 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
   const { me, projects } = await findWorkspace();
   const project = projects.find((p) => p.id === projectId);
   if (!project) return false;
-  const [employees, jobDescriptions] = await Promise.all([
-    fetchEmployees(project.org.id, project.id), fetchJobDescriptions(project.org.id, project.id),
+  const [employees, jobDescriptions, tasks] = await Promise.all([
+    fetchEmployees(project.org.id, project.id), fetchJobDescriptions(project.org.id, project.id), fetchTasks(project.org.id, project.id),
   ]);
   const empty: AppState = {
     ...createSeed(Date.now()),
@@ -104,7 +119,7 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
         projects: projects.filter((p) => p.org.id === o.id).map((p) => ({ id: p.id, name: p.name, key: p.key })),
       })) },
     user: { name: me.name, email: me.email },
-    employees, jobDescriptions, integrations: [], grants: [], memories: [], conversations: [], tasks: [],
+    employees, jobDescriptions, integrations: [], grants: [], memories: [], conversations: [], tasks,
     approvals: [], activities: [], feedback: [], knowledge: [], notifications: [], killSwitch: false,
   };
   current = { orgId: project.org.id, projectId: project.id };
@@ -116,10 +131,12 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
 async function refresh() {
   if (!current) return;
   const { orgId, projectId } = current;
-  const [employees, jobDescriptions] = await Promise.all([fetchEmployees(orgId, projectId), fetchJobDescriptions(orgId, projectId)]);
+  const [employees, jobDescriptions, tasks] = await Promise.all([
+    fetchEmployees(orgId, projectId), fetchJobDescriptions(orgId, projectId), fetchTasks(orgId, projectId, appStore.get().tasks),
+  ]);
   // The user may have switched projects while this was loading.
   if (current?.projectId !== projectId) return;
-  appStore.mutate((s) => { s.employees = employees; s.jobDescriptions = jobDescriptions; });
+  appStore.mutate((s) => { s.employees = employees; s.jobDescriptions = jobDescriptions; s.tasks = tasks; });
 }
 
 /** Runs the API calls, then reloads even after a failure so the screen matches the database. */
@@ -179,7 +196,14 @@ export const team = {
   },
   async fire(id: ID, reassignTo?: ID) {
     if (!current) return actions.fireEmployee(id, reassignTo);
-    await saved((base) => api(`${base}/${id}/fire`, "POST"));
+    // The API unassigns open tasks of the employee and their subagents; hand them to the chosen colleague.
+    const { employees, tasks: all } = appStore.get();
+    const leaving = new Set([id, ...employees.filter((e) => e.parentId === id).map((e) => e.id)]);
+    const open = reassignTo ? all.filter((t) => t.assigneeId && leaving.has(t.assigneeId) && t.status !== "done") : [];
+    await saved(async (base) => {
+      await api(`${base}/${id}/fire`, "POST");
+      for (const t of open) await api(taskUrl(t.id), "PATCH", { assigneeEmployeeId: reassignTo });
+    });
   },
   async rehire(id: ID, managerId?: ID) {
     if (!current) return actions.rehireEmployee(id, managerId);
@@ -215,5 +239,73 @@ export const jobs = {
   async reject(jdId: ID) {
     if (!current) return actions.rejectJobDescription(jdId);
     await saved(() => decide(latestVersionId(jdId), "reject"));
+  },
+};
+
+const taskUrl = (taskId: ID) => `/orgs/${current!.orgId}/tasks/${taskId}`;
+
+type TaskPatch = Parameters<typeof actions.updateTask>[1];
+
+/** Task operations: simulated in the demo, saved through the API for real workspaces. */
+export const board = {
+  async create(input: TaskInput) {
+    if (!current) return actions.createTask(input);
+    const { orgId, projectId } = current;
+    let id = "";
+    await saved(async () => {
+      ({ id } = await api<{ id: string }>(`/orgs/${orgId}/projects/${projectId}/tasks`, "POST", {
+        title: input.title.trim(), descriptionMd: input.description || null, priority: input.priority,
+        assigneeEmployeeId: input.assigneeId ?? null, dueAt: input.dueAt ? new Date(input.dueAt).toISOString() : null,
+      }));
+      if (input.status && input.status !== "backlog") await api(`${taskUrl(id)}/move`, "POST", { status: input.status });
+    });
+    return id;
+  },
+  async move(taskId: ID, status: TaskStatus) {
+    if (!current) return void actions.moveTask(taskId, status);
+    if (appStore.get().tasks.find((t) => t.id === taskId)?.status === status) return;
+    // Show the card in its new column at once; the reload afterwards corrects it if saving fails.
+    appStore.mutate((s) => {
+      const t = s.tasks.find((x) => x.id === taskId);
+      if (t) { t.status = status; t.order = Number.MAX_SAFE_INTEGER; }
+    });
+    await saved(() => api(`${taskUrl(taskId)}/move`, "POST", { status }));
+  },
+  async update(taskId: ID, patch: TaskPatch) {
+    if (!current) return actions.updateTask(taskId, patch);
+    const body = {
+      ...(patch.title === undefined ? {} : { title: patch.title }),
+      ...(patch.description === undefined ? {} : { descriptionMd: patch.description }),
+      ...(patch.priority === undefined ? {} : { priority: patch.priority }),
+      // A task has one assignee, so choosing an employee also clears a person assigned through the API.
+      ...("assigneeId" in patch ? { assigneeEmployeeId: patch.assigneeId ?? null, assigneeUserId: null } : {}),
+    };
+    await saved(() => api(taskUrl(taskId), "PATCH", body));
+  },
+  async remove(taskId: ID) {
+    if (!current) return actions.deleteTask(taskId);
+    await saved(() => api(taskUrl(taskId), "DELETE"));
+  },
+  async loadComments(taskId: ID) {
+    if (!current) return;
+    const { orgId } = current;
+    const [comments, members, me] = await Promise.all([
+      api<{ data: { id: string; authorUserId: string | null; bodyMd: string; createdAt: string }[] }>(`${taskUrl(taskId)}/comments`),
+      api<{ data: { userId: string; name: string }[] }>(`/orgs/${orgId}/members`),
+      api<{ id: string }>("/me"),
+    ]);
+    appStore.mutate((s) => {
+      const t = s.tasks.find((x) => x.id === taskId);
+      if (!t) return;
+      t.comments = comments.data.map((c) => ({
+        id: c.id, author: "user", body: c.bodyMd, at: Date.parse(c.createdAt),
+        authorName: c.authorUserId === me.id ? undefined : members.data.find((m) => m.userId === c.authorUserId)?.name ?? "Former member",
+      }));
+    });
+  },
+  async comment(taskId: ID, body: string) {
+    if (!current) return actions.addComment(taskId, body);
+    await api(`${taskUrl(taskId)}/comments`, "POST", { bodyMd: body });
+    await board.loadComments(taskId);
   },
 };

@@ -27,7 +27,7 @@ pnpm --filter @crew/web exec playwright install chromium
 pnpm run test:e2e     # builds, starts Next.js, runs the Playwright suite
 ```
 
-The frontend has two modes. `/p/northstar` is a **local demo** (seeded data, simulated agent runs, saved in `localStorage`). Your own projects (`/p/<project id>`) load the organization, project, employees and job descriptions from the API and save changes to them to the database; other features there are not connected yet and are lost on reload.
+The frontend has two modes. `/p/northstar` is a **local demo** (seeded data, simulated agent runs, saved in `localStorage`). Your own projects (`/p/<project id>`) load the organization, project, employees, job descriptions and tasks from the API and save changes to them to the database; other features there are not connected yet and are lost on reload.
 
 ## Database
 

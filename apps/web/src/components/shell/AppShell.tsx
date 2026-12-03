@@ -121,7 +121,7 @@ export function AppShell({ projectId, children }: { projectId: string; children:
           <p className="small muted" data-testid="data-source" style={{ marginTop: 0 }}>
             {isDemo(projectId)
               ? <>Demo data, saved only in this browser. <Link href="/start">Go to your workspace</Link></>
-              : "Your team and employees are saved in the database. Other features are not connected yet; changes there are lost on reload."}
+              : "Your team, job descriptions and tasks are saved in the database. Other features are not connected yet; changes there are lost on reload."}
           </p>
           {state.killSwitch && (
             <div className="killswitch-banner" role="alert">
