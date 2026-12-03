@@ -9,6 +9,7 @@ import {
   LuNetwork, LuOctagonX, LuPanelLeftClose, LuPanelLeftOpen, LuPlug, LuRotateCcw, LuShieldCheck, LuSparkles, LuUsers,
 } from "react-icons/lu";
 import { ConversationPanel } from "@/features/conversation/ConversationPanel";
+import { signOut } from "@/lib/auth";
 import { routes } from "@/lib/routes";
 import { pendingApprovals } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
@@ -80,7 +81,7 @@ export function AppShell({ projectId, children }: { projectId: string; children:
               <button role="menuitem" onClick={() => { setMenuOpen(false); setConfirmReset(true); }}>
                 <LuRotateCcw size={16} /> Reset demo data
               </button>
-              <button role="menuitem" onClick={() => router.push(routes.login())}>
+              <button role="menuitem" onClick={async () => { if (await signOut()) router.push(routes.login()); else toast("Could not sign out. Try again."); }}>
                 <LuLogOut size={16} /> Sign out
               </button>
             </div>

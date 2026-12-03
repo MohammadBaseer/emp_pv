@@ -19,6 +19,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter=@crew/api
+        working-directory: .
       - run: pnpm run typecheck
       - run: pnpm run test:unit
       - run: pnpm exec playwright install --with-deps chromium
@@ -41,8 +43,4 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @crew/api run typecheck
-      - run: pnpm --filter @crew/api run test:unit
-      - run: pnpm --filter @crew/api run build
-      - run: pnpm --filter @crew/db run typecheck
-      - run: pnpm --filter @crew/db run test:unit
+      - run: pnpm exec turbo run typecheck test:unit build --filter=@crew/api --filter=@crew/db

@@ -2,8 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  // The Express API (apps/api, not built yet) will be proxied here once it exists:
-  // async rewrites() { return [{ source: "/api/:path*", destination: `${process.env.API_URL}/api/:path*` }]; },
+  // Proxies the Express API (apps/api). API_URL is read when the app is built or the dev server starts.
+  async rewrites() {
+    return [{ source: "/api/:path*", destination: `${process.env.API_URL ?? "http://localhost:4000"}/api/:path*` }];
+  },
 };
 
 export default nextConfig;

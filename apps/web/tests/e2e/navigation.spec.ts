@@ -42,14 +42,30 @@ test("sidebar collapses and expands", async ({ page }) => {
   await expect(page.getByRole("complementary", { name: "Main navigation" })).not.toHaveClass(/collapsed/);
 });
 
-test("login validates input and signs in", async ({ page }) => {
-  await page.goto("/login");
-  await page.getByLabel("Password").fill("short");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(appAlert(page)).toHaveText(/at least 8 characters/);
-  await page.getByLabel("Password").fill("long-enough-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/p\/northstar\/team$/);
+test.describe("signed out", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("project pages redirect to login", async ({ page }) => {
+    await page.goto("/p/northstar/kanban");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("login rejects a wrong password, signs in, and signs out", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(process.env.E2E_EMAIL!);
+    await page.getByLabel("Password").fill("not-the-right-password");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(appAlert(page)).toHaveText("Wrong email or password.");
+    await page.getByLabel("Password").fill(process.env.E2E_PASSWORD!);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/p\/northstar\/team$/);
+
+    await page.locator(".account-btn").click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.goto("/p/northstar/team");
+    await expect(page).toHaveURL(/\/login$/);
+  });
 });
 
 test("pages render without console errors", async ({ page }) => {

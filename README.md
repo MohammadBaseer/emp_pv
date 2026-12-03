@@ -31,7 +31,7 @@ The frontend currently runs on a **local demo store** (seeded data, simulated ag
 
 ## Database
 
-PostgreSQL, accessed with Drizzle ([`packages/db`](packages/db)). So far: users, organizations, memberships and projects, with row-level security.
+PostgreSQL, accessed with Drizzle ([`packages/db`](packages/db)). So far: login tables, users, organizations, memberships and projects, with row-level security on tenant tables.
 
 1. Fill in `apps/api/.env` (see `apps/api/.env.example`).
 2. Apply migrations: `pnpm --filter @crew/db run db:migrate`
@@ -39,3 +39,11 @@ PostgreSQL, accessed with Drizzle ([`packages/db`](packages/db)). So far: users,
 Run migrations with an owner account. The application must connect with a separate account that has neither `SUPERUSER` nor `BYPASSRLS`, otherwise row-level security does not apply.
 
 Tests (`pnpm test:unit`) use an in-process Postgres and need no server.
+
+## Login
+
+The API uses Better Auth with email and password (`/api/auth/*`, and `/api/v1/me`). Set `BETTER_AUTH_SECRET` in `apps/api/.env` to a long random value, apply migrations, then run `pnpm dev:api`. Email verification, password reset, Google sign-in and 2FA are not set up yet.
+
+To create a first account, set `SEED_USER_*` in `apps/api/.env` and run `pnpm --filter @crew/api run seed:user`.
+
+The web app signs in through the API, so run `pnpm dev:api` alongside `pnpm dev`. Set `API_URL` if the API is not on port 4000. Workspace content is still demo data.
