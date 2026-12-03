@@ -1,5 +1,7 @@
 # @crew/web — frontend
 
+Sign-in uses the API (`apps/api`). All other content comes from the local demo store.
+
 Next.js (App Router) + React 19 + TypeScript. Implements the MVP screens from [`docs/05-ui-ux-specification.md`](../../docs/05-ui-ux-specification.md) on top of a local demo store.
 
 ## What's implemented

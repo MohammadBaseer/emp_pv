@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler } from "express";
+import type { Auth } from "./auth.js";
 
-export function createApp() {
+export function createApp({ auth }: { auth?: Auth } = {}) {
   const app = express();
   app.disable("x-powered-by");
 
@@ -10,6 +12,8 @@ export function createApp() {
     res.setHeader("X-Request-Id", res.locals.requestId);
     next();
   });
+  // Better Auth reads the raw body, so it is mounted before express.json().
+  if (auth) app.all("/api/auth/*splat", toNodeHandler(auth));
   app.use(express.json());
 
   // Liveness only: does not check Postgres or Redis yet.
@@ -17,6 +21,17 @@ export function createApp() {
     res.json({ status: "ok" });
   });
 
+  if (auth) {
+    app.get("/api/v1/me", async (req, res) => {
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session) {
+        res.status(401).json({ error: { code: "unauthorized", message: "Sign in required", requestId: res.locals.requestId } });
+        return;
+      }
+      const { id, email, name } = session.user;
+      res.json({ id, email, name });
+    });
+  }
   app.use((_req, res) => {
     res.status(404).json({ error: { code: "not_found", message: "Route not found", requestId: res.locals.requestId } });
   });
