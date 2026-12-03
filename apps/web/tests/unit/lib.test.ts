@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseIntent, pickResponder, ticketTitle } from "../../src/lib/agent-sim";
+import { safeNext, slugify } from "../../src/lib/api";
 import { timeAgo, waveformBars } from "../../src/lib/format";
 import { parseInline, parseMarkdown, prefixLines, refineText, wrapSelection } from "../../src/lib/markdown";
 
@@ -68,5 +69,19 @@ describe("format", () => {
     assert.deepEqual(waveformBars("nadia"), waveformBars("nadia"));
     assert.notDeepEqual(waveformBars("nadia"), waveformBars("theo"));
     assert.ok(waveformBars("x").every((b) => b > 0 && b <= 1));
+  });
+});
+
+describe("api helpers", () => {
+  it("only allows same-site redirect targets", () => {
+    assert.equal(safeNext("/invite/abc"), "/invite/abc");
+    assert.equal(safeNext("//evil.example"), undefined);
+    assert.equal(safeNext("/\\evil.example"), undefined);
+    assert.equal(safeNext("https://evil.example"), undefined);
+    assert.equal(safeNext(undefined), undefined);
+  });
+  it("builds slugs", () => {
+    assert.equal(slugify("  Acme GmbH & Co. "), "acme-gmbh-co");
+    assert.equal(slugify("Café Noir"), "cafe-noir");
   });
 });

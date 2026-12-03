@@ -3,12 +3,13 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   LuActivity, LuBell, LuBookOpen, LuCalendarDays, LuColumns3, LuFileText, LuInbox, LuLayoutDashboard, LuLogOut,
-  LuNetwork, LuOctagonX, LuPanelLeftClose, LuPanelLeftOpen, LuPlug, LuRotateCcw, LuShieldCheck, LuSparkles, LuUsers,
+  LuNetwork, LuOctagonX, LuUserCog, LuBuilding2, LuPanelLeftClose, LuPanelLeftOpen, LuPlug, LuRotateCcw, LuShieldCheck, LuSparkles, LuUsers,
 } from "react-icons/lu";
 import { ConversationPanel } from "@/features/conversation/ConversationPanel";
+import { api, type Me } from "@/lib/api";
 import { signOut } from "@/lib/auth";
 import { routes } from "@/lib/routes";
 import { pendingApprovals } from "@/lib/selectors";
@@ -23,6 +24,10 @@ export function AppShell({ projectId, children }: { projectId: string; children:
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [platformAdmin, setPlatformAdmin] = useState(false);
+  useEffect(() => {
+    void api<Me>("GET", "/api/v1/me").then((r) => setPlatformAdmin(r.ok && r.data.isPlatformAdmin));
+  }, []);
   const approvals = pendingApprovals(state).length;
   const unread = state.notifications.filter((n) => !n.read).length;
 
@@ -40,6 +45,7 @@ export function AppShell({ projectId, children }: { projectId: string; children:
     { href: routes.approvals(projectId), label: "Approvals", icon: <LuShieldCheck />, badge: approvals },
     { href: routes.activity(projectId), label: "Activity", icon: <LuActivity /> },
     { href: routes.knowledge(projectId), label: "Knowledge", icon: <LuBookOpen /> },
+    { href: routes.members(projectId), label: "Members", icon: <LuUserCog /> },
   ];
   const isActive = (href: string, exact?: boolean) => (exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
 
@@ -78,6 +84,11 @@ export function AppShell({ projectId, children }: { projectId: string; children:
               <button role="menuitem" onClick={() => { setMenuOpen(false); actions.setKillSwitch(!state.killSwitch); toast(state.killSwitch ? "Employees can work again" : "All employees stopped"); }}>
                 <LuOctagonX size={16} /> {state.killSwitch ? "Turn kill switch off" : "Stop all employees"}
               </button>
+              {platformAdmin && (
+                <button role="menuitem" onClick={() => { setMenuOpen(false); router.push(routes.admin()); }}>
+                  <LuBuilding2 size={16} /> Platform admin
+                </button>
+              )}
               <button role="menuitem" onClick={() => { setMenuOpen(false); setConfirmReset(true); }}>
                 <LuRotateCcw size={16} /> Reset demo data
               </button>

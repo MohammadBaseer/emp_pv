@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { organizations, projects, withOrg } from "../src/index.js";
+import { invitations, organizations, projects, withInviteToken, withOrg, withPlatformAdmin } from "../src/index.js";
 
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);
@@ -60,5 +60,43 @@ describe("row-level security", () => {
     });
     const rows = await withOrg(db, orgB, (tx) => tx.select().from(projects));
     expect(rows.map((p) => p.name)).toEqual(["Beta"]);
+  });
+});
+
+describe("invitation and platform-admin policies", () => {
+  const tokenHash = "a".repeat(64);
+  const invitationId = "00000000-0000-4000-8000-0000000000c1";
+
+  beforeAll(async () => {
+    await withOrg(db, orgA, (tx) =>
+      tx.insert(invitations).values({ id: invitationId, organizationId: orgA, email: "new@example.test", tokenHash, expiresAt: new Date(Date.now() + 86_400_000) }),
+    );
+  });
+
+  it("hides invitations from other organisations and from callers without context", async () => {
+    expect(await withOrg(db, orgB, (tx) => tx.select().from(invitations))).toEqual([]);
+    expect(await db.select().from(invitations)).toEqual([]);
+  });
+
+  it("lets a link holder read only their invitation and its organisation", async () => {
+    const rows = await withInviteToken(db, tokenHash, (tx) => tx.select().from(invitations));
+    expect(rows.map((r) => r.id)).toEqual([invitationId]);
+    const orgs = await withInviteToken(db, tokenHash, (tx) => tx.select().from(organizations));
+    expect(orgs.map((o) => o.id)).toEqual([orgA]);
+    expect(await withInviteToken(db, "b".repeat(64), (tx) => tx.select().from(invitations))).toEqual([]);
+  });
+
+  it("does not let a link holder change the invitation", async () => {
+    await withInviteToken(db, tokenHash, (tx) => tx.update(invitations).set({ role: "owner" }));
+    const [row] = await withOrg(db, orgA, (tx) => tx.select().from(invitations));
+    expect(row!.role).toBe("member");
+  });
+
+  it("lets a platform admin read every organisation but not write", async () => {
+    const orgs = await withPlatformAdmin(db, (tx) => tx.select().from(organizations));
+    expect(orgs.map((o) => o.id).sort()).toEqual([orgA, orgB]);
+    await expect(
+      withPlatformAdmin(db, (tx) => tx.insert(projects).values({ organizationId: orgA, name: "Sneaky", key: "SNK" })),
+    ).rejects.toMatchObject({ cause: { message: expect.stringContaining("row-level security") } });
   });
 });

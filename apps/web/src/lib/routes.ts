@@ -1,5 +1,8 @@
 export const routes = {
-  login: () => "/login",
+  login: (next?: string) => (next ? `/login?next=${encodeURIComponent(next)}` : "/login"),
+  signup: () => "/signup",
+  invite: (token: string) => `/invite/${token}`,
+  admin: () => "/admin",
   dashboard: (p: string) => `/p/${p}`,
   team: (p: string) => `/p/${p}/team`,
   kanban: (p: string) => `/p/${p}/kanban`,
@@ -14,4 +17,5 @@ export const routes = {
   approvals: (p: string) => `/p/${p}/approvals`,
   activity: (p: string) => `/p/${p}/activity`,
   knowledge: (p: string) => `/p/${p}/knowledge`,
+  members: (p: string) => `/p/${p}/members`,
 };

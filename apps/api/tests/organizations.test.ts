@@ -15,7 +15,7 @@ const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);
 const origin = "http://localhost:4000";
 const auth = createAuth({ db, secret: randomBytes(32).toString("hex"), baseUrl: origin });
-const app = createApp({ auth, db, allowedOrigins: [origin] });
+const app = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open" });
 const path = (relative: string) => fileURLToPath(new URL(`../../../packages/db/${relative}`, import.meta.url));
 
 async function signedIn(email: string) {

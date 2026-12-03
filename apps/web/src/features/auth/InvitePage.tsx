@@ -1,0 +1,124 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { LuMailCheck, LuSparkles } from "react-icons/lu";
+import { api, type Me, type OrgRole } from "@/lib/api";
+import { signOut } from "@/lib/auth";
+import { routes } from "@/lib/routes";
+
+interface Invitation {
+  organization: { name: string };
+  email: string;
+  role: OrgRole;
+  expiresAt: string;
+  accountExists: boolean;
+}
+
+type State =
+  | { kind: "loading" }
+  | { kind: "error"; message: string }
+  | { kind: "ready"; invitation: Invitation; me: Me | null };
+
+const ROLE_TEXT: Record<OrgRole, string> = { owner: "an owner", admin: "an admin", member: "a member", viewer: "a viewer" };
+
+export function InvitePage({ token }: { token: string }) {
+  const router = useRouter();
+  const [state, setState] = useState<State>({ kind: "loading" });
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [invitation, me] = await Promise.all([api<Invitation>("GET", `/api/v1/invitations/${token}`), api<Me>("GET", "/api/v1/me")]);
+      if (cancelled) return;
+      if (!invitation.ok) {
+        const message = invitation.error.status === 404 ? "This invitation link is not valid. Check that you copied the whole link." : invitation.error.message;
+        setState({ kind: "error", message });
+      } else {
+        setState({ kind: "ready", invitation: invitation.data, me: me.ok ? me.data : null });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [token]);
+
+  const accept = async (body: object) => {
+    setBusy(true);
+    setError("");
+    const res = await api<{ organization: { name: string } }>("POST", `/api/v1/invitations/${token}/accept`, body);
+    if (res.ok) {
+      router.push("/");
+      return;
+    }
+    setBusy(false);
+    setError(res.error.code === "validation_failed" ? "Check your name and password." : res.error.message);
+  };
+
+  const createAccount = () => {
+    if (!name.trim()) return setError("Enter your name.");
+    if (password.length < 12) return setError("Use at least 12 characters for your password.");
+    if (password !== confirm) return setError("The passwords don't match.");
+    void accept({ name: name.trim(), password });
+  };
+
+  return (
+    <div className="auth-wrap">
+      <div className="card card-pad auth-card" style={{ padding: 36 }}>
+        <div className="row" style={{ marginBottom: 22 }}>
+          <span className="brand-logo"><LuSparkles size={20} /></span>
+          <span className="brand-name">Crew</span>
+        </div>
+        {state.kind === "loading" && <p className="muted">Checking your invitation…</p>}
+        {state.kind === "error" && (
+          <>
+            <h1 style={{ margin: "0 0 8px", fontSize: 24, color: "var(--text-strong)" }}>Invitation not available</h1>
+            <p className="error-text" role="alert">{state.message}</p>
+            <p className="muted small">Ask the person who invited you to send a new link.</p>
+            <Link className="btn btn-secondary" href={routes.login()}>Go to sign in</Link>
+          </>
+        )}
+        {state.kind === "ready" && (() => {
+          const { invitation, me } = state;
+          const signedInAsInvitee = me && me.email.toLowerCase() === invitation.email.toLowerCase();
+          return (
+            <>
+              <h1 style={{ margin: "0 0 6px", fontSize: 26, color: "var(--text-strong)" }}>Join {invitation.organization.name}</h1>
+              <p className="muted" style={{ marginTop: 0 }}>
+                You&apos;re invited as {ROLE_TEXT[invitation.role]}. This invitation is for <strong>{invitation.email}</strong>.
+              </p>
+              {me && !signedInAsInvitee ? (
+                <div className="stack">
+                  <p role="alert" className="error-text" style={{ margin: 0 }}>You&apos;re signed in as {me.email}. Sign out to accept this invitation.</p>
+                  <button className="btn btn-secondary" onClick={async () => { await signOut(); location.reload(); }}>Sign out</button>
+                </div>
+              ) : signedInAsInvitee ? (
+                <div className="stack">
+                  {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
+                  <button className="btn btn-primary" disabled={busy} onClick={() => void accept({})}><LuMailCheck /> Accept invitation</button>
+                </div>
+              ) : invitation.accountExists ? (
+                <div className="stack">
+                  <p className="small muted" style={{ margin: 0 }}>You already have an account. Sign in to accept.</p>
+                  <Link className="btn btn-primary" href={routes.login(routes.invite(token))}>Sign in to accept</Link>
+                </div>
+              ) : (
+                <form className="stack" onSubmit={(e) => { e.preventDefault(); createAccount(); }} noValidate>
+                  <div className="field"><label htmlFor="invite-name">Your name</label><input id="invite-name" className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
+                  <div className="field"><label htmlFor="invite-password">Choose a password</label><input id="invite-password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /><span className="small faint">At least 12 characters.</span></div>
+                  <div className="field"><label htmlFor="invite-confirm">Repeat password</label><input id="invite-confirm" className="input" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></div>
+                  {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
+                  <button className="btn btn-primary" type="submit" disabled={busy}>Create account and join</button>
+                </form>
+              )}
+            </>
+          );
+        })()}
+      </div>
+    </div>
+  );
+}

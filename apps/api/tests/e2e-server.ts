@@ -19,4 +19,11 @@ const auth = createAuth({
   trustedOrigins: [process.env.WEB_ORIGIN ?? "http://localhost:3000"],
 });
 await seedUser(auth);
-createApp({ auth, db, allowedOrigins: [process.env.WEB_ORIGIN ?? "http://localhost:3000"] }).listen(port);
+const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
+createApp({
+  auth,
+  db,
+  allowedOrigins: [webOrigin],
+  webOrigin,
+  platformAdminEmails: (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(","),
+}).listen(port);
