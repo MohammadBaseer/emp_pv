@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler } from "express";
 import type { Auth } from "./auth.js";
+import { approvalRoutes } from "./approvals.js";
 import { taskRoutes } from "./tasks.js";
 import type { Llm } from "./llm.js";
 import { runRoutes } from "./runs.js";
@@ -85,6 +86,7 @@ export function createApp({
     const worker: Worker | undefined = llm && createWorker(db, llm, { retryDelaysMs });
     app.locals.worker = worker;
     api.use(runRoutes(db, llm, dailyRunLimit, worker));
+    api.use(approvalRoutes(db));
     api.use(usageRoutes(db, dailyRunLimit));
     api.use(modelRoutes(db, llm));
     api.use(invitationRoutes(db, { auth, webOrigin, platformAdminEmails: adminEmails }));

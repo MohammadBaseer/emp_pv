@@ -1,6 +1,6 @@
 # Crew: project notes for Claude Code
 
-Status as of 3 December 2026. Update this file when work lands.
+Status as of 4 December 2026. Update this file when work lands.
 This repository is public: never add passwords, keys, server addresses or personal data here.
 
 Read first: `README.md`, `docs/13-development-roadmap.md` (status table), `docs/15-mvp-scope.md`.
@@ -36,8 +36,9 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - First agent run is on `main` (`apps/api/src/runs.ts`, provider in `llm.ts`, Google Gemini via `GEMINI_API_KEY`). Tests use a fake model.
 - Daily run limit per organization (`DAILY_RUN_LIMIT`) and monthly employee budgets: `apps/api/src/usage.ts`.
 - Runs are queued in PostgreSQL (`run_jobs`, `apps/api/src/worker.ts`): retries, cancel, resume after restart.
-- Next for runs: tools, approvals, evals.
-- Runs, subtasks and review in the API; approvals, activity, tools and integrations, chat, memory, knowledge
+- Approvals (`apps/api/src/approvals.ts`): the one tool, `propose_subtasks`, changes nothing until a person approves. Autonomy levels are not applied yet; it always asks.
+- Next for runs: outside tools (first: GitHub), continuing a run after approval, evals.
+- Activity, tools and integrations, chat, memory, knowledge
 - Email service, email verification, password reset, Google sign-in, 2FA
 - Admin phases B to G (`docs/17-admin-controls-and-access.md`)
 - Production deployment and billing
@@ -46,6 +47,7 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 
 ## Known gaps
 
+- Approvals have no expiry or email notice.
 - Tasks created from chat or feedback in a real project are not saved.
 - No drag reordering within a Kanban column (the API supports it).
 - The API allows hiring without an approved job description.

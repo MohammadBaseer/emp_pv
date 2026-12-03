@@ -202,13 +202,14 @@ export const invitations = pgTable(
 export const taskStatus = pgEnum("task_status", ["backlog", "todo", "in_progress", "waiting_approval", "needs_review", "done", "failed"]);
 export const taskPriority = pgEnum("task_priority", ["none", "low", "medium", "high", "urgent"]);
 
-// Subtasks, sprints, sources and runs from docs/09 arrive with the features that use them.
+// Sprints and sources from docs/09 arrive with the features that use them.
 export const tasks = pgTable(
   "tasks",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     organizationId: uuid("organization_id").notNull(),
     projectId: uuid("project_id").notNull(),
+    parentTaskId: uuid("parent_task_id"),
     number: integer("number").notNull(),
     title: text("title").notNull(),
     descriptionMd: text("description_md"),
@@ -229,6 +230,8 @@ export const tasks = pgTable(
     foreignKey({ name: "tasks_assignee_employee_fk", columns: [t.assigneeEmployeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }),
     unique("tasks_number_unique").on(t.projectId, t.number),
     unique("tasks_id_org_unique").on(t.id, t.organizationId),
+    unique("tasks_id_project_unique").on(t.id, t.projectId),
+    foreignKey({ name: "tasks_parent_fk", columns: [t.parentTaskId, t.projectId], foreignColumns: [t.id, t.projectId] }).onDelete("cascade"),
     check("tasks_one_assignee", sql`${t.assigneeEmployeeId} IS NULL OR ${t.assigneeUserId} IS NULL`),
     index().on(t.projectId, t.status, t.sortOrder),
   ],
@@ -274,6 +277,37 @@ export const taskRuns = pgTable(
   },
   (t) => [
     foreignKey({ name: "task_runs_task_fk", columns: [t.taskId, t.organizationId], foreignColumns: [tasks.id, tasks.organizationId] }).onDelete("cascade"),
+    index().on(t.taskId),
+  ],
+);
+
+export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "edited_approved", "rejected"]);
+type SubtaskProposal = { subtasks: { title: string; description?: string }[] };
+
+// Something an employee asks to do. Steps, risk and expiry from docs/09 come with outside tools.
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    taskId: uuid("task_id").notNull(),
+    runId: uuid("run_id").notNull().references(() => taskRuns.id, { onDelete: "cascade" }),
+    employeeId: uuid("employee_id").notNull().references(() => aiEmployees.id, { onDelete: "cascade" }),
+    action: text("action").notNull(),
+    summary: text("summary").notNull(),
+    payload: jsonb("payload").$type<SubtaskProposal>().notNull(),
+    editedPayload: jsonb("edited_payload").$type<SubtaskProposal>(),
+    status: approvalStatus("status").notNull().default("pending"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamptz("decided_at"),
+    decisionNote: text("decision_note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "approvals_task_fk", columns: [t.taskId, t.organizationId], foreignColumns: [tasks.id, tasks.organizationId] }).onDelete("cascade"),
+    foreignKey({ name: "approvals_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId, t.status),
     index().on(t.taskId),
   ],
 );

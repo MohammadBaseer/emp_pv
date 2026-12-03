@@ -114,6 +114,8 @@ Auth: session cookie (web) or `Authorization: Bearer <api_key>` (server-to-serve
 | GET / POST | `/tasks/:taskId/deliverables` | Artifacts | V / M |
 
 ## 8. Approvals & activity
+Built so far (under `/orgs/:orgId`): list approvals, and decide with `{decision: approve|reject, subtasks?, note?}`, where `subtasks` replaces the proposal. The only action is adding subtasks.
+
 | Method | Path | Role |
 |---|---|---|
 | GET | `/projects/:projectId/approvals?status=pending` | V |

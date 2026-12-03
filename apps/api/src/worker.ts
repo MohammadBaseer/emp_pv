@@ -2,12 +2,13 @@
 // restarts. (docs/08 plans Redis and BullMQ; this stands in until more than runs needs a queue.)
 import { schema, withOrg, withWorker } from "@crew/db";
 import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { PROPOSE_SUBTASKS, proposedSubtasks, type Subtask } from "./approvals.js";
 import type { Llm } from "./llm.js";
 import { LlmError } from "./llm.js";
 import type { Db } from "./organizations.js";
 import { runCost } from "./usage.js";
 
-const { runJobs, taskRuns, tasks, usageRecords } = schema;
+const { approvals, runJobs, taskRuns, tasks, usageRecords } = schema;
 
 export const MAX_ATTEMPTS = 3;
 /** How long one attempt owns a job. Longer than the model request timeout. */
@@ -49,14 +50,17 @@ export function createWorker(db: Db, llm: Llm, { retryDelaysMs = [5_000, 30_000]
 
     let outcome: Partial<typeof taskRuns.$inferInsert>;
     let cost = 0;
+    let proposal: Subtask[] = [];
     let retryIn: number | undefined;
     try {
       // Reached only if earlier attempts never reported back, for example because the server stopped each time.
       if (attempts > MAX_ATTEMPTS) throw new Error("The run was interrupted too many times");
       if (!run.input) throw new Error("The run has no saved input");
-      const { text, inputTokens, outputTokens } = await model.generate(run.input);
-      outcome = { status: "succeeded", resultMd: text, error: null, inputTokens, outputTokens };
+      const { text, toolCalls, inputTokens, outputTokens } = await model.generate({ ...run.input, tools: [PROPOSE_SUBTASKS] });
       cost = runCost(run.model, inputTokens, outputTokens);
+      proposal = proposedSubtasks(toolCalls);
+      if (!text && !proposal.length) throw new Error("The model returned nothing usable");
+      outcome = { status: "succeeded", resultMd: text || "I proposed subtasks for you to approve.", error: null, inputTokens, outputTokens };
     } catch (error) {
       const message = (error as Error).message.slice(0, 500);
       if (error instanceof LlmError && error.retryable && attempts < MAX_ATTEMPTS) {
@@ -72,17 +76,25 @@ export function createWorker(db: Db, llm: Llm, { retryDelaysMs = [5_000, 30_000]
       if (cost) await tx.update(usageRecords).set({ costMicroUsd: cost }).where(eq(usageRecords.runId, runId));
       const finished = retryIn === undefined;
       const [updated] = await tx.update(taskRuns).set({ ...outcome, ...(finished ? { finishedAt: new Date() } : {}) })
-        .where(and(eq(taskRuns.id, runId), eq(taskRuns.status, "running"))).returning({ taskId: taskRuns.taskId });
+        .where(and(eq(taskRuns.id, runId), eq(taskRuns.status, "running"))).returning({ taskId: taskRuns.taskId, employeeId: taskRuns.employeeId });
       if (!finished && updated) {
         await tx.update(runJobs).set({ lockedUntil: null, availableAt: new Date(Date.now() + retryIn!) }).where(eq(runJobs.runId, runId));
         return;
       }
       await tx.delete(runJobs).where(eq(runJobs.runId, runId));
       // If a person moved the card in the meantime, their choice stays.
-      if (updated) {
-        await tx.update(tasks).set({ status: outcome.status === "succeeded" ? "needs_review" : "failed" })
-          .where(and(eq(tasks.id, updated.taskId), eq(tasks.organizationId, orgId), eq(tasks.status, "in_progress")));
+      if (!updated) return;
+      const own = and(eq(tasks.id, updated.taskId), eq(tasks.organizationId, orgId));
+      const asks = outcome.status === "succeeded" && proposal.length > 0;
+      if (asks) {
+        const [task] = await tx.select({ projectId: tasks.projectId }).from(tasks).where(own);
+        await tx.insert(approvals).values({
+          organizationId: orgId, projectId: task.projectId, taskId: updated.taskId, runId, employeeId: updated.employeeId,
+          action: PROPOSE_SUBTASKS.name, summary: `Add ${proposal.length} subtask${proposal.length === 1 ? "" : "s"}`, payload: { subtasks: proposal },
+        });
       }
+      await tx.update(tasks).set({ status: asks ? "waiting_approval" : outcome.status === "succeeded" ? "needs_review" : "failed" })
+        .where(and(own, eq(tasks.status, "in_progress")));
     });
     if (retryIn !== undefined) setTimeout(wake, retryIn).unref();
   }

@@ -186,6 +186,65 @@ describe("the run queue", () => {
   });
 });
 
+describe("approvals", () => {
+  it("creates subtasks only after a person approves them", async () => {
+    const model = vi.fn<Llm["generate"]>(async () => ({
+      text: "", inputTokens: 1, outputTokens: 1,
+      toolCalls: [{ name: "propose_subtasks", args: { subtasks: [{ title: "Write notes", description: "Short" }, { title: " " }, { title: "x".repeat(300) }] } }],
+    }));
+    const server = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open", llm: { model: "fake", generate: model } });
+    const join = async (name: string) => {
+      const agent = request.agent(server);
+      await agent.post("/api/auth/sign-up/email").set("origin", origin).send({ name, email: `${name}@example.test`, password: randomBytes(12).toString("hex") }).expect(200);
+      return { agent, org: `/api/v1/orgs/${(await agent.post("/api/v1/orgs").send({ name, slug: name })).body.id}` };
+    };
+    const { agent, org } = await join("pat");
+    const project = (await agent.post(`${org}/projects`).send({ name: "P", key: "PP" })).body.id;
+    const jd = (await agent.post(`${org}/projects/${project}/job-descriptions`).send({ title: "J", contentMd: "# J" })).body;
+    await agent.post(`${org}/job-description-versions/${jd.latestVersion.id}/submit`);
+    await agent.post(`${org}/job-description-versions/${jd.latestVersion.id}/approve`);
+    const employee = (await agent.post(`${org}/projects/${project}/employees`).send({ name: "A", title: "A", jobDescriptionId: jd.id })).body;
+    await agent.post(`${org}/employees/${employee.id}/submit-for-approval`);
+    await agent.post(`${org}/employees/${employee.id}/hire`);
+    const task = (await agent.post(`${org}/projects/${project}/tasks`).send({ title: "Release", assigneeEmployeeId: employee.id })).body;
+    const url = `${org}/tasks/${task.id}`;
+    const listUrl = `${org}/projects/${project}/approvals`;
+    const pending = async () => (await agent.get(`${listUrl}?status=pending`)).body.data;
+    const all = async () => (await agent.get(`${org}/projects/${project}/tasks`)).body.data;
+    const waits = () => vi.waitFor(async () => expect((await agent.get(url)).body.status).toBe("waiting_approval"));
+
+    await agent.post(`${url}/runs`).expect(202);
+    await waits();
+    expect(model.mock.calls[0][0].tools).toMatchObject([{ name: "propose_subtasks" }]);
+    const [first] = await pending();
+    expect(first).toMatchObject({ taskId: task.id, summary: "Add 2 subtasks" });
+    expect(await all()).toHaveLength(1);
+    expect((await agent.post(`${url}/runs`)).status).toBe(409);
+
+    // Another organization can neither see nor decide it.
+    const eve = await join("sam");
+    expect((await eve.agent.get(`${eve.org}/projects/${project}/approvals`)).status).toBe(404);
+    expect((await eve.agent.post(`${eve.org}/approvals/${first.id}/decide`).send({ decision: "approve" })).status).toBe(404);
+    expect((await eve.agent.post(`${org}/approvals/${first.id}/decide`).send({ decision: "approve" })).status).toBe(404);
+
+    const decide = (id: string, body: object) => agent.post(`${org}/approvals/${id}/decide`).send(body);
+    expect((await decide(first.id, { decision: "approve", subtasks: [] })).status).toBe(400);
+    expect((await decide(first.id, { decision: "approve", subtasks: [{ title: "Only this" }] })).body.status).toBe("edited_approved");
+    expect((await decide(first.id, { decision: "approve" })).status).toBe(409);
+    expect((await all()).filter((t: { parentTaskId: string }) => t.parentTaskId === task.id)).toMatchObject([{ title: "Only this", number: 2, status: "backlog" }]);
+    expect((await agent.get(url)).body.status).toBe("needs_review");
+
+    await agent.post(`${url}/review`).send({ decision: "changes" });
+    await agent.post(`${url}/runs`).expect(202);
+    await waits();
+    expect(model.mock.calls[1][0].prompt).toContain("Only this");
+    const [second] = await pending();
+    expect((await decide(second.id, { decision: "reject", note: "Not needed" })).body.status).toBe("rejected");
+    expect(await all()).toHaveLength(2);
+    expect((await agent.get(`${url}/comments`)).body.data.at(-1).bodyMd).toBe("Not needed");
+  });
+});
+
 describe("Gemini", () => {
   const reply = (body: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
 
@@ -199,6 +258,15 @@ describe("Gemini", () => {
     const [target, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
     expect(target).not.toContain("test-key");
     expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("test-key");
+  });
+
+  it("offers tools and reads what the model asks for", async () => {
+    const fetcher = reply({ candidates: [{ content: { parts: [{ functionCall: { name: "propose_subtasks", args: { subtasks: [] } } }] }, finishReason: "STOP" }] });
+    const llm = createGemini({ apiKey: "k", fetcher });
+    const answer = await llm.generate({ system: "s", prompt: "p", tools: [{ name: "propose_subtasks", description: "d", parameters: { type: "object" } }] });
+    expect(answer.toolCalls).toEqual([{ name: "propose_subtasks", args: { subtasks: [] } }]);
+    const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).tools[0].functionDeclarations[0].name).toBe("propose_subtasks");
   });
 
   it("reports errors and incomplete answers", async () => {

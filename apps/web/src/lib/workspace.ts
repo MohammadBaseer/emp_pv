@@ -4,7 +4,7 @@ import { api, ApiError } from "./api";
 import { createSeed, jdMarkdown } from "./seed";
 import { actions, appStore, DEMO_PROJECT_ID, showDemo } from "./store";
 import type { HireInput, TaskInput } from "./store/actions";
-import type { AppState, Autonomy, Employee, ID, JDStatus, JobDescription, Priority, Task, TaskStatus } from "./types";
+import type { AppState, Approval, Autonomy, Employee, ID, JDStatus, JobDescription, Priority, Task, TaskStatus } from "./types";
 
 export interface Org { id: string; name: string; role: string }
 export interface ApiProject { id: string; name: string; key: string }
@@ -63,7 +63,7 @@ async function fetchJobDescriptions(orgId: string, projectId: string): Promise<J
 
 interface ApiTask {
   id: string; number: number; title: string; descriptionMd: string | null; status: TaskStatus; priority: Priority;
-  assigneeEmployeeId: string | null; dueAt: string | null; sortOrder: number; createdAt: string;
+  assigneeEmployeeId: string | null; parentTaskId: string | null; dueAt: string | null; sortOrder: number; createdAt: string;
 }
 
 /** Comments are loaded when a task is opened, so already loaded ones are carried over. */
@@ -71,10 +71,37 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
   const { data } = await api<{ data: ApiTask[] }>(`/orgs/${orgId}/projects/${projectId}/tasks`);
   return data.map((t) => ({
     id: t.id, number: t.number, title: t.title, description: t.descriptionMd ?? "", status: t.status, priority: t.priority,
-    assigneeId: t.assigneeEmployeeId ?? undefined, dueAt: t.dueAt ? Date.parse(t.dueAt) : undefined, createdAt: Date.parse(t.createdAt),
+    assigneeId: t.assigneeEmployeeId ?? undefined, parentId: t.parentTaskId ?? undefined, dueAt: t.dueAt ? Date.parse(t.dueAt) : undefined, createdAt: Date.parse(t.createdAt),
     source: "manual", runs: previous.find((p) => p.id === t.id)?.runs ?? [], comments: previous.find((p) => p.id === t.id)?.comments ?? [], order: t.sortOrder,
   }));
 }
+
+interface Subtask { title: string; description?: string }
+interface ApiApproval {
+  id: string; taskId: string; runId: string; employeeId: string; action: string; summary: string;
+  payload: { subtasks: Subtask[] }; editedPayload: { subtasks: Subtask[] } | null;
+  status: "pending" | "approved" | "edited_approved" | "rejected"; createdAt: string; decidedAt: string | null;
+}
+
+/** Descriptions of the proposed subtasks, by title, so that editing the titles keeps them. */
+const proposed = new Map<ID, Subtask[]>();
+
+async function fetchApprovals(orgId: string, projectId: string): Promise<Approval[]> {
+  const { data } = await api<{ data: ApiApproval[] }>(`/orgs/${orgId}/projects/${projectId}/approvals`);
+  return data.map((a) => {
+    const { subtasks } = a.editedPayload ?? a.payload;
+    proposed.set(a.id, subtasks);
+    return {
+      id: a.id, taskId: a.taskId, runId: a.runId, employeeId: a.employeeId, integrationId: "", toolName: a.action, summary: a.summary,
+      // One title per line; this is what the person can edit.
+      payload: subtasks.map((s) => s.title).join("\n"),
+      status: a.status === "edited_approved" ? "approved" : a.status,
+      createdAt: Date.parse(a.createdAt), decidedAt: a.decidedAt ? Date.parse(a.decidedAt) : undefined,
+    };
+  });
+}
+
+export const proposedSubtasks = (approvalId: ID) => proposed.get(approvalId) ?? [];
 
 export async function findWorkspace(): Promise<{ me: Me; projects: (ApiProject & { org: Org })[] }> {
   const me = await api<Me>("/me");
@@ -112,8 +139,9 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
   const { me, projects } = await findWorkspace();
   const project = projects.find((p) => p.id === projectId);
   if (!project) return false;
-  const [employees, jobDescriptions, tasks] = await Promise.all([
+  const [employees, jobDescriptions, tasks, approvals] = await Promise.all([
     fetchEmployees(project.org.id, project.id), fetchJobDescriptions(project.org.id, project.id), fetchTasks(project.org.id, project.id),
+    fetchApprovals(project.org.id, project.id),
   ]);
   const empty: AppState = {
     ...createSeed(Date.now()),
@@ -124,7 +152,7 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
       })) },
     user: { name: me.name, email: me.email },
     employees, jobDescriptions, integrations: [], grants: [], memories: [], conversations: [], tasks,
-    approvals: [], activities: [], feedback: [], knowledge: [], notifications: [], killSwitch: false,
+    approvals, activities: [], feedback: [], knowledge: [], notifications: [], killSwitch: false,
   };
   current = { orgId: project.org.id, projectId: project.id };
   appStore.replace(empty);
@@ -135,12 +163,13 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
 async function refresh() {
   if (!current) return;
   const { orgId, projectId } = current;
-  const [employees, jobDescriptions, tasks] = await Promise.all([
+  const [employees, jobDescriptions, tasks, approvals] = await Promise.all([
     fetchEmployees(orgId, projectId), fetchJobDescriptions(orgId, projectId), fetchTasks(orgId, projectId, appStore.get().tasks),
+    fetchApprovals(orgId, projectId),
   ]);
   // The user may have switched projects while this was loading.
   if (current?.projectId !== projectId) return;
-  appStore.mutate((s) => { s.employees = employees; s.jobDescriptions = jobDescriptions; s.tasks = tasks; });
+  appStore.mutate((s) => { s.employees = employees; s.jobDescriptions = jobDescriptions; s.tasks = tasks; s.approvals = approvals; });
 }
 
 /** Counts local changes, so a background check that started before one is thrown away. */
@@ -358,13 +387,24 @@ export const agent = {
   },
 };
 
+/** Decisions on what employees ask to do. `edited` is one subtask title per line. */
+export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string) {
+  if (!current) return actions.decideApproval(approvalId, decision === "approve" ? "approved" : "rejected", edited);
+  const { orgId } = current;
+  const before = proposedSubtasks(approvalId);
+  const subtasks = edited?.split("\n").map((line) => line.trim()).filter(Boolean)
+    .map((title) => ({ title, description: before.find((s) => s.title === title)?.description }));
+  await saved(() => api(`/orgs/${orgId}/approvals/${approvalId}/decide`, "POST", { decision, subtasks }));
+}
+
 /** Brings the board and who is working up to date with the database, including other people's changes. */
 export async function syncLive() {
   if (!current) return;
   const { orgId, projectId } = current;
   const before = changes;
-  const [tasks, { data: active }] = await Promise.all([
+  const [tasks, approvals, { data: active }] = await Promise.all([
     fetchTasks(orgId, projectId, appStore.get().tasks),
+    fetchApprovals(orgId, projectId),
     api<{ data: { id: string; taskId: string; employeeId: string; startedAt: string }[] }>(`/orgs/${orgId}/projects/${projectId}/active-runs`),
   ]);
   if (current?.projectId !== projectId || before !== changes) return;
@@ -382,9 +422,10 @@ export async function syncLive() {
   const busy = new Set(active.map((r) => r.employeeId));
   const presence = (e: Employee): Employee["presence"] => (busy.has(e.id) ? "working" : "idle");
   // Only publish real changes, so open forms are not re-rendered every few seconds.
-  if (JSON.stringify(tasks) !== JSON.stringify(state.tasks) || state.employees.some((e) => e.presence !== presence(e))) {
+  if (JSON.stringify(tasks) !== JSON.stringify(state.tasks) || JSON.stringify(approvals) !== JSON.stringify(state.approvals) || state.employees.some((e) => e.presence !== presence(e))) {
     appStore.mutate((s) => {
       s.tasks = tasks;
+      s.approvals = approvals;
       for (const e of s.employees) e.presence = presence(e);
     });
   }
