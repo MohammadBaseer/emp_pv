@@ -28,6 +28,24 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByRole("link", { name: "Hire a teammate reporting to Robin" })).toBeVisible();
   await page.goto(profile);
 
+  // The job description from the wizard is saved, and an edit goes through approval.
+  await page.goto(`${profile.split("?")[0]}?tab=job`);
+  await expect(page.getByTestId("jd-status")).toContainText("v1 · Approved");
+  await page.getByRole("button", { name: "Edit Markdown" }).click();
+  await page.getByLabel("Job description markdown").fill("# Platform Engineer\n\n## Mission\n\nKeep the platform healthy.");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByTestId("jd-status")).toContainText("v2 · Draft");
+  await page.getByRole("button", { name: "Submit for approval" }).click();
+  await expect(page.getByRole("button", { name: "Edit Markdown" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByTestId("jd-status")).toContainText("v2 · Approved");
+  await page.reload();
+  await expect(page.getByTestId("jd-status")).toContainText("v2 · Approved");
+  await page.goto(`${base}/job-descriptions`);
+  await expect(page.getByText("Keep the platform healthy.")).toBeVisible();
+  await expect(page.getByText("Platform Engineer", { exact: true })).toBeVisible();
+  await page.goto(profile);
+
   await page.getByRole("button", { name: "Pause" }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Pause" }).click();
   await expect(page.getByTestId("employee-status-line")).toContainText("Paused");

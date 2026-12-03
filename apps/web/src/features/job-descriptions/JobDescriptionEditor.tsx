@@ -5,8 +5,9 @@ import { LuBold, LuCheck, LuCode, LuEye, LuHeading2, LuItalic, LuList, LuSparkle
 import { Markdown, toast } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { prefixLines, refineText, wrapSelection } from "@/lib/markdown";
-import { actions, useAppState } from "@/lib/store";
-import type { JDStatus } from "@/lib/types";
+import { useAppState } from "@/lib/store";
+import { isDemo, jobs } from "@/lib/workspace";
+import type { Employee, JDStatus } from "@/lib/types";
 
 const STATUS_BADGE: Record<JDStatus, { label: string; cls: string }> = {
   draft: { label: "Draft", cls: "badge" },
@@ -15,7 +16,7 @@ const STATUS_BADGE: Record<JDStatus, { label: string; cls: string }> = {
   superseded: { label: "Superseded", cls: "badge" },
 };
 
-export function JobDescriptionEditor({ jdId, usedBy }: { jdId: string; usedBy?: string[] }) {
+export function JobDescriptionEditor({ jdId, usedBy, writeFor }: { jdId: string; usedBy?: string[]; writeFor?: Employee }) {
   const state = useAppState();
   const jd = state.jobDescriptions.find((j) => j.id === jdId);
   const latest = jd?.versions[jd.versions.length - 1];
@@ -24,7 +25,30 @@ export function JobDescriptionEditor({ jdId, usedBy }: { jdId: string; usedBy?: 
   const [viewing, setViewing] = useState<number | undefined>(undefined);
   const ref = useRef<HTMLTextAreaElement>(null);
 
-  if (!jd || !latest) return <p className="muted">No job description yet.</p>;
+  /** Runs a change and reports the result; returns false if it failed. */
+  const run = async (change: Promise<unknown>, done?: string) => {
+    try {
+      await change;
+      if (done) toast(done);
+      return true;
+    } catch (error) {
+      toast((error as Error).message, "error");
+      return false;
+    }
+  };
+
+  if (!jd || !latest) {
+    return (
+      <div className="stack">
+        <p className="muted">No job description yet.</p>
+        {writeFor && !isDemo(state.project.id) && (
+          <div><button className="btn btn-primary" onClick={() => run(jobs.create(writeFor), "Draft created")}>Write job description</button></div>
+        )}
+      </div>
+    );
+  }
+  // The server does not allow edits while a version waits for approval.
+  const locked = !isDemo(state.project.id) && latest.status === "pending_approval";
   const shown = viewing ? jd.versions.find((v) => v.version === viewing)! : latest;
   const dirty = draft !== latest.content;
 
@@ -52,7 +76,7 @@ export function JobDescriptionEditor({ jdId, usedBy }: { jdId: string; usedBy?: 
           <span className={STATUS_BADGE[shown.status].cls} data-testid="jd-status">v{shown.version} · {STATUS_BADGE[shown.status].label}</span>
           {usedBy && usedBy.length > 1 && <span className="small muted">Changes apply to {usedBy.length} employees</span>}
           <div className="spacer" />
-          {!viewing && (
+          {!viewing && !locked && (
             <button className="btn btn-ghost btn-sm" onClick={() => { if (mode === "preview") setDraft(latest.content); setMode(mode === "preview" ? "write" : "preview"); }}>
               {mode === "preview" ? <><LuCode /> Edit Markdown</> : <><LuEye /> Preview</>}
             </button>
@@ -79,7 +103,7 @@ export function JobDescriptionEditor({ jdId, usedBy }: { jdId: string; usedBy?: 
             <textarea ref={ref} aria-label="Job description markdown" className="textarea editor-area" value={draft} onChange={(e) => setDraft(e.target.value)} />
             <div className="row" style={{ marginTop: 14, justifyContent: "flex-end" }}>
               <button className="btn btn-ghost" onClick={() => { setDraft(latest.content); setMode("preview"); }}>Discard</button>
-              <button className="btn btn-primary" disabled={!dirty} onClick={() => { actions.saveJobDescriptionDraft(jdId, draft); setMode("preview"); toast("Draft saved"); }}>Save draft</button>
+              <button className="btn btn-primary" disabled={!dirty} onClick={async () => { if (await run(jobs.saveDraft(jdId, draft), "Draft saved")) setMode("preview"); }}>Save draft</button>
             </div>
           </>
         ) : (
@@ -92,15 +116,15 @@ export function JobDescriptionEditor({ jdId, usedBy }: { jdId: string; usedBy?: 
           {latest.status === "draft" && (
             <>
               <p className="small muted">Employees keep using the last approved version until this draft is approved.</p>
-              <button className="btn btn-primary" style={{ width: "100%" }} onClick={() => { actions.submitJobDescription(jdId); toast("Submitted for approval"); }}>Submit for approval</button>
+              <button className="btn btn-primary" style={{ width: "100%" }} onClick={() => run(jobs.submit(jdId), "Submitted for approval")}>Submit for approval</button>
             </>
           )}
           {latest.status === "pending_approval" && (
             <>
               <p className="small muted">Version {latest.version} is waiting for an owner or admin.</p>
               <div className="row">
-                <button className="btn btn-primary btn-sm" onClick={() => { actions.approveJobDescription(jdId); toast(`Version ${latest.version} approved`); }}><LuCheck /> Approve</button>
-                <button className="btn btn-ghost btn-sm" onClick={() => actions.rejectJobDescription(jdId)}>Send back</button>
+                <button className="btn btn-primary btn-sm" onClick={() => run(jobs.approve(jdId), `Version ${latest.version} approved`)}><LuCheck /> Approve</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => run(jobs.reject(jdId))}>Send back</button>
               </div>
             </>
           )}

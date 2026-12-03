@@ -86,7 +86,7 @@ export function EmployeeProfile({ projectId, employeeId, initialTab }: { project
       <Tabs label="Employee sections" tabs={tabs} value={current} onChange={changeTab} />
 
       {current === "memory" && <MemoryTab e={e} state={state} />}
-      {current === "job" && <JobDescriptionEditor key={e.jobDescriptionId} jdId={e.jobDescriptionId} usedBy={state.employees.filter((x) => x.jobDescriptionId === e.jobDescriptionId).map((x) => x.id)} />}
+      {current === "job" && <JobDescriptionEditor key={e.jobDescriptionId} jdId={e.jobDescriptionId} writeFor={e} usedBy={state.employees.filter((x) => x.jobDescriptionId === e.jobDescriptionId).map((x) => x.id)} />}
       {current === "tools" && <ToolsTab e={e} state={state} projectId={projectId} />}
       {current === "chats" && <ChatsTab e={e} state={state} />}
       {current === "computer" && showComputer && <ComputerTab e={e} state={state} />}

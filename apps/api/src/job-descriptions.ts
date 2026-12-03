@@ -143,6 +143,9 @@ export function jobDescriptionRoutes(db: Db) {
         }
         const approval = to === "approved" ? { approvedBy: res.locals.user.id as string, approvedAt: new Date() } : {};
         const [updated] = await tx.update(versions).set({ status: to, ...approval }).where(own).returning();
+        // The library title follows the approved document's first heading.
+        const heading = to === "approved" ? current.contentMd.match(/^#\s+(.+)$/m)?.[1]?.trim().slice(0, 120) : undefined;
+        if (heading) await tx.update(jobDescriptions).set({ title: heading }).where(eq(jobDescriptions.id, current.jobDescriptionId));
         return () => res.json(updated);
       }).then((respond) => respond());
     });

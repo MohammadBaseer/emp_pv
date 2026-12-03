@@ -40,6 +40,8 @@ export interface Computer {
 
 export type JDStatus = "draft" | "pending_approval" | "approved" | "superseded";
 export interface JDVersion {
+  /** Set for versions saved in the database. */
+  id?: ID;
   version: number;
   content: string;
   status: JDStatus;
