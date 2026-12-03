@@ -205,6 +205,8 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
     if (r.error) toast(r.error, "error");
   };
   const runs = [...task.runs].reverse();
+  const parent = state.tasks.find((t) => t.id === task.parentId);
+  const subtasks = state.tasks.filter((t) => t.parentId === task.id);
   const demo = isDemo(state.project.id);
   useEscape(onClose);
   useEffect(() => {
@@ -250,7 +252,7 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
             <span className="spacer" />
             {run?.status === "running" && <><Waveform seed={task.id} mode="live" count={12} /><button className="btn btn-secondary btn-sm" onClick={() => demo ? actions.cancelRun(task.id) : void attempt(agent.cancel(task.id, run.id), "Run cancelled")}><LuSquare /> Cancel run</button></>}
             {approval && <Link className="btn btn-primary btn-sm" href={routes.approvals(projectId)}><LuShieldCheck /> Review approval</Link>}
-            {!run && task.status !== "done" && task.status !== "needs_review" && (
+            {!run && !approval && task.status !== "done" && task.status !== "needs_review" && (
               <button className="btn btn-primary btn-sm" disabled={!e} onClick={start}><LuPlay /> {task.runs.length ? "Retry" : "Start work"}</button>
             )}
           </div>
@@ -276,6 +278,19 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
           <label htmlFor="d-desc">Description</label>
           <textarea id="d-desc" className="textarea" value={desc} onChange={(ev) => setDesc(ev.target.value)} onBlur={() => desc !== task.description && attempt(board.update(task.id, { description: desc }))} />
         </div>
+
+        {parent && <p className="small muted">Subtask of {taskKey(state, parent)} {parent.title}</p>}
+        {subtasks.length > 0 && (
+          <div style={{ marginBottom: 22 }} data-testid="subtasks">
+            <h3 style={{ margin: "0 0 10px", fontSize: 17 }}>Subtasks</h3>
+            {subtasks.map((s) => (
+              <div key={s.id} className="list-row" style={{ padding: "8px 0" }}>
+                <span style={{ flex: 1 }}>{taskKey(state, s)} {s.title}</span>
+                <span className="badge">{STATUS_LABEL[s.status]}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         <h3 style={{ margin: "0 0 10px", fontSize: 17 }}>Runs</h3>
         {runs.length === 0 && <p className="small muted">No runs yet.</p>}
@@ -317,7 +332,7 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
           <button className="btn btn-ghost btn-sm" style={{ marginLeft: "auto", color: "var(--danger)" }} onClick={() => setConfirmDelete(true)}><LuTrash2 /> Delete</button>
         </div>
         {confirmDelete && (
-          <ConfirmDialog title="Delete this task?" body="The task and its comments are removed. This can't be undone." confirmLabel="Delete task" danger onCancel={() => setConfirmDelete(false)}
+          <ConfirmDialog title="Delete this task?" body={subtasks.length ? `The task, its comments and its ${subtasks.length} subtask(s) are removed. This can't be undone.` : "The task and its comments are removed. This can't be undone."} confirmLabel="Delete task" danger onCancel={() => setConfirmDelete(false)}
             onConfirm={async () => { if (await attempt(board.remove(task.id), "Task deleted")) onClose(); }} />
         )}
       </aside>

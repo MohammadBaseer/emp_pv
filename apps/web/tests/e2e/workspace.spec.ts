@@ -107,12 +107,29 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete task" }).click();
   await expect(page.getByTestId("task-1")).toHaveCount(0);
+
+  // An employee asks for subtasks; they exist only after a person approves.
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Split the launch");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByTestId("task-2").click();
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 20_000 });
+  await expect(page.getByTestId("approval-card")).toContainText("Add 1 subtask");
+  await page.getByLabel(/Subtasks to add/).fill("Draft the announcement\nTell the team");
+  await page.getByRole("button", { name: "Approve edited" }).click();
+  await expect(page.getByTestId("approval-card")).toHaveCount(0);
+  await page.goto(`${base}/kanban`);
+  await expect(page.getByTestId("column-backlog")).toContainText("Tell the team");
+  await page.getByTestId("task-2").click();
+  await expect(page.getByTestId("subtasks")).toContainText("Draft the announcement");
   await page.goto(profile);
 
   // The project's model can be chosen, and models are marked free or paid.
   await page.goto(`${base}/model`);
   await expect(page.getByTestId("model-gemini-3.8-flash")).toContainText("Free");
-  await expect(page.getByTestId("runs-today")).toHaveText("2 of 50 runs used today");
+  await expect(page.getByTestId("runs-today")).toHaveText("3 of 50 runs used today");
   await expect(page.getByTestId("model-gemini-4-neon")).toContainText("Paid");
   await page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" }).click();
   await expect(page.getByTestId("active-model")).toHaveText("Gemini 3.5 Flash-Lite");

@@ -139,6 +139,8 @@ export interface Task {
   status: TaskStatus;
   priority: Priority;
   assigneeId?: ID;
+  /** Set on subtasks. */
+  parentId?: ID;
   dueAt?: number;
   createdAt: number;
   source: "manual" | "chat" | "call" | "feedback";

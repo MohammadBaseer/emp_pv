@@ -23,9 +23,12 @@ const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
 createApp({
   auth,
   db,
-  llm: { model: "fake", generate: async () => {
+  llm: { model: "fake", generate: async ({ prompt }) => {
     // Slow enough for the browser test to see the employee working.
     await new Promise((resolve) => setTimeout(resolve, 6000));
+    if (prompt.startsWith("Task: Split the launch")) {
+      return { text: "", toolCalls: [{ name: "propose_subtasks", args: { subtasks: [{ title: "Draft the announcement" }] } }], inputTokens: 1, outputTokens: 1 };
+    }
     return { text: "Here is the finished release plan.", inputTokens: 1, outputTokens: 1 };
   } },
   allowedOrigins: [webOrigin],

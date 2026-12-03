@@ -1,4 +1,4 @@
-// Agent runs: an AI employee answers a task by following its approved job description. No tools yet.
+// Agent runs: an AI employee answers a task by following its approved job description. Its only tool asks for subtasks (approvals.ts).
 import { schema, withOrg } from "@crew/db";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -10,7 +10,7 @@ import { parse, requireRole, type Db } from "./organizations.js";
 import { MICRO_PER_CENT, runsToday, spentThisMonth } from "./usage.js";
 import type { Worker } from "./worker.js";
 
-const { aiEmployees, jobDescriptionVersions: versions, projects, runJobs, taskComments, taskRuns, tasks, usageRecords } = schema;
+const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJobs, taskComments, taskRuns, tasks, usageRecords } = schema;
 
 const review = z.strictObject({ decision: z.enum(["accept", "changes"]), note: z.string().trim().max(10_000).optional() });
 
@@ -79,6 +79,8 @@ export function runRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, w
 
       const [running] = await tx.select({ id: taskRuns.id }).from(taskRuns).where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.status, "running")));
       if (running) return conflict(res, "A run is already in progress");
+      const [pending] = await tx.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.taskId, taskId), eq(approvals.status, "pending")));
+      if (pending) return conflict(res, "Approve or reject the pending request first");
 
       if ((await runsToday(tx, orgId)) >= dailyRunLimit) {
         return () => sendError(res, 429, "daily_limit", `The daily limit of ${dailyRunLimit} runs is used up. It resets at midnight UTC.`);
@@ -98,11 +100,13 @@ export function runRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, w
         .where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.status, "succeeded"))).orderBy(desc(taskRuns.startedAt)).limit(1);
       const comments = await tx.select().from(taskComments).where(eq(taskComments.taskId, taskId)).orderBy(asc(taskComments.createdAt));
       const [project] = await tx.select({ model: projects.llmModel }).from(projects).where(eq(projects.id, task.projectId));
+      const subtasks = await tx.select({ title: tasks.title }).from(tasks).where(eq(tasks.parentTaskId, taskId)).orderBy(asc(tasks.number));
       const input = {
         model: project?.model ?? llm.model,
         system: [
           `You are ${employee.name}, ${employee.title}. Follow your job description.`,
-          "You have no tools: you cannot send messages, browse, run code or change anything. Never claim that you did.",
+          "You cannot send messages, browse, run code or change anything yourself. Never claim that you did.",
+          "You may only ask for subtasks with the propose_subtasks tool; a person decides whether they are created.",
           "Answer with the finished work in Markdown. Say clearly what you could not do or had to assume.",
           job.contentMd,
         ].join("\n\n"),
@@ -110,6 +114,7 @@ export function runRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, w
           `Task: ${task.title}`,
           task.descriptionMd,
           previous?.resultMd && `Your previous answer:\n${previous.resultMd}`,
+          subtasks.length && `Subtasks that already exist:\n${subtasks.map((s) => `- ${s.title}`).join("\n")}`,
           comments.length && `Comments from your team, oldest first:\n${comments.map((c) => `- ${c.bodyMd}`).join("\n")}`,
         ].filter(Boolean).join("\n\n"),
       };
