@@ -10,6 +10,8 @@ import {
 } from "react-icons/lu";
 import { ConversationPanel } from "@/features/conversation/ConversationPanel";
 import { signOut } from "@/lib/auth";
+import { ProjectSwitcher } from "./ProjectSwitcher";
+import { isDemo } from "@/lib/workspace";
 import { routes } from "@/lib/routes";
 import { pendingApprovals } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
@@ -55,11 +57,17 @@ export function AppShell({ projectId, children }: { projectId: string; children:
     <div className="shell">
       <aside className={clsx("sidebar", sidebarCollapsed && "collapsed")} aria-label="Main navigation">
         <div className="brand">
-          <span className="brand-logo"><LuSparkles size={20} /></span>
-          <div className="brand-text">
-            <div className="brand-name">{state.project.name}</div>
-            <div className="overline" style={{ fontSize: 10.5 }}>Project · AI team</div>
-          </div>
+          {state.project.workspaces ? (
+            <ProjectSwitcher projectId={projectId} name={state.project.name} caption={state.project.orgName ?? ""} workspaces={state.project.workspaces} />
+          ) : (
+            <>
+              <span className="brand-logo"><LuSparkles size={20} /></span>
+              <div className="brand-text">
+                <div className="brand-name">{state.project.name}</div>
+                <div className="overline" style={{ fontSize: 10.5 }}>Project · AI team</div>
+              </div>
+            </>
+          )}
           <button className="collapse-btn" onClick={ui.toggleSidebar} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
             {sidebarCollapsed ? <LuPanelLeftOpen size={18} /> : <LuPanelLeftClose size={18} />}
           </button>
@@ -78,9 +86,11 @@ export function AppShell({ projectId, children }: { projectId: string; children:
               <button role="menuitem" onClick={() => { setMenuOpen(false); actions.setKillSwitch(!state.killSwitch); toast(state.killSwitch ? "Employees can work again" : "All employees stopped"); }}>
                 <LuOctagonX size={16} /> {state.killSwitch ? "Turn kill switch off" : "Stop all employees"}
               </button>
-              <button role="menuitem" onClick={() => { setMenuOpen(false); setConfirmReset(true); }}>
-                <LuRotateCcw size={16} /> Reset demo data
-              </button>
+              {isDemo(projectId) && (
+                <button role="menuitem" onClick={() => { setMenuOpen(false); setConfirmReset(true); }}>
+                  <LuRotateCcw size={16} /> Reset demo data
+                </button>
+              )}
               <button role="menuitem" onClick={async () => { if (await signOut()) router.push(routes.login()); else toast("Could not sign out. Try again."); }}>
                 <LuLogOut size={16} /> Sign out
               </button>
@@ -90,13 +100,18 @@ export function AppShell({ projectId, children }: { projectId: string; children:
             <span className="avatar" style={{ width: 34, height: 34, fontSize: 13, background: "#2a2a35", boxShadow: "none" }}>{state.user.name[0]}</span>
             <span className="account-text" style={{ minWidth: 0 }}>
               <span style={{ display: "block", fontWeight: 600, color: "var(--text-strong)" }}>{state.user.name}</span>
-              <span className="small faint">Demo workspace{unread ? ` · ${unread} new` : ""}</span>
+              <span className="small faint">{isDemo(projectId) ? "Demo workspace" : "Your workspace"}{unread ? ` · ${unread} new` : ""}</span>
             </span>
           </button>
         </div>
       </aside>
       <div className="main">
         <main className="content" id="main">
+          <p className="small muted" data-testid="data-source" style={{ marginTop: 0 }}>
+            {isDemo(projectId)
+              ? <>Demo data, saved only in this browser. <Link href="/start">Go to your workspace</Link></>
+              : "Your team and employees are saved in the database. Other features are not connected yet; changes there are lost on reload."}
+          </p>
           {state.killSwitch && (
             <div className="killswitch-banner" role="alert">
               <LuOctagonX /> All AI employees are stopped. No runs will start until you turn the kill switch off.

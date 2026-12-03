@@ -17,7 +17,12 @@ import { byId, conversationsWith, STATUS_LABEL, taskKey } from "@/lib/selectors"
 import { actions, useAppState } from "@/lib/store";
 import { ui } from "@/lib/ui-store";
 import type { ApprovalRule, AppState, Autonomy, Employee, MemoryType } from "@/lib/types";
+import { team } from "@/lib/workspace";
 import { AUTONOMY_HELP, AUTONOMY_LABEL, OPEN } from "./shared";
+
+/** Toasts success only once the change is saved, or the reason it was not. */
+const run = (change: Promise<unknown>, done?: string) =>
+  void change.then(() => done && toast(done), (error: Error) => toast(error.message));
 
 export type ProfileTab = "memory" | "job" | "tools" | "chats" | "computer" | "tasks" | "settings";
 
@@ -72,7 +77,7 @@ export function EmployeeProfile({ projectId, employeeId, initialTab }: { project
             </>
           )}
           {isActive && <button className="btn btn-ghost" onClick={() => setDialog("pause")}><LuPause /> Pause</button>}
-          {e.status === "paused" && <button className="btn btn-primary" onClick={() => { actions.resumeEmployee(e.id); toast(`${e.name} resumed`); }}><LuPlay /> Resume</button>}
+          {e.status === "paused" && <button className="btn btn-primary" onClick={() => run(team.resume(e.id), `${e.name} resumed`)}><LuPlay /> Resume</button>}
           {e.status !== "fired" && <button className="btn btn-ghost" style={{ color: "var(--danger)" }} onClick={() => setDialog("fire")}><LuUserX /> Fire</button>}
           {e.status === "fired" && <button className="btn btn-primary" onClick={() => setDialog("rehire")}><LuUserCheck /> Rehire</button>}
         </div>
@@ -89,7 +94,7 @@ export function EmployeeProfile({ projectId, employeeId, initialTab }: { project
       {current === "settings" && <SettingsTab e={e} state={state} />}
 
       {dialog === "pause" && (
-        <ConfirmDialog title={`Pause ${e.name}?`} body={`${e.name} stops picking up new work. Runs in progress are cancelled and their tasks go back to To do.`} confirmLabel="Pause" onCancel={() => setDialog(null)} onConfirm={() => { actions.pauseEmployee(e.id); setDialog(null); toast(`${e.name} paused`); }} />
+        <ConfirmDialog title={`Pause ${e.name}?`} body={`${e.name} stops picking up new work. Runs in progress are cancelled and their tasks go back to To do.`} confirmLabel="Pause" onCancel={() => setDialog(null)} onConfirm={() => { run(team.pause(e.id), `${e.name} paused`); setDialog(null); }} />
       )}
       {dialog === "fire" && <FireDialog e={e} state={state} onClose={() => setDialog(null)} />}
       {dialog === "rehire" && <RehireDialog e={e} state={state} onClose={() => setDialog(null)} />}
@@ -108,7 +113,7 @@ function FireDialog({ e, state, onClose }: { e: Employee; state: AppState; onClo
       confirmLabel={`Fire ${e.name}`}
       danger
       onCancel={onClose}
-      onConfirm={() => { actions.fireEmployee(e.id, reassign || undefined); ui.closeConversation(); onClose(); toast(`${e.name} was fired`); }}
+      onConfirm={() => { run(team.fire(e.id, reassign || undefined), `${e.name} was fired`); ui.closeConversation(); onClose(); }}
     >
       {open.length > 0 && (
         <div className="field" style={{ marginTop: 14 }}>
@@ -128,7 +133,7 @@ function RehireDialog({ e, state, onClose }: { e: Employee; state: AppState; onC
   const [manager, setManager] = useState(managers.find((m) => !m.managerId)?.id ?? "");
   return (
     <ConfirmDialog title={`Rehire ${e.name}?`} body="Their previous tool access is restored and they appear on the org chart again." confirmLabel="Rehire" onCancel={onClose}
-      onConfirm={() => { actions.rehireEmployee(e.id, manager || undefined); onClose(); toast(`${e.name} is back on the team`); }}>
+      onConfirm={() => { run(team.rehire(e.id, manager || undefined), `${e.name} is back on the team`); onClose(); }}>
       <div className="field" style={{ marginTop: 14 }}>
         <label htmlFor="rehire-manager">Reports to</label>
         <select id="rehire-manager" className="select" value={manager} onChange={(ev) => setManager(ev.target.value)}>
@@ -427,7 +432,7 @@ function SettingsTab({ e, state }: { e: Employee; state: AppState }) {
         <div className="card-title">Autonomy</div>
         {(Object.keys(AUTONOMY_LABEL) as Autonomy[]).map((a) => (
           <label key={a} className="row" style={{ alignItems: "flex-start", gap: 12, cursor: "pointer" }}>
-            <input type="radio" name="autonomy" checked={e.autonomy === a} onChange={() => { actions.updateEmployee(e.id, { autonomy: a }); toast("Autonomy updated"); }} style={{ marginTop: 4 }} />
+            <input type="radio" name="autonomy" checked={e.autonomy === a} onChange={() => run(team.update(e.id, { autonomy: a }), "Autonomy updated")} style={{ marginTop: 4 }} />
             <span><strong>{AUTONOMY_LABEL[a]}</strong><br /><span className="small muted">{AUTONOMY_HELP[a]}</span></span>
           </label>
         ))}
@@ -441,7 +446,7 @@ function SettingsTab({ e, state }: { e: Employee; state: AppState }) {
         {e.kind === "teammate" && (
           <div className="field">
             <label htmlFor="manager">Reports to</label>
-            <select id="manager" className="select" value={e.managerId ?? ""} onChange={(ev) => actions.updateEmployee(e.id, { managerId: ev.target.value || undefined })}>
+            <select id="manager" className="select" value={e.managerId ?? ""} onChange={(ev) => run(team.update(e.id, { managerId: ev.target.value || undefined }))}>
               <option value="">Nobody (top of the org chart)</option>
               {managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
@@ -455,10 +460,10 @@ function SettingsTab({ e, state }: { e: Employee; state: AppState }) {
         </div>
         <div className="row">
           <span style={{ flex: 1 }}>Can be called and chatted with</span>
-          <Switch checked={e.callable} disabled={e.status === "fired"} label="Callable" onChange={(v) => actions.updateEmployee(e.id, { callable: v })} />
+          <Switch checked={e.callable} disabled={e.status === "fired"} label="Callable" onChange={(v) => run(team.update(e.id, { callable: v }))} />
         </div>
         <div className="row" style={{ justifyContent: "flex-end" }}>
-          <button className="btn btn-primary" disabled={!budgetValid} onClick={() => { actions.updateEmployee(e.id, { focus: focus.trim(), monthlyBudgetCents: Math.round(Number(budget) * 100) }); toast("Settings saved"); }}>Save</button>
+          <button className="btn btn-primary" disabled={!budgetValid} onClick={() => run(team.update(e.id, { focus: focus.trim(), monthlyBudgetCents: Math.round(Number(budget) * 100) }), "Settings saved")}>Save</button>
         </div>
       </div>
     </div>

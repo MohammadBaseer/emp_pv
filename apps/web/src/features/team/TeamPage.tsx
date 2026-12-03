@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { LuChevronRight, LuCircleHelp, LuGitBranch, LuMessageSquare, LuPhone, LuPlus, LuUsers } from "react-icons/lu";
 import { Avatar, EmptyState, Markdown, Modal, PageHeader, StatusLabel } from "@/components/ui";
+import { plural } from "@/lib/format";
 import { openConversationWith } from "@/lib/open-conversation";
 import { routes } from "@/lib/routes";
 import { orgRoots, reportsOf, subagentsOf } from "@/lib/selectors";
@@ -24,7 +25,7 @@ export function TeamPage({ projectId }: { projectId: string }) {
       <PageHeader
         crumb={`${state.project.name} / Sprint ${String(state.project.sprint).padStart(2, "0")}`}
         title="Great work starts with a great team."
-        subtitle={`One shared mission. ${callable} teammates to talk to. A whole team behind them.`}
+        subtitle={`One shared mission. ${plural(callable, "teammate")} to talk to. A whole team behind them.`}
         actions={<button className="btn btn-secondary" onClick={() => setBriefOpen(true)}><LuCircleHelp /> Project brief</button>}
       />
       <hr className="divider" />
@@ -32,7 +33,7 @@ export function TeamPage({ projectId }: { projectId: string }) {
         <span className="overline row" style={{ gap: 10 }}><LuUsers size={18} /> {state.project.teamLabel}</span>
         <span className="small muted" style={{ marginLeft: "auto" }}>
           <span className="dot" style={{ display: "inline-block", marginRight: 6 }} />
-          {callable} voice-enabled teammates · {subagents} specialist subagents
+          {plural(callable, "voice-enabled teammate")} · {plural(subagents, "specialist subagent")}
         </span>
       </div>
 
@@ -98,7 +99,8 @@ function OrgBranch({ employee, state, projectId }: { employee: Employee; state: 
           ))}
         </div>
       )}
-      {reports.length > 0 && (
+      {/* The top of the chart always offers a hire, even before anyone reports to them. */}
+      {(reports.length > 0 || !employee.managerId) && (
         <div className="org-children">
           {reports.map((r) => (
             <div className="org-child" key={r.id}>

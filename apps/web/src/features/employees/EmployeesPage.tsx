@@ -7,7 +7,7 @@ import { AppTile, Avatar, ConfirmDialog, EmptyState, PageHeader, StatusLabel, Ti
 import { money, plural } from "@/lib/format";
 import { routes } from "@/lib/routes";
 import { grantsFor, OPEN } from "./shared";
-import { actions, useAppState } from "@/lib/store";
+import { actions, DEMO_PROJECT_ID, useAppState } from "@/lib/store";
 import type { EmployeeStatus } from "@/lib/types";
 
 type Filter = "all" | EmployeeStatus;
@@ -99,7 +99,7 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
           </table>
         )}
       </div>
-      <p className="table-foot">Demo data · Activity is simulated · Changes are saved in this browser until the API is connected.</p>
+      <p className="table-foot">{state.project.id === DEMO_PROJECT_ID ? "Demo data · Activity is simulated · Changes are saved in this browser." : "Employees are saved in the database · Activity, tools and spend are not connected yet."}</p>
       {confirmArchive && (
         <ConfirmDialog
           title={`Archive all ${openChats} chats?`}

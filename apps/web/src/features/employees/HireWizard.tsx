@@ -8,7 +8,8 @@ import { LuArrowLeft, LuArrowRight, LuCheck, LuPlus, LuTrash2 } from "react-icon
 import { AppTile, Markdown, PageHeader, Switch, toast } from "@/components/ui";
 import { jdMarkdown, ROLE_TEMPLATES } from "@/lib/seed";
 import { routes } from "@/lib/routes";
-import { actions, useAppState } from "@/lib/store";
+import { useAppState } from "@/lib/store";
+import { team } from "@/lib/workspace";
 import type { Autonomy } from "@/lib/types";
 import { AUTONOMY_HELP, AUTONOMY_LABEL } from "./shared";
 
@@ -29,6 +30,7 @@ export function HireWizard({ projectId }: { projectId: string }) {
   const [budget, setBudget] = useState("100");
   const [callable, setCallable] = useState(true);
   const [touched, setTouched] = useState(false);
+  const [hiring, setHiring] = useState(false);
 
   const connected = state.integrations.filter((i) => i.status === "connected");
   const managers = state.employees.filter((e) => e.kind === "teammate" && e.status === "active");
@@ -61,8 +63,16 @@ export function HireWizard({ projectId }: { projectId: string }) {
     setTouched(false);
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   };
-  const hire = () => {
-    const id = actions.hireEmployee({ name: name.trim(), title: title.trim(), mission: mission.trim(), responsibilities, managerId: managerId || undefined, tools, autonomy, monthlyBudgetCents: Math.round(Number(budget) * 100), callable });
+  const hire = async () => {
+    if (hiring) return;
+    setHiring(true);
+    let id: string;
+    try {
+      id = await team.hire({ name: name.trim(), title: title.trim(), mission: mission.trim(), responsibilities, managerId: managerId || undefined, tools, autonomy, monthlyBudgetCents: Math.round(Number(budget) * 100), callable });
+    } catch (e) {
+      setHiring(false);
+      return toast((e as Error).message);
+    }
     toast(`${name.trim()} joined the team`);
     router.push(routes.employee(projectId, id));
   };
