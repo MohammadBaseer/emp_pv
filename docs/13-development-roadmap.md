@@ -2,6 +2,21 @@
 
 Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (≈7 people). Phases **overlap**; weeks are calendar weeks from kickoff. MVP scope is defined in [15-mvp-scope.md](15-mvp-scope.md); voice calls and virtual computers land in **v1.1** after the MVP.
 
+## Current status (3 December 2026)
+
+| Item | State |
+|---|---|
+| Frontend on a local demo store (`apps/web`) | Merged to `main` ([PR #1](https://github.com/MohammadBaseer/emp_pv/pull/1)) |
+| API scaffold (`apps/api`): Express, health check, tests | Built on `feat/api-scaffold`, not yet merged |
+| Database, tenancy and row-level security (`packages/db`) | Started: users, organizations, memberships, projects; tested in-process, not yet applied to a server |
+| Auth (Better Auth) and core CRUD | Planned |
+| Replace the web demo store with the API | Planned |
+| First real agent run, shown live on the Kanban board | Planned |
+
+Tooling decisions: TypeScript everywhere; pnpm workspaces + Turborepo; no Docker. API tests use Vitest and Supertest; the web unit tests still use `node:test` via tsx; end-to-end tests use Playwright.
+
+The phase timeline below is the original estimate and has not been re-planned.
+
 ```mermaid
 gantt
   title Roadmap (illustrative kickoff Mon 4 Jan 2027 = W0)
@@ -49,7 +64,7 @@ gantt
 - **Challenges:** making agent activity (run timelines, waveforms) understandable without overwhelming users; original visual identity (no reuse of reference assets).
 
 ## Phase 4 — Database & backend architecture (W3–W10)
-- **Tasks:** Monorepo scaffold; Docker Compose dev env; Drizzle schema & migrations ([09](09-database-schema.md)); RLS policies + tenant transaction wrapper; Better Auth (email, Google, sessions, orgs); RBAC module; Express app structure (routers, Zod validation, error handler, request IDs, pino); OpenAPI generation; Socket.IO gateway with Redis adapter; BullMQ setup + queue dashboard (Bull Board, admin-only); S3 presigned uploads; email service; seed data; CI pipeline (lint, typecheck, test, migrations check).
+- **Tasks:** Monorepo scaffold; dev environment without Docker; Drizzle schema & migrations ([09](09-database-schema.md)); RLS policies + tenant transaction wrapper; Better Auth (email, Google, sessions, orgs); RBAC module; Express app structure (routers, Zod validation, error handler, request IDs, pino); OpenAPI generation; Socket.IO gateway with Redis adapter; BullMQ setup + queue dashboard (Bull Board, admin-only); S3 presigned uploads; email service; seed data; CI pipeline (lint, typecheck, test, migrations check).
 - **Features:** Orgs, members, invitations, projects, sprints, employees CRUD, JDs with versions/approval, memories CRUD, tasks CRUD, notifications, audit log writes.
 - **Dependencies:** Phase 2 ADRs.
 - **Deliverables:** Running API with auth, tenancy, core CRUD, realtime events, CI; API docs.
@@ -85,7 +100,7 @@ gantt
 - **Challenges:** OAuth app reviews (Google restricted scopes need verification — start early!), quality/variance of third-party MCP servers, rate limits, mapping tools to read/write/destructive effects.
 
 ## Phase 9 — Testing, security & optimisation (W14–W22, continuous from W4)
-- **Tasks:** Unit (Vitest), integration (Supertest + Testcontainers), E2E (Playwright), cross-tenant isolation suite, permission matrix tests, agent eval suites (success rate gates), load tests (k6: API, sockets, queue throughput), chaos tests (kill workers mid-run → resume), security review against [12](12-security-requirements.md) + external pentest, prompt-injection red-teaming, accessibility audit, performance budgets (LCP < 2.5 s), cost optimisation (caching, routing).
+- **Tasks:** Unit (Vitest), integration (Supertest + a dedicated test database), E2E (Playwright), cross-tenant isolation suite, permission matrix tests, agent eval suites (success rate gates), load tests (k6: API, sockets, queue throughput), chaos tests (kill workers mid-run → resume), security review against [12](12-security-requirements.md) + external pentest, prompt-injection red-teaming, accessibility audit, performance budgets (LCP < 2.5 s), cost optimisation (caching, routing).
 - **Dependencies:** features from 4–8.
 - **Deliverables:** Test reports, pentest report & fixes, SLO dashboards, runbooks.
 - **Timeline:** 8 weeks of focus (with continuous testing earlier).

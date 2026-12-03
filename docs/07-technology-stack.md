@@ -1,6 +1,8 @@
 # 07 — Recommended Technology Stack
 
 **Fixed by you:** Next.js + React (TypeScript) · Node.js + Express (TypeScript) · PostgreSQL.
+
+**Language rule:** all application, package, script and test code is TypeScript with `strict` enabled. No hand-written JavaScript source; compiled output (`.next/`, `dist/`) is not committed.
 Everything else is chosen to fit those three and keep the number of moving parts small.
 
 ## 1. Summary table
@@ -34,9 +36,9 @@ Everything else is chosen to fit those three and keep the number of moving parts
 | Agent orchestration | **Custom agent runtime** (TypeScript) — explicit loop, tool registry, policy hooks, persisted state | Full control over approvals, budgets, audit and resumability (frameworks hide exactly what you need to control). Optional: LangGraph.js if the team wants graph abstractions |
 | Tool protocol | **Model Context Protocol** via `@modelcontextprotocol/sdk` (client) | The reference explicitly uses MCP; huge ecosystem (GitHub, Slack, Notion, Linear, Sentry, Figma…) |
 | OAuth token mgmt | Own encrypted token store; optionally **Nango** for 3rd-party OAuth + refresh | Many providers, refresh handling |
-| Virtual computers | **E2B Desktop sandboxes** (managed) *or* self-hosted Docker/Firecracker images (Ubuntu + XFCE + Firefox + Xvfb + noVNC) on a separate cluster; computer-use capable model | Matches “Her own Ubuntu desktop with a browser and a terminal”; isolation from core infra |
+| Virtual computers | **E2B Desktop sandboxes** (managed) *or* self-hosted Firecracker images (Ubuntu + XFCE + Firefox + Xvfb + noVNC) on a separate cluster; computer-use capable model | Matches “Her own Ubuntu desktop with a browser and a terminal”; isolation from core infra |
 | Browser automation (headless) | **Playwright** | Cheaper than full desktops for web-only tasks |
-| File storage | **S3-compatible** (AWS S3 / Cloudflare R2 / MinIO locally), presigned uploads | Attachments, knowledge files, call recordings, computer recordings |
+| File storage | **S3-compatible** (AWS S3 / Cloudflare R2 / a separate development bucket), presigned uploads | Attachments, knowledge files, call recordings, computer recordings |
 | Document parsing | `unstructured` service or `pdf-parse`/`mammoth` + OCR fallback | Knowledge ingestion |
 | Email | **Resend** or AWS SES + React Email | Invites, notifications |
 | Logging | **pino** (JSON) → Grafana Loki / Datadog / Better Stack | Structured, fast |
@@ -44,7 +46,7 @@ Everything else is chosen to fit those three and keep the number of moving parts
 | LLM observability | **Langfuse** (self-host or cloud) | Prompt/trace/cost per run, evals |
 | Errors | **Sentry** (Next.js + Node) | Frontend & backend exceptions, release tracking |
 | Product analytics | PostHog | Funnels (hire → first task), feature flags |
-| Testing | Vitest, Supertest, Playwright E2E, Testcontainers (Postgres/Redis), LLM eval harness | See roadmap Phase 9 |
+| Testing | Vitest, Supertest, Playwright E2E, a dedicated test database and Redis, LLM eval harness | See roadmap Phase 9 |
 | CI/CD | GitHub Actions; preview environments per PR | |
 | Hosting | Frontend: **Vercel** (or container). API + workers + voice agents: **containers on AWS ECS Fargate / Fly.io / Railway**, later Kubernetes. Postgres: RDS/Neon. Redis: ElastiCache/Upstash. Sandboxes: E2B or dedicated node pool | Independent scaling of web, API, workers and sandboxes |
 | Secrets | AWS Secrets Manager / Doppler; KMS for envelope encryption of OAuth tokens | |
@@ -65,7 +67,7 @@ Everything else is chosen to fit those three and keep the number of moving parts
   /integrations   MCP client manager, OAuth providers, compensations (rollback)
   /ui             Design-system components (shadcn-based) + tokens
   /config         eslint, tsconfig, tailwind preset
-/infra            Terraform, Docker images (incl. sandbox desktop image)
+/infra            Terraform, server images (incl. sandbox desktop image)
 /docs             This blueprint
 ```
 

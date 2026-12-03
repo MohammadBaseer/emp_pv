@@ -13,14 +13,16 @@ jobs:
         working-directory: apps/web
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run test:unit
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run test:unit
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm run test:e2e
         env:
           CI: "true"
       - uses: actions/upload-artifact@v4
@@ -28,3 +30,19 @@ jobs:
         with:
           name: playwright-report
           path: apps/web/playwright-report
+
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @crew/api run typecheck
+      - run: pnpm --filter @crew/api run test:unit
+      - run: pnpm --filter @crew/api run build
+      - run: pnpm --filter @crew/db run typecheck
+      - run: pnpm --filter @crew/db run test:unit

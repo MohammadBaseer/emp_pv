@@ -15,3 +15,9 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+
+# Turborepo
+.turbo/
+.env.example
+# Certificates
+*.crt

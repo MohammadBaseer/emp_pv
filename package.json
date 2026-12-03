@@ -1,13 +1,17 @@
 {
   "name": "crew",
   "private": true,
-  "workspaces": ["apps/*"],
   "scripts": {
-    "dev": "npm run dev -w @crew/web",
-    "build": "npm run build -w @crew/web",
-    "typecheck": "npm run typecheck -w @crew/web",
-    "test": "npm run test -w @crew/web",
-    "test:unit": "npm run test:unit -w @crew/web",
-    "test:e2e": "npm run test:e2e -w @crew/web"
+    "dev": "turbo run dev --filter=@crew/web",
+    "dev:api": "turbo run dev --filter=@crew/api",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test:unit test:e2e",
+    "test:unit": "turbo run test:unit",
+    "test:e2e": "turbo run test:e2e"
+  },
+  "packageManager": "pnpm@11.15.0",
+  "devDependencies": {
+    "turbo": "^2.11.13"
   }
 }

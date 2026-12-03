@@ -42,7 +42,7 @@ Diagrams are Mermaid; they render on GitHub/GitLab and in VS Code with a Mermaid
 1. **Validate** (Phase 1): 8–10 owner interviews; choose 3 launch roles; confirm text-first MVP with voice in v1.1.
 2. **Decide**: approve ADRs in [07](07-technology-stack.md) (Drizzle, Better Auth, BullMQ, pgvector, MCP, LiveKit later).
 3. **Apply for Google OAuth verification** now if Gmail/Drive are launch integrations (long lead time).
-4. **Scaffold** the monorepo (`apps/web`, `apps/api`, `apps/worker`, `packages/db|shared|agent-runtime|integrations|ui`) with Docker Compose (Postgres + pgvector, Redis, MinIO, Mailpit) and CI.
+4. **Scaffold** the monorepo (`apps/web`, `apps/api`, `apps/worker`, `packages/db|shared|agent-runtime|integrations|ui`) and CI. No Docker (see [08](08-system-architecture.md) for local services).
 5. **Build the spine first**: auth → org/project tenancy with RLS → employees + JD versions → tasks → `task_runs`/`run_steps` → one end-to-end agent run with platform tools only, visible live on the Kanban card. Everything else hangs off this spine.
 6. **Design in parallel**: tokens + core components by week 4, then screens just-in-time.
 7. **Add MCP** (Slack, Linear, GitHub) and the policy engine/approvals before any write action is enabled.

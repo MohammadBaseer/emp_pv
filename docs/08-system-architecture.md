@@ -109,7 +109,7 @@ Provider webhook → API verifies signature → normalizes into `integration_eve
 
 | Env | Purpose |
 |---|---|
-| Local | Docker Compose: Postgres+pgvector, Redis, MinIO, LiveKit dev server, Mailpit |
+| Local | No Docker. Postgres+pgvector and Redis as hosted development instances or native installs; object storage, LiveKit and email as hosted development accounts |
 | Preview | Per-PR web + API against a branched DB (Neon branching) |
 | Staging | Production-like, synthetic data, LLM eval suite runs nightly |
 | Production | Multi-AZ; separate sandbox account/VPC |
