@@ -120,6 +120,53 @@ describe("organizations and projects", () => {
     expect((await bob.post(`/api/v1/orgs/${other}/projects/${projectId}/employees`).send({ name: "X", title: "Y" })).status).toBe(404);
   });
 
+  it("versions job descriptions and requires an admin to approve them", async () => {
+    const projectId = (await alice.get(`/api/v1/orgs/${orgId}/projects`)).body.data[0].id;
+    const list = `/api/v1/orgs/${orgId}/projects/${projectId}/job-descriptions`;
+    const created = await alice.post(list).send({ title: "Engineer", contentMd: "# Engineer" });
+    expect(created.status).toBe(201);
+    const url = `/api/v1/orgs/${orgId}/job-descriptions/${created.body.id}`;
+    const decide = (id: string, action: string) => `/api/v1/orgs/${orgId}/job-description-versions/${id}/${action}`;
+    const first = created.body.latestVersion;
+    expect(first).toMatchObject({ version: 1, status: "draft" });
+    expect(created.body.currentVersion).toBeNull();
+
+    // Saving while a draft is open edits it instead of adding a version.
+    expect((await alice.post(`${url}/versions`).send({ contentMd: "v1 edited" })).body).toMatchObject({ id: first.id, version: 1 });
+    expect((await alice.post(decide(first.id, "approve"))).status).toBe(409);
+    expect((await alice.post(decide(first.id, "submit"))).body.status).toBe("pending_approval");
+    expect((await alice.post(`${url}/versions`).send({ contentMd: "too late" })).status).toBe(409);
+    expect((await bob.post(decide(first.id, "approve"))).status).toBe(403);
+    expect((await alice.post(decide(first.id, "reject"))).body.status).toBe("draft");
+    await alice.post(decide(first.id, "submit"));
+    const approved = (await alice.post(decide(first.id, "approve"))).body;
+    expect(approved.status).toBe("approved");
+    expect(approved.approvedBy).toBeTruthy();
+
+    const second = (await alice.post(`${url}/versions`).send({ contentMd: "v2" })).body;
+    expect(second).toMatchObject({ version: 2, status: "draft" });
+    expect((await alice.get(url)).body.currentVersion.version).toBe(1);
+    await alice.post(decide(second.id, "submit"));
+    await alice.post(decide(second.id, "approve"));
+    expect((await alice.get(`${url}/versions`)).body.data.map((v: { status: string }) => v.status)).toEqual(["approved", "superseded"]);
+    expect((await alice.get(list)).body.data[0].currentVersion.contentMd).toBe("v2");
+
+    const employee = await alice.post(`/api/v1/orgs/${orgId}/projects/${projectId}/employees`)
+      .send({ name: "Mira", title: "Engineer", jobDescriptionId: created.body.id });
+    expect(employee.body.jobDescriptionId).toBe(created.body.id);
+
+    // Viewers read only; another organization sees nothing.
+    expect((await bob.get(url)).status).toBe(200);
+    expect((await bob.post(`${url}/versions`).send({ contentMd: "x" })).status).toBe(403);
+    const other = (await bob.post("/api/v1/orgs").send({ name: "Third", slug: "third" })).body.id;
+    expect((await bob.get(`/api/v1/orgs/${other}/job-descriptions/${created.body.id}`)).status).toBe(404);
+    expect((await bob.get(`/api/v1/orgs/${other}/projects/${projectId}/job-descriptions`)).status).toBe(404);
+    expect((await bob.post(`/api/v1/orgs/${other}/job-description-versions/${second.id}/submit`)).status).toBe(404);
+    const otherProject = (await bob.post(`/api/v1/orgs/${other}/projects`).send({ name: "P", key: "PP" })).body.id;
+    expect((await bob.post(`/api/v1/orgs/${other}/projects/${otherProject}/employees`)
+      .send({ name: "X", title: "Y", jobDescriptionId: created.body.id })).status).toBe(400);
+  });
+
   it("validates input, reports duplicates, and rejects foreign origins", async () => {
     expect((await alice.post("/api/v1/orgs").send({ name: "", slug: "Bad Slug" })).status).toBe(400);
     expect((await alice.post("/api/v1/orgs").send({ name: "Other", slug: "ACME" })).status).toBe(409);

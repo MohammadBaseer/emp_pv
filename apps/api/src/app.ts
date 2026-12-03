@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler } from "express";
 import type { Auth } from "./auth.js";
 import { employeeRoutes } from "./employees.js";
 import { checkOrigin, requireUser, sendError } from "./http.js";
+import { jobDescriptionRoutes } from "./job-descriptions.js";
 import { invitationRoutes, isPlatformAdmin, publicInvitationRoutes } from "./invitations.js";
 import { listMemberships, organizationRoutes, type Db } from "./organizations.js";
 
@@ -67,6 +68,7 @@ export function createApp({
     });
     api.use(organizationRoutes(db));
     api.use(employeeRoutes(db));
+    api.use(jobDescriptionRoutes(db));
     api.use(invitationRoutes(db, { auth, webOrigin, platformAdminEmails: adminEmails }));
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
     app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin)(\/|$)/.test(req.path) ? api(req, res, next) : next()));

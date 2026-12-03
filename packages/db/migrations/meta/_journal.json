@@ -71,6 +71,20 @@
       "when": 1796266512383,
       "tag": "0009_invitations_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796323958481,
+      "tag": "0010_job_descriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796323960497,
+      "tag": "0011_job_descriptions_rls",
+      "breakpoints": true
     }
   ]
 }
