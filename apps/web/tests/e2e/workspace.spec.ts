@@ -89,8 +89,16 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByRole("dialog")).toContainText("On track");
   await expect(page.getByTestId("column-in_progress")).toContainText("Ship the beta");
   // The employee (a fake model here) works on the task, and a person accepts the answer.
+  // A second window follows along without reloading.
+  const watcher = await page.context().newPage();
+  await watcher.goto(`${base}/kanban`);
+  await expect(watcher.getByTestId("task-1")).toBeVisible();
   await page.getByRole("button", { name: /Start work|Retry/ }).click();
-  await expect(page.getByTestId("run")).toContainText("Here is the finished release plan.");
+  await expect(watcher.getByTestId("working")).toBeVisible({ timeout: 10_000 });
+  await expect(watcher.getByTestId("column-needs_review")).toContainText("Ship the beta", { timeout: 15_000 });
+  await expect(watcher.getByTestId("working")).toHaveCount(0);
+  await watcher.close();
+  await expect(page.getByTestId("run")).toContainText("Here is the finished release plan.", { timeout: 15_000 });
   await page.getByRole("button", { name: "Accept" }).click();
   await expect(page.getByTestId("column-done")).toContainText("Ship the beta");
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
@@ -101,6 +109,7 @@ test("a real workspace is created and its employees are saved in the database", 
   // The project's model can be chosen, and models are marked free or paid.
   await page.goto(`${base}/model`);
   await expect(page.getByTestId("model-gemini-3.8-flash")).toContainText("Free");
+  await expect(page.getByTestId("runs-today")).toHaveText("1 of 50 runs used today");
   await expect(page.getByTestId("model-gemini-4-neon")).toContainText("Paid");
   await page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" }).click();
   await expect(page.getByTestId("active-model")).toHaveText("Gemini 3.5 Flash-Lite");

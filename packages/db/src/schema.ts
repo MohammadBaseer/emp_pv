@@ -275,3 +275,21 @@ export const taskRuns = pgTable(
     index().on(t.taskId),
   ],
 );
+
+// One row per started run, kept when the task is deleted so that limits and budgets cannot be reset.
+export const usageRecords = pgTable(
+  "usage_records",
+  {
+    runId: uuid("run_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    employeeId: uuid("employee_id").notNull(),
+    // Estimated cost in millionths of a US dollar.
+    costMicroUsd: integer("cost_micro_usd").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "usage_records_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    index().on(t.organizationId, t.createdAt),
+  ],
+);

@@ -33,7 +33,9 @@ const signupMode = (process.env.SIGNUP_MODE ?? "invite_only") as SignupMode;
 if (!SIGNUP_MODES.includes(signupMode)) throw new Error(`SIGNUP_MODE must be one of: ${SIGNUP_MODES.join(", ")}`);
 const platformAdminEmails = (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",");
 
-const server = createApp({ llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin }).listen(port, (error?: Error) => {
+const dailyRunLimit = process.env.DAILY_RUN_LIMIT ? Number(process.env.DAILY_RUN_LIMIT) : undefined;
+if (dailyRunLimit !== undefined && !(Number.isInteger(dailyRunLimit) && dailyRunLimit >= 0)) throw new Error("DAILY_RUN_LIMIT must be a whole number, 0 or more");
+const server = createApp({ dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin }).listen(port, (error?: Error) => {
   if (error) throw error;
   console.log(`API listening on http://localhost:${port}`);
 });

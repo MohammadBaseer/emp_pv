@@ -33,8 +33,9 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 
 ## Not done yet
 
-- First agent run is built on `feat/agent-runs` (`apps/api/src/runs.ts`, provider in `llm.ts`, Google Gemini via `GEMINI_API_KEY`). Tests use a fake model.
-- Next for runs: tools, approvals, spending limits and rate limits, a job queue (runs are lost on restart), evals.
+- First agent run is on `main` (`apps/api/src/runs.ts`, provider in `llm.ts`, Google Gemini via `GEMINI_API_KEY`). Tests use a fake model.
+- Daily run limit per organization (`DAILY_RUN_LIMIT`) and monthly employee budgets: `apps/api/src/usage.ts`.
+- Next for runs: tools, approvals, a job queue (runs are lost on restart), evals.
 - Runs, subtasks and review in the API; approvals, activity, tools and integrations, chat, memory, knowledge
 - Email service, email verification, password reset, Google sign-in, 2FA
 - Admin phases B to G (`docs/17-admin-controls-and-access.md`)

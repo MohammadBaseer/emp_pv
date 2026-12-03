@@ -120,6 +120,20 @@
       "when": 1796331762267,
       "tag": "0016_project_model",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796337637840,
+      "tag": "0017_usage_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796337639674,
+      "tag": "0018_usage_records_rls",
+      "breakpoints": true
     }
   ]
 }

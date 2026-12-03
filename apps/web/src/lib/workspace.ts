@@ -35,9 +35,13 @@ function toEmployee(e: ApiEmployee & { status: Employee["status"] }, index: numb
 }
 
 async function fetchEmployees(orgId: string, projectId: string): Promise<Employee[]> {
-  const { data } = await api<{ data: ApiEmployee[] }>(`/orgs/${orgId}/projects/${projectId}/employees`);
+  const [{ data }, usage] = await Promise.all([
+    api<{ data: ApiEmployee[] }>(`/orgs/${orgId}/projects/${projectId}/employees`),
+    api<{ employees: { employeeId: string; spentCents: number }[] }>(`/orgs/${orgId}/projects/${projectId}/usage`),
+  ]);
+  const spent = (id: string) => Math.ceil(usage.employees.find((u) => u.employeeId === id)?.spentCents ?? 0);
   // Drafts and pending hires have no screen yet.
-  return data.filter((e): e is ApiEmployee & { status: Employee["status"] } => e.status !== "draft" && e.status !== "pending_approval").map(toEmployee);
+  return data.filter((e): e is ApiEmployee & { status: Employee["status"] } => e.status !== "draft" && e.status !== "pending_approval").map((e, i) => ({ ...toEmployee(e, i), spentCents: spent(e.id) }));
 }
 
 async function fetchJobDescriptions(orgId: string, projectId: string): Promise<JobDescription[]> {
@@ -139,8 +143,12 @@ async function refresh() {
   appStore.mutate((s) => { s.employees = employees; s.jobDescriptions = jobDescriptions; s.tasks = tasks; });
 }
 
+/** Counts local changes, so a background check that started before one is thrown away. */
+let changes = 0;
+
 /** Runs the API calls, then reloads even after a failure so the screen matches the database. */
 async function saved(work: (base: string) => Promise<unknown>) {
+  changes++;
   try {
     await work(`/orgs/${current!.orgId}/employees`);
   } finally {
@@ -342,3 +350,37 @@ export const agent = {
     await board.loadComments(taskId);
   },
 };
+
+/** Brings the board and who is working up to date with the database, including other people's changes. */
+export async function syncLive() {
+  if (!current) return;
+  const { orgId, projectId } = current;
+  const before = changes;
+  const [tasks, { data: active }] = await Promise.all([
+    fetchTasks(orgId, projectId, appStore.get().tasks),
+    api<{ data: { id: string; taskId: string; employeeId: string; startedAt: string }[] }>(`/orgs/${orgId}/projects/${projectId}/active-runs`),
+  ]);
+  if (current?.projectId !== projectId || before !== changes) return;
+
+  const state = appStore.get();
+  const finished: ID[] = [];
+  for (const task of tasks) {
+    const now = active.find((r) => r.taskId === task.id);
+    task.runs = state.tasks.find((t) => t.id === task.id)?.runs ?? [];
+    if (now && !task.runs.some((r) => r.id === now.id)) {
+      task.runs = [...task.runs, { id: now.id, status: "running", startedAt: Date.parse(now.startedAt), steps: [], costCents: 0 }];
+    }
+    if (!now && task.runs.some((r) => r.status === "running")) finished.push(task.id);
+  }
+  const busy = new Set(active.map((r) => r.employeeId));
+  const presence = (e: Employee): Employee["presence"] => (busy.has(e.id) ? "working" : "idle");
+  // Only publish real changes, so open forms are not re-rendered every few seconds.
+  if (JSON.stringify(tasks) !== JSON.stringify(state.tasks) || state.employees.some((e) => e.presence !== presence(e))) {
+    appStore.mutate((s) => {
+      s.tasks = tasks;
+      for (const e of s.employees) e.presence = presence(e);
+    });
+  }
+  // Loads the answer, and reloads employees so their spending is current.
+  for (const taskId of finished) await agent.loadRuns(taskId);
+}

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { LuCpu } from "react-icons/lu";
 import { EmptyState, PageHeader, toast } from "@/components/ui";
 import { api, ROLE_RANK, type Me } from "@/lib/api";
+import { money } from "@/lib/format";
 import { useAppState } from "@/lib/store";
 import { isDemo } from "@/lib/workspace";
 
@@ -21,17 +22,19 @@ export function ModelPage({ projectId }: { projectId: string }) {
   const [canChange, setCanChange] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [saving, setSaving] = useState(false);
+  const [usage, setUsage] = useState<{ runsToday: number; dailyRunLimit: number } | null>(null);
   const [loadError, setLoadError] = useState("");
   const demo = isDemo(projectId);
 
   useEffect(() => {
     if (demo || !orgId) return;
-    Promise.all([api<Settings>(url), api<Me>("/me")]).then(([loaded, me]) => {
+    Promise.all([api<Settings>(url), api<Me>("/me"), api<{ runsToday: number; dailyRunLimit: number }>(`/orgs/${orgId}/projects/${projectId}/usage`)]).then(([loaded, me, used]) => {
       setSettings(loaded);
+      setUsage(used);
       const role = me.organizations.find((o) => o.id === orgId)?.role;
       setCanChange(!!role && ROLE_RANK[role] >= ROLE_RANK.admin);
     }, (e: Error) => setLoadError(e.message));
-  }, [demo, orgId, url]);
+  }, [demo, orgId, url, projectId]);
 
   const choose = async (model: string | null) => {
     setSaving(true);
@@ -69,6 +72,21 @@ export function ModelPage({ projectId }: { projectId: string }) {
           </button>
         ))}
       </div>
+      {usage && (
+        <div className="card card-pad" style={{ marginBottom: 16 }}>
+          <strong data-testid="runs-today">{usage.runsToday} of {usage.dailyRunLimit} runs used today</strong>
+          <p className="small muted" style={{ margin: "4px 0 12px" }}>Shared by the whole organization; resets at midnight UTC.</p>
+          {state.employees.filter((e) => e.status !== "fired").map((e) => (
+            <div key={e.id} className="row small" style={{ padding: "4px 0" }}>
+              <span>{e.name}</span>
+              <span className="spacer" />
+              <span>{money(e.spentCents)} {e.monthlyBudgetCents ? `of ${money(e.monthlyBudgetCents)}` : "(no budget limit)"} this month</span>
+            </div>
+          ))}
+          <p className="small faint" style={{ marginBottom: 0 }}>Estimated from list prices, even on the free tier. Set budgets on each employee&apos;s settings tab; $0 means no limit.</p>
+        </div>
+      )}
+
       <div className="grid grid-3" role="radiogroup" aria-label="AI model">
         {shown.map((m) => (
           <label key={m.id} className={clsx("tool-card", m.id === active && "on")} data-testid={`model-${m.id}`} style={{ cursor: canChange ? "pointer" : "default" }}>
