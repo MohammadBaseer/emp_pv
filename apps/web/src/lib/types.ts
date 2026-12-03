@@ -126,6 +126,8 @@ export interface Run {
 export interface Comment {
   id: ID;
   author: "user" | ID;
+  /** Set when the author is a person other than the signed-in user. */
+  authorName?: string;
   body: string;
   at: number;
 }

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("a real workspace is created and its employees are saved in the database", async ({ page }) => {
+  test.slow();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
@@ -66,6 +67,31 @@ test("a real workspace is created and its employees are saved in the database", 
     await page.goto(`${page.url().split("?")[0]}?tab=${tab}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Robin");
   }
+
+  // Tasks and comments are saved too.
+  // Only active employees can be given new tasks.
+  await page.goto(profile);
+  await page.getByRole("button", { name: "Resume" }).first().click();
+  await expect(page.getByTestId("employee-status-line")).not.toContainText("Paused");
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Ship the beta");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await expect(page.getByTestId("column-todo")).toContainText("Ship the beta");
+  await page.getByTestId("task-1").dragTo(page.getByTestId("column-in_progress"));
+  await expect(page.getByTestId("column-in_progress")).toContainText("Ship the beta");
+  await page.getByTestId("task-1").click();
+  await page.getByLabel("Add a comment").fill("On track");
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("On track");
+  await page.reload();
+  await expect(page.getByRole("dialog")).toContainText("On track");
+  await expect(page.getByTestId("column-in_progress")).toContainText("Ship the beta");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete task" }).click();
+  await expect(page.getByTestId("task-1")).toHaveCount(0);
+  await page.goto(profile);
 
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);
