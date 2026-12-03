@@ -1,12 +1,12 @@
 import { schema, withOrg } from "@crew/db";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 
-const { aiEmployees, projects } = schema;
+const { aiEmployees, jobDescriptions, projects, tasks } = schema;
 type Status = (typeof aiEmployees.$inferSelect)["status"];
 
 const details = {
@@ -15,6 +15,7 @@ const details = {
   specialty: z.string().trim().max(80).nullable(),
   currentFocus: z.string().trim().max(200).nullable(),
   managerId: z.uuid().nullable(),
+  jobDescriptionId: z.uuid().nullable(),
   callable: z.boolean(),
   autonomy: z.enum(schema.autonomyLevel.enumValues),
   monthlyBudgetCents: z.number().int().min(0).max(100_000_000).nullable(),
@@ -43,6 +44,10 @@ export function employeeRoutes(db: Db) {
 
   const hasProject = async (tx: Tx, orgId: string, id: string) =>
     (await tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, id), eq(projects.organizationId, orgId)))).length > 0;
+
+  const hasJobDescription = async (tx: Tx, orgId: string, projectId: string, id: string) =>
+    (await tx.select({ id: jobDescriptions.id }).from(jobDescriptions)
+      .where(and(eq(jobDescriptions.id, id), eq(jobDescriptions.organizationId, orgId), eq(jobDescriptions.projectId, projectId)))).length > 0;
 
   /** A manager must be a teammate in the same project, not fired, and not below the employee. */
   async function managerProblem(tx: Tx, orgId: string, projectId: string, managerId: string, employeeId?: string) {
@@ -93,6 +98,9 @@ export function employeeRoutes(db: Db) {
         const problem = await managerProblem(tx, orgId, projectId, input.managerId);
         if (problem) return () => sendError(res, 400, "validation_failed", problem);
       }
+      if (input.jobDescriptionId && !(await hasJobDescription(tx, orgId, projectId, input.jobDescriptionId))) {
+        return () => sendError(res, 400, "validation_failed", "Job description must belong to this project");
+      }
       if (input.parentId) {
         const parent = await find(tx, orgId, input.parentId);
         if (!parent || parent.projectId !== projectId || parent.kind !== "teammate" || parent.status === "fired") {
@@ -122,6 +130,9 @@ export function employeeRoutes(db: Db) {
       if (input.managerId) {
         const problem = await managerProblem(tx, orgId, employee.projectId, input.managerId, id);
         if (problem) return () => sendError(res, 400, "validation_failed", problem);
+      }
+      if (input.jobDescriptionId && !(await hasJobDescription(tx, orgId, employee.projectId, input.jobDescriptionId))) {
+        return () => sendError(res, 400, "validation_failed", "Job description must belong to this project");
       }
       const [updated] = await tx.update(aiEmployees).set(input).where(eq(aiEmployees.id, id)).returning();
       return () => res.json(updated);
@@ -154,6 +165,9 @@ export function employeeRoutes(db: Db) {
         if (action === "fire") {
           await tx.update(aiEmployees).set({ managerId: null }).where(eq(aiEmployees.managerId, id));
           await tx.update(aiEmployees).set({ status: "fired", firedAt: new Date(), pausedAt: null }).where(eq(aiEmployees.parentId, id));
+          // Open tasks of the employee and their subagents become unassigned; finished ones keep their history.
+          const gone = tx.select({ id: aiEmployees.id }).from(aiEmployees).where(or(eq(aiEmployees.id, id), eq(aiEmployees.parentId, id)));
+          await tx.update(tasks).set({ assigneeEmployeeId: null }).where(and(inArray(tasks.assigneeEmployeeId, gone), ne(tasks.status, "done")));
         }
         return () => res.json(updated);
       }).then((respond) => respond());

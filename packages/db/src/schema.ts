@@ -1,6 +1,6 @@
 // First slice of docs/09-database-schema.md: identity and tenancy.
 import { sql } from "drizzle-orm";
-import { boolean, check, customType, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, customType, doublePrecision, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
@@ -50,6 +50,8 @@ export const projects = pgTable(
     briefMd: text("brief_md"),
     teamLabel: text("team_label").notNull().default("Your team"),
     archivedAt: timestamptz("archived_at"),
+    // A counter rather than max()+1, so numbers of deleted tasks are not reused.
+    nextTaskNumber: integer("next_task_number").notNull().default(1),
     createdAt: createdAt(),
   },
   // The second constraint is the target for same-organization foreign keys.
@@ -99,7 +101,48 @@ export const employeeStatus = pgEnum("employee_status", ["draft", "pending_appro
 export const employeeKind = pgEnum("employee_kind", ["teammate", "subagent"]);
 export const autonomyLevel = pgEnum("autonomy_level", ["suggest", "ask_before_external", "act_and_report"]);
 
-// Job description, model and presence columns from docs/09 arrive with the features that use them.
+export const jdStatus = pgEnum("jd_status", ["draft", "pending_approval", "approved", "superseded"]);
+
+// Library item; its content lives in versions. The current one is the version with status "approved".
+export const jobDescriptions = pgTable(
+  "job_descriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    title: text("title").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "job_descriptions_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    unique("job_descriptions_id_org_unique").on(t.id, t.organizationId),
+    unique("job_descriptions_id_project_unique").on(t.id, t.projectId),
+    index().on(t.projectId),
+  ],
+);
+
+export const jobDescriptionVersions = pgTable(
+  "job_description_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    jobDescriptionId: uuid("job_description_id").notNull(),
+    version: integer("version").notNull(),
+    contentMd: text("content_md").notNull(),
+    status: jdStatus("status").notNull().default("draft"),
+    authoredBy: uuid("authored_by").references(() => users.id, { onDelete: "set null" }),
+    approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamptz("approved_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({ name: "jd_versions_job_description_fk", columns: [t.jobDescriptionId, t.organizationId], foreignColumns: [jobDescriptions.id, jobDescriptions.organizationId] }).onDelete("cascade"),
+    unique("jd_versions_number_unique").on(t.jobDescriptionId, t.version),
+  ],
+);
+
+// Model and presence columns from docs/09 arrive with the features that use them.
 export const aiEmployees = pgTable(
   "ai_employees",
   {
@@ -113,6 +156,7 @@ export const aiEmployees = pgTable(
     currentFocus: text("current_focus"),
     managerId: uuid("manager_id"),
     parentId: uuid("parent_id"),
+    jobDescriptionId: uuid("job_description_id"),
     status: employeeStatus("status").notNull().default("draft"),
     callable: boolean("callable").notNull().default(true),
     autonomy: autonomyLevel("autonomy").notNull().default("ask_before_external"),
@@ -129,6 +173,7 @@ export const aiEmployees = pgTable(
     unique("ai_employees_id_project_unique").on(t.id, t.projectId),
     foreignKey({ name: "ai_employees_manager_fk", columns: [t.managerId, t.projectId], foreignColumns: [t.id, t.projectId] }),
     foreignKey({ name: "ai_employees_parent_fk", columns: [t.parentId, t.projectId], foreignColumns: [t.id, t.projectId] }),
+    foreignKey({ name: "ai_employees_job_description_fk", columns: [t.jobDescriptionId, t.projectId], foreignColumns: [jobDescriptions.id, jobDescriptions.projectId] }),
     check("ai_employees_subagent_has_parent", sql`${t.kind} <> 'subagent' OR ${t.parentId} IS NOT NULL`),
     index().on(t.projectId, t.status),
   ],
@@ -150,4 +195,55 @@ export const invitations = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.organizationId)],
+);
+
+export const taskStatus = pgEnum("task_status", ["backlog", "todo", "in_progress", "waiting_approval", "needs_review", "done", "failed"]);
+export const taskPriority = pgEnum("task_priority", ["none", "low", "medium", "high", "urgent"]);
+
+// Subtasks, sprints, sources and runs from docs/09 arrive with the features that use them.
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    descriptionMd: text("description_md"),
+    status: taskStatus("status").notNull().default("backlog"),
+    priority: taskPriority("priority").notNull().default("none"),
+    assigneeEmployeeId: uuid("assignee_employee_id"),
+    assigneeUserId: uuid("assignee_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    dueAt: timestamptz("due_at"),
+    labels: text("labels").array().notNull().default(sql`'{}'`),
+    sortOrder: doublePrecision("sort_order").notNull().default(0),
+    completedAt: timestamptz("completed_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({ name: "tasks_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    foreignKey({ name: "tasks_assignee_employee_fk", columns: [t.assigneeEmployeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }),
+    unique("tasks_number_unique").on(t.projectId, t.number),
+    unique("tasks_id_org_unique").on(t.id, t.organizationId),
+    check("tasks_one_assignee", sql`${t.assigneeEmployeeId} IS NULL OR ${t.assigneeUserId} IS NULL`),
+    index().on(t.projectId, t.status, t.sortOrder),
+  ],
+);
+
+export const taskComments = pgTable(
+  "task_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    taskId: uuid("task_id").notNull(),
+    authorUserId: uuid("author_user_id").references(() => users.id, { onDelete: "set null" }),
+    bodyMd: text("body_md").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "task_comments_task_fk", columns: [t.taskId, t.organizationId], foreignColumns: [tasks.id, tasks.organizationId] }).onDelete("cascade"),
+    index().on(t.taskId),
+  ],
 );

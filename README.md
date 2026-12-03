@@ -6,7 +6,7 @@ A SaaS platform where you create, configure, manage, talk to and delegate real w
 |---|---|
 | [`docs/`](docs/00-README.md) | Product & engineering blueprint: screenshot analysis, features, sitemap, UI/UX spec, architecture, database schema, AI employee architecture, API plan, security, roadmap, MVP scope |
 | [`apps/web`](apps/web/README.md) | Frontend — Next.js (App Router) + React + TypeScript |
-| `apps/api` | Express + TypeScript API. So far only a health check; planned: REST/Socket.IO API on PostgreSQL ([docs/08](docs/08-system-architecture.md), [docs/11](docs/11-api-endpoints.md)) |
+| `apps/api` | Express + TypeScript API. Login, invitations, organizations, projects, employees, job descriptions and tasks; planned: the rest of the REST/Socket.IO API on PostgreSQL ([docs/08](docs/08-system-architecture.md), [docs/11](docs/11-api-endpoints.md)) |
 
 API: `pnpm run dev:api` (http://localhost:4000/api/v1/health).
 
@@ -57,3 +57,7 @@ The web app signs in through the API, so run `pnpm dev:api` alongside `pnpm dev`
 Before real use, create the restricted database account with [`packages/db/sql/app-role.sql`](packages/db/sql/app-role.sql) and set `DATABASE_APP_USER` and `DATABASE_APP_PASSWORD`.
 
 Employees: `GET`/`POST /api/v1/orgs/:orgId/projects/:projectId/employees`, `GET`/`PATCH /api/v1/orgs/:orgId/employees/:id`, and `POST .../:id/{submit-for-approval,hire,pause,resume,fire,rehire}`. These are nested under the organization, unlike the shorter paths in docs/11.
+
+Job descriptions, also under `/api/v1/orgs/:orgId`: `GET`/`POST projects/:projectId/job-descriptions`, `GET job-descriptions/:id`, `GET`/`POST job-descriptions/:id/versions`, and `POST job-description-versions/:versionId/{submit,approve,reject}`. Approving and rejecting need an admin.
+
+Tasks, also under `/api/v1/orgs/:orgId`: `GET`/`POST projects/:projectId/tasks`, `GET`/`PATCH`/`DELETE tasks/:taskId`, `POST tasks/:taskId/move` (`{status, beforeId?}`), and `GET`/`POST tasks/:taskId/comments`.

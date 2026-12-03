@@ -10,12 +10,13 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | API scaffold (`apps/api`) and database package | Merged to `main` ([PR #2](https://github.com/MohammadBaseer/emp_pv/pull/2)) |
 | Database, tenancy and row-level security (`packages/db`) | Started: users, organizations, memberships, projects; tested in-process, not yet applied to a server |
 | Email and password login (Better Auth) | Merged to `main`, including web sign-in and sign-out ([PR #3](https://github.com/MohammadBaseer/emp_pv/pull/3)) |
-| Invite-only onboarding: sign-up switch, invitations, Members page, platform admin (create customers) | Built on `feat/invitations` ([docs/17](17-admin-controls-and-access.md), phase A) |
+| Invite-only onboarding: sign-up switch, invitations, Members page, platform admin (create customers) | Merged to `main` ([PR #7](https://github.com/MohammadBaseer/emp_pv/pull/7), [docs/17](17-admin-controls-and-access.md) phase A) |
 | Member/user management, admin audit log, email service, suspension, plans, terms | Planned ([docs/17](17-admin-controls-and-access.md), phases Bâ€“G) |
 | Email verification, password reset, Google sign-in, 2FA | Planned |
 | Organizations, roles and projects API | Merged to `main` ([PR #4](https://github.com/MohammadBaseer/emp_pv/pull/4)) |
 | Employees API (create, edit, lifecycle) | Merged to `main` ([PR #5](https://github.com/MohammadBaseer/emp_pv/pull/5)) |
-| Job descriptions and tasks API | Planned |
+| Job descriptions API (versions and approval) | Built on `feat/job-descriptions`; web page not yet connected |
+| Tasks API (board, assignment, comments) | Built on `feat/tasks`; runs, subtasks, review and web page not yet |
 | Replace the web demo store with the API | Started: organizations, projects (with project switcher, ORG-4) and employees are connected ([PR #6](https://github.com/MohammadBaseer/emp_pv/pull/6)) |
 | First real agent run, shown live on the Kanban board | Planned |
 
