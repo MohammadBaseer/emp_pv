@@ -42,7 +42,7 @@ export function withInviteToken<H extends PgQueryResultHKT, S extends Schema, T>
 }
 
 /**
- * Runs `work` able to read every organisation, membership and invitation (not write them).
+ * Runs `work` able to read every organisation, membership and invitation, and to manage platform invitations.
  * Only call this after checking that the signed-in user is a platform administrator.
  */
 export function withPlatformAdmin<H extends PgQueryResultHKT, S extends Schema, T>(

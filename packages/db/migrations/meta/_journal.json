@@ -260,6 +260,20 @@
       "when": 1796414052712,
       "tag": "0036_platform_admin_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796418099471,
+      "tag": "0037_platform_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796418101324,
+      "tag": "0038_platform_invitations_rls",
+      "breakpoints": true
     }
   ]
 }

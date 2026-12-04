@@ -9,7 +9,8 @@ import { signOut } from "@/lib/auth";
 import { routes } from "@/lib/routes";
 
 interface Invitation {
-  organization: { name: string };
+  /** null: accepting creates a new organization, which the person names. */
+  organization: { name: string } | null;
   email: string;
   role: OrgRole;
   expiresAt: string;
@@ -29,6 +30,7 @@ export function InvitePage({ token }: { token: string }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [orgName, setOrgName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -52,20 +54,27 @@ export function InvitePage({ token }: { token: string }) {
     setBusy(true);
     setError("");
     try {
-      await api(`/invitations/${token}/accept`, "POST", body);
-      // The start page opens the organization's project, or asks the new owner to create the first one.
-      router.push("/start");
+      const joined = await api<{ organization: { id: string } }>(`/invitations/${token}/accept`, "POST", body);
+      // The start page opens that organization's project, or asks the new owner to create the first one.
+      router.push(`/start?org=${joined.organization.id}`);
     } catch (e) {
       setBusy(false);
-      setError(e instanceof ApiError && e.code === "validation_failed" ? "Check your name and password." : (e as Error).message);
+      setError(e instanceof ApiError && e.code === "validation_failed" ? "Check what you entered." : (e as Error).message);
     }
   };
 
-  const createAccount = () => {
+  /** The organization name, when this invitation creates one; false if it is missing. */
+  const organization = (creates: boolean) => {
+    if (!creates) return {};
+    if (!orgName.trim()) return setError("Name your organization."), false;
+    return { organizationName: orgName.trim() };
+  };
+  const createAccount = (creates: boolean) => {
     if (!name.trim()) return setError("Enter your name.");
     if (password.length < 12) return setError("Use at least 12 characters for your password.");
     if (password !== confirm) return setError("The passwords don't match.");
-    void accept({ name: name.trim(), password });
+    const named = organization(creates);
+    if (named) void accept({ name: name.trim(), password, ...named });
   };
 
   return (
@@ -87,11 +96,15 @@ export function InvitePage({ token }: { token: string }) {
         {state.kind === "ready" && (() => {
           const { invitation, me } = state;
           const signedInAsInvitee = me && me.email.toLowerCase() === invitation.email.toLowerCase();
+          const creates = !invitation.organization;
+          const orgField = creates && (
+            <div className="field"><label htmlFor="invite-org">Organization name</label><input id="invite-org" className="input" maxLength={100} value={orgName} onChange={(e) => setOrgName(e.target.value)} /></div>
+          );
           return (
             <>
-              <h1 style={{ margin: "0 0 6px", fontSize: 26, color: "var(--text-strong)" }}>Join {invitation.organization.name}</h1>
+              <h1 style={{ margin: "0 0 6px", fontSize: 26, color: "var(--text-strong)" }}>{invitation.organization ? `Join ${invitation.organization.name}` : "Create your organization"}</h1>
               <p className="muted" style={{ marginTop: 0 }}>
-                You&apos;re invited as {ROLE_TEXT[invitation.role]}. This invitation is for <strong>{invitation.email}</strong>.
+                {creates ? "You will be its owner." : <>You&apos;re invited as {ROLE_TEXT[invitation.role]}.</>} This invitation is for <strong>{invitation.email}</strong>.
               </p>
               {me && !signedInAsInvitee ? (
                 <div className="stack">
@@ -100,8 +113,9 @@ export function InvitePage({ token }: { token: string }) {
                 </div>
               ) : signedInAsInvitee ? (
                 <div className="stack">
+                  {orgField}
                   {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
-                  <button className="btn btn-primary" disabled={busy} onClick={() => void accept({})}><LuMailCheck /> Accept invitation</button>
+                  <button className="btn btn-primary" disabled={busy} onClick={() => { const named = organization(creates); if (named) void accept(named); }}><LuMailCheck /> Accept invitation</button>
                 </div>
               ) : invitation.accountExists ? (
                 <div className="stack">
@@ -109,12 +123,13 @@ export function InvitePage({ token }: { token: string }) {
                   <Link className="btn btn-primary" href={routes.login(routes.invite(token))}>Sign in to accept</Link>
                 </div>
               ) : (
-                <form className="stack" onSubmit={(e) => { e.preventDefault(); createAccount(); }} noValidate>
+                <form className="stack" onSubmit={(e) => { e.preventDefault(); createAccount(creates); }} noValidate>
+                  {orgField}
                   <div className="field"><label htmlFor="invite-name">Your name</label><input id="invite-name" className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
                   <div className="field"><label htmlFor="invite-password">Choose a password</label><input id="invite-password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /><span className="small faint">At least 12 characters.</span></div>
                   <div className="field"><label htmlFor="invite-confirm">Repeat password</label><input id="invite-confirm" className="input" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></div>
                   {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
-                  <button className="btn btn-primary" type="submit" disabled={busy}>Create account and join</button>
+                  <button className="btn btn-primary" type="submit" disabled={busy}>{creates ? "Create account and organization" : "Create account and join"}</button>
                 </form>
               )}
             </>

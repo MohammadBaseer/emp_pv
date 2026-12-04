@@ -2,6 +2,8 @@
 
 Requirement IDs (SEC-x) are testable acceptance criteria for Phase 9.
 
+**State today:** these are requirements, not a description of what exists. In place: email and password login with 12-character passwords on invitations (SEC-1, partly), organization roles checked by the API, forced row-level security with cross-organization tests (SEC-11, SEC-12 for built routes), Zod validation, encrypted GitHub App keys, approval before outside actions, an admin audit log (SEC-32, platform admin actions only) and run limits and employee budgets (SEC-43, partly). Treat everything else as not done until verified.
+
 ## 1. Authentication
 | ID | Requirement |
 |---|---|

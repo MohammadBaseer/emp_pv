@@ -458,3 +458,21 @@ export const adminAuditLog = pgTable(
   },
   (t) => [index().on(t.createdAt), index().on(t.organizationId)],
 );
+
+// An invitation to start a new organization: sent by a platform admin to an email address. The
+// organization is created when it is accepted, and the person who accepts becomes its owner.
+export const platformInvitations = pgTable(
+  "platform_invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: citext("email").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: timestamptz("expires_at").notNull(),
+    acceptedAt: timestamptz("accepted_at"),
+    revokedAt: timestamptz("revoked_at"),
+    createdOrganizationId: uuid("created_organization_id").references(() => organizations.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.createdAt), index().on(t.email)],
+);

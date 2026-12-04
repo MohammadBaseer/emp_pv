@@ -10,6 +10,10 @@ Auth: session cookie (web) or `Authorization: Bearer <api_key>` (server-to-serve
 - Optimistic concurrency: `If-Match: <version>` on edits to JDs/workflows.
 - Role column = minimum org role (O=owner, A=admin, M=member, V=viewer).
 
+## Built so far
+
+The tables below are the plan; paths of built routes can differ. Built routes are nested under `/orgs/:orgId` (see the [root README](../README.md)), plus approvals and GitHub (§8) and the member, invitation and platform admin routes ([17 §7](17-admin-controls-and-access.md)). Not yet built: Socket.IO, API keys, idempotency keys, cursor pagination (admin lists use `before` and `limit`).
+
 ## 1. Auth & session (Better Auth mounted at `/api/auth/*`)
 | Method | Path | Purpose |
 |---|---|---|

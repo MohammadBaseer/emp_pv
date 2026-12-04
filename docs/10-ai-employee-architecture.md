@@ -2,6 +2,16 @@
 
 How to make AI employees **do work** (not just chat): a durable, permissioned agent loop with tools, memory, delegation and human approval — all observable.
 
+## Built so far
+
+The rest of this document is the target design. Today:
+
+- One model provider (Google Gemini); a run produces one answer that a person reviews.
+- Runs are queued in PostgreSQL with retries, cancel and resume after restart, a daily limit per organization and monthly budgets per employee.
+- Tools are modules behind one `AgentTool` interface (`apps/api/src/tools/`): propose subtasks and propose a GitHub issue. Nothing changes until a person approves; the run does not continue afterwards.
+- GitHub access is per employee (none, read or write); read adds open issues to the prompt.
+- Not built: MCP, a multi-step agent loop, autonomy levels, memory, knowledge, delegation, chat, evals.
+
 ## 1. Anatomy of an AI employee
 
 ```mermaid

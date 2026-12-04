@@ -10,6 +10,9 @@ interface Entry { id: string; actorEmail: string; action: string; details: Recor
 const PAGE = 50;
 const ACTIONS: Record<string, string> = {
   "organization.created": "Created an organization",
+  "invitation.sent": "Invited a new owner",
+  "invitation.resent": "Resent an invitation",
+  "invitation.revoked": "Revoked an invitation",
   "platform_admin.granted": "Saved a platform admin",
   "platform_admin.removed": "Removed a platform admin",
   "github_app.created": "Set up GitHub",

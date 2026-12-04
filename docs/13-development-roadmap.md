@@ -8,10 +8,12 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 |---|---|
 | Frontend on a local demo store (`apps/web`) | Merged to `main` ([PR #1](https://github.com/MohammadBaseer/emp_pv/pull/1)) |
 | API scaffold (`apps/api`) and database package | Merged to `main` ([PR #2](https://github.com/MohammadBaseer/emp_pv/pull/2)) |
-| Database, tenancy and row-level security (`packages/db`) | Started: users, organizations, memberships, projects; applied to the server; the restricted `crew_app` account now exists, so row-level security applies when the API uses it |
+| Database, tenancy and row-level security (`packages/db`) | Merged to `main`; tables are listed in [09](09-database-schema.md). The API connects with the restricted `crew_app` account, so row-level security applies. All migrations through 0038 are applied to the server |
 | Email and password login (Better Auth) | Merged to `main`, including web sign-in and sign-out ([PR #3](https://github.com/MohammadBaseer/emp_pv/pull/3)) |
 | Invite-only onboarding: sign-up switch, invitations, Members page, platform admin (create customers) | Merged to `main` ([PR #7](https://github.com/MohammadBaseer/emp_pv/pull/7), [docs/17](17-admin-controls-and-access.md) phase A) |
-| Member/user management, admin audit log, production email service (invitations already go through Gmail on `feat/github-issues`), suspension, plans, terms | Planned ([docs/17](17-admin-controls-and-access.md), phases Bâ€“G) |
+| Platform admins in the database, admin audit log, first platform dashboard | Merged to `main` ([PR #13](https://github.com/MohammadBaseer/emp_pv/pull/13)) |
+| Invitations by email to start a new organization (resend, revoke, statuses) | Merged to `main` |
+| Member management, suspension, full dashboard, production email service, plans, terms | Planned ([docs/17 Â§8](17-admin-controls-and-access.md)); invitations can already go through Gmail |
 | Email verification, password reset, Google sign-in, 2FA | Planned |
 | Organizations, roles and projects API | Merged to `main` ([PR #4](https://github.com/MohammadBaseer/emp_pv/pull/4)) |
 | Employees API (create, edit, lifecycle) | Merged to `main` ([PR #5](https://github.com/MohammadBaseer/emp_pv/pull/5)) |
@@ -23,7 +25,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | Live view (working indicator, board updates by polling) | Merged to `main`; streaming and Socket.IO not yet |
 | Reliable runs (PostgreSQL queue, retries, cancel) | Merged to `main` ([PR #12](https://github.com/MohammadBaseer/emp_pv/pull/12)); replaces BullMQ for now |
 | Approvals and subtasks | Merged to `main`: an employee can ask to add subtasks, and a person approves, edits or rejects. The run does not continue after the decision |
-| First outside tool: GitHub issues | Built on `feat/github-issues`: tool registry; GitHub App created from a button; one connection per project; read or write access per employee; admins and owners approve; direct API, not MCP yet. Not yet tried against real GitHub |
+| First outside tool: GitHub issues | Merged to `main`: tool registry; GitHub App created from a button; one connection per project; read or write access per employee; admins and owners approve; direct API, not MCP yet. Not yet tried against real GitHub |
 
 Tooling decisions: TypeScript everywhere; pnpm workspaces + Turborepo; no Docker. API tests use Vitest and Supertest; the web unit tests still use `node:test` via tsx; end-to-end tests use Playwright.
 

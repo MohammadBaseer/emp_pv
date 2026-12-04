@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { schema, withInviteToken, withOrg, withPlatformAdmin } from "@crew/db";
 import { fromNodeHeaders } from "better-auth/node";
-import { and, asc, count, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, ilike, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
@@ -11,7 +11,7 @@ import type { Mailer } from "./mailer.js";
 import { record, type Platform } from "./platform.js";
 import { isDuplicate, parse, requireRole, type Db } from "./organizations.js";
 
-const { invitations, memberships, organizations, users } = schema;
+const { invitations, memberships, organizations, platformInvitations: signups, users } = schema;
 type Tx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];
 type Role = (typeof schema.orgRole.enumValues)[number];
 
@@ -29,6 +29,18 @@ const newCustomer = z.strictObject({
   ownerEmail: email,
 });
 const newAccount = z.strictObject({ name: z.string().trim().min(1).max(80), password: z.string().min(12).max(128) });
+const organizationName = z.string().trim().min(1).max(100);
+// Accepting an invitation to start an organization also names it.
+const newOwnerAccount = newAccount.extend({ organizationName });
+const newOwner = z.strictObject({ organizationName });
+const platformInvitation = z.strictObject({ email });
+const STATUSES = ["pending", "accepted", "expired", "revoked"] as const;
+const signupList = z.object({
+  status: z.enum(STATUSES).optional(),
+  q: z.string().trim().max(254).optional(),
+  before: z.iso.datetime().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
 
 export interface InvitationOptions {
   auth: Auth;
@@ -54,6 +66,20 @@ async function invite(tx: Tx, organizationId: string, emailAddress: string, role
   return { ...row!, token };
 }
 
+const newToken = () => randomBytes(32).toString("base64url");
+const expiry = (from: Date) => new Date(from.getTime() + INVITATION_DAYS * DAY_MS);
+/** Lower case, letters, numbers and dashes, with a random ending because slugs are unique platform-wide. */
+const slugFor = (name: string) =>
+  `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "org"}-${randomBytes(3).toString("hex")}`;
+
+/** The same rule in SQL, for the platform's list. */
+const signupStatus = (status: (typeof STATUSES)[number]) => {
+  if (status === "accepted") return isNotNull(signups.acceptedAt);
+  if (status === "revoked") return and(isNull(signups.acceptedAt), isNotNull(signups.revokedAt));
+  const open = and(isNull(signups.acceptedAt), isNull(signups.revokedAt));
+  return and(open, status === "pending" ? gt(signups.expiresAt, new Date()) : lte(signups.expiresAt, new Date()));
+};
+
 const pending = () => and(isNull(invitations.acceptedAt), isNull(invitations.revokedAt), gt(invitations.expiresAt, new Date()));
 
 /** Signed-in routes: organization invitations and members, and platform administration. */
@@ -61,18 +87,13 @@ export function invitationRoutes(db: Db, { webOrigin, platform, mailer }: Invita
   const router = Router();
   const link = (token: string) => `${webOrigin}/invite/${token}`;
   /** True when the invitation was handed to the mail server. A failure never loses the invitation. */
-  const send = async (to: string, organization: string, role: Role, url: string) => {
+  const send = async (to: string, subject: string, opening: string, url: string) => {
     if (!mailer) return false;
     try {
       await mailer({
         to,
-        subject: `You are invited to ${organization} on Crew`,
-        text: [
-          `You have been invited to join ${organization} on Crew with the role "${role}".`,
-          `Open this link to accept. It works once and expires in ${INVITATION_DAYS} days:`,
-          url,
-          "If you did not expect this, you can ignore this email.",
-        ].join("\n\n"),
+        subject,
+        text: [opening, `Open this link to accept. It works once and expires in ${INVITATION_DAYS} days:`, url, "If you did not expect this, you can ignore this email."].join("\n\n"),
       });
       return true;
     } catch (error) {
@@ -81,6 +102,10 @@ export function invitationRoutes(db: Db, { webOrigin, platform, mailer }: Invita
       return false;
     }
   };
+  const sendMember = (to: string, organization: string, role: Role, url: string) =>
+    send(to, `You are invited to ${organization} on Crew`, `You have been invited to join ${organization} on Crew with the role "${role}".`, url);
+  const sendSignup = (to: string, url: string) =>
+    send(to, "You are invited to Crew", "You have been invited to Crew. You will name your own organization and be its owner.", url);
 
   router.get("/orgs/:orgId/members", requireRole(db, "viewer"), async (req, res) => {
     const orgId = req.params.orgId as string;
@@ -126,7 +151,7 @@ export function invitationRoutes(db: Db, { webOrigin, platform, mailer }: Invita
     const { token, organization, ...invitation } = result;
     // Sent after the transaction. The link is also returned, only this once, in case the email does not arrive.
     const url = link(token);
-    res.status(201).json({ ...invitation, url, emailed: await send(invitation.email, organization, invitation.role, url) });
+    res.status(201).json({ ...invitation, url, emailed: await sendMember(invitation.email, organization, invitation.role, url) });
   });
 
   router.delete("/orgs/:orgId/invitations/:id", requireRole(db, "admin"), async (req, res) => {
@@ -177,12 +202,79 @@ export function invitationRoutes(db: Db, { webOrigin, platform, mailer }: Invita
       });
       const { token, ...invitation } = result;
       const url = link(token);
-      const emailed = await send(invitation.email, input.name, invitation.role, url);
+      const emailed = await sendMember(invitation.email, input.name, invitation.role, url);
       res.status(201).json({ id, name: input.name, slug: input.slug, invitation: { ...invitation, url, emailed } });
     } catch (error) {
       if (isDuplicate(error)) return sendError(res, 409, "conflict", "That slug is taken");
       throw error;
     }
+  });
+
+  // ---- Invitations to start a new organization ----
+  const view = (row: typeof signups.$inferSelect, organization: string | null = null) => ({
+    id: row.id, email: row.email, createdAt: row.createdAt, expiresAt: row.expiresAt, acceptedAt: row.acceptedAt, organization,
+    status: row.acceptedAt ? "accepted" : row.revokedAt ? "revoked" : row.expiresAt.getTime() <= Date.now() ? "expired" : "pending",
+  });
+
+  router.get("/admin/invitations", requirePlatformAdmin, async (req, res) => {
+    const input = parse(res, signupList, req.query);
+    if (!input) return;
+    const rows = await withPlatformAdmin(db, (tx) => tx.select({ row: signups, organization: organizations.name }).from(signups)
+      .leftJoin(organizations, eq(organizations.id, signups.createdOrganizationId))
+      .where(and(
+        input.status ? signupStatus(input.status) : undefined,
+        // The search text is matched literally.
+        input.q ? ilike(sql`${signups.email}::text`, `%${input.q.replace(/[\\%_]/g, "\\$&")}%`) : undefined,
+        input.before ? lt(signups.createdAt, new Date(input.before)) : undefined,
+      ))
+      .orderBy(desc(signups.createdAt)).limit(input.limit));
+    res.json({ data: rows.map(({ row, organization }) => view(row, organization)) });
+  });
+
+  router.post("/admin/invitations", requirePlatformAdmin, async (req, res) => {
+    const input = parse(res, platformInvitation, req.body);
+    if (!input) return;
+    const token = newToken();
+    const now = new Date();
+    const row = await withPlatformAdmin(db, async (tx) => {
+      // Only the newest link for an address works.
+      await tx.update(signups).set({ revokedAt: now }).where(and(eq(signups.email, input.email), isNull(signups.acceptedAt), isNull(signups.revokedAt)));
+      const [created] = await tx.insert(signups).values({ email: input.email, tokenHash: hashToken(token), invitedBy: res.locals.user.id, expiresAt: expiry(now) }).returning();
+      await record(tx, res.locals.user, { action: "invitation.sent", targetType: "invitation", targetId: created!.id, details: { email: input.email } });
+      return created!;
+    });
+    const url = link(token);
+    res.status(201).json({ ...view(row), url, emailed: await sendSignup(row.email, url) });
+  });
+
+  /** A new link and another week, for a pending or expired invitation. The old link stops working. */
+  router.post("/admin/invitations/:id/resend", requirePlatformAdmin, async (req, res) => {
+    const id = z.uuid().safeParse(req.params.id);
+    if (!id.success) return sendError(res, 404, "not_found", "Invitation not found");
+    const token = newToken();
+    const result = await withPlatformAdmin(db, async (tx) => {
+      const [row] = await tx.update(signups).set({ tokenHash: hashToken(token), expiresAt: expiry(new Date()) })
+        .where(and(eq(signups.id, id.data), isNull(signups.acceptedAt), isNull(signups.revokedAt))).returning();
+      if (row) await record(tx, res.locals.user, { action: "invitation.resent", targetType: "invitation", targetId: row.id, details: { email: row.email } });
+      return { row, exists: !!row || (await tx.select({ id: signups.id }).from(signups).where(eq(signups.id, id.data))).length > 0 };
+    });
+    if (!result.exists) return sendError(res, 404, "not_found", "Invitation not found");
+    if (!result.row) return sendError(res, 409, "conflict", "This invitation was already used or withdrawn. Send a new one.");
+    const url = link(token);
+    res.json({ ...view(result.row), url, emailed: await sendSignup(result.row.email, url) });
+  });
+
+  router.delete("/admin/invitations/:id", requirePlatformAdmin, async (req, res) => {
+    const id = z.uuid().safeParse(req.params.id);
+    if (!id.success) return sendError(res, 404, "not_found", "Invitation not found");
+    const revoked = await withPlatformAdmin(db, async (tx) => {
+      const [row] = await tx.update(signups).set({ revokedAt: new Date() })
+        .where(and(eq(signups.id, id.data), isNull(signups.acceptedAt), isNull(signups.revokedAt))).returning();
+      if (row) await record(tx, res.locals.user, { action: "invitation.revoked", targetType: "invitation", targetId: row.id, details: { email: row.email } });
+      return !!row;
+    });
+    if (!revoked) return sendError(res, 404, "not_found", "Invitation not found");
+    res.status(204).end();
   });
 
   return router;
@@ -195,8 +287,8 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
   async function load(token: string) {
     if (!TOKEN_SHAPE.test(token)) return null;
     const tokenHash = hashToken(token);
-    const [row] = await withInviteToken(db, tokenHash, (tx) =>
-      tx
+    return withInviteToken(db, tokenHash, async (tx) => {
+      const [member] = await tx
         .select({
           id: invitations.id, organizationId: invitations.organizationId, organizationName: organizations.name,
           email: invitations.email, role: invitations.role, expiresAt: invitations.expiresAt,
@@ -204,9 +296,13 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
         })
         .from(invitations)
         .innerJoin(organizations, eq(organizations.id, invitations.organizationId))
-        .where(eq(invitations.tokenHash, tokenHash)),
-    );
-    return row ?? null;
+        .where(eq(invitations.tokenHash, tokenHash));
+      if (member) return { ...member, tokenHash, newOrganization: false };
+      const [signup] = await tx.select().from(signups).where(eq(signups.tokenHash, tokenHash));
+      return signup
+        ? { ...signup, tokenHash, newOrganization: true, organizationId: null, organizationName: null, role: "owner" as const }
+        : null;
+    });
   }
   type Invitation = NonNullable<Awaited<ReturnType<typeof load>>>;
 
@@ -226,7 +322,8 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
     const row = await load((req.params as { token: string }).token);
     if (unusable(res, row)) return;
     res.json({
-      organization: { name: row!.organizationName },
+      // null: accepting creates a new organization, which the person names.
+      organization: row!.newOrganization ? null : { name: row!.organizationName },
       email: row!.email,
       role: row!.role,
       expiresAt: row!.expiresAt,
@@ -240,16 +337,24 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
     const invitation = row!;
 
     let userId: string;
+    let newName: string | undefined;
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
     if (session) {
       if (session.user.email.toLowerCase() !== invitation.email.toLowerCase()) {
         return sendError(res, 403, "wrong_account", `This invitation is for ${invitation.email}. Sign out and open the link again.`);
       }
       userId = session.user.id;
+      if (invitation.newOrganization) {
+        const input = parse(res, newOwner, req.body ?? {});
+        if (!input) return;
+        newName = input.organizationName;
+      }
     } else {
       if (await accountExists(invitation.email)) return sendError(res, 401, "sign_in_required", "Sign in to accept this invitation");
-      const input = parse(res, newAccount, req.body ?? {});
-      if (!input) return;
+      const parsed = parse(res, invitation.newOrganization ? newOwnerAccount : newAccount, req.body ?? {});
+      if (!parsed) return;
+      const input = { name: parsed.name, password: parsed.password };
+      newName = (parsed as { organizationName?: string }).organizationName;
       // Server-side sign-up is allowed even when public sign-up is closed: the invitation is the permission.
       const created = await auth.api.signUpEmail({ body: { ...input, email: invitation.email }, asResponse: true });
       if (!created.ok) return sendError(res, 400, "sign_up_failed", "Could not create the account");
@@ -258,15 +363,33 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
       for (const cookie of created.headers.getSetCookie()) res.append("Set-Cookie", cookie);
     }
 
+    if (invitation.newOrganization) {
+      // Claiming the link, creating the organization and making the person its owner happen together.
+      const organizationId = randomUUID();
+      const created = await withOrg(db, organizationId, async (tx) => {
+        await tx.execute(sql`select set_config('app.invite_token_hash', ${invitation.tokenHash}, true)`);
+        const claimed = await tx.update(signups).set({ acceptedAt: new Date() })
+          .where(and(eq(signups.id, invitation.id), eq(signups.tokenHash, invitation.tokenHash), signupStatus("pending")))
+          .returning({ id: signups.id });
+        if (!claimed.length) return false;
+        await tx.insert(organizations).values({ id: organizationId, name: newName!, slug: slugFor(newName!) });
+        await tx.insert(memberships).values({ organizationId, userId, role: "owner" });
+        await tx.update(signups).set({ createdOrganizationId: organizationId }).where(eq(signups.id, invitation.id));
+        return true;
+      });
+      if (!created) return sendError(res, 410, "invitation_used", "This invitation has already been used");
+      return res.json({ organization: { id: organizationId, name: newName }, role: "owner" });
+    }
+
     // Claiming and joining happen together; the update makes a link usable only once, even under races.
-    const joined = await withOrg(db, invitation.organizationId, async (tx) => {
+    const joined = await withOrg(db, invitation.organizationId!, async (tx) => {
       const claimed = await tx
         .update(invitations)
         .set({ acceptedAt: new Date() })
         .where(and(eq(invitations.id, invitation.id), pending()))
         .returning({ id: invitations.id });
       if (!claimed.length) return false;
-      await tx.insert(memberships).values({ organizationId: invitation.organizationId, userId, role: invitation.role }).onConflictDoNothing();
+      await tx.insert(memberships).values({ organizationId: invitation.organizationId!, userId, role: invitation.role }).onConflictDoNothing();
       return true;
     });
     if (!joined) return sendError(res, 410, "invitation_used", "This invitation has already been used");

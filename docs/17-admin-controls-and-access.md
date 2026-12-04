@@ -27,9 +27,9 @@ Invitation rules (✅ built):
 - Valid for **7 days**, **single use**, can be **withdrawn**; inviting the same email again replaces the old link.
 - Only **admins and owners** invite; only **owners** invite owners.
 - An existing account must **sign in as the invited email** to accept; a new person sets name and password (≥ 12 characters).
-- No email service yet: the inviter copies the link. 🟡 Send invitation emails automatically.
+- Invitations are emailed through Gmail when it is configured (✅, not yet tried with a real account); the link is always shown so it can be copied. 🟡 A production email service.
 
-### Decided on 4 December 2026 (not built yet)
+### Decided on 4 December 2026 (invitations by email are built; support access is not)
 - Platform admins manage accounts, organizations and project lists. Opening a customer's work needs support access that the customer's owner grants: time-limited and logged (§5.5).
 - A platform admin can invite by email only. The invited person names their organization when registering and becomes its owner.
 - Inviting an email that already has an account gives that person an additional organization after they sign in.
@@ -41,6 +41,7 @@ Invitation rules (✅ built):
 |---|---|
 | List all organizations with plan, member count, pending invitations, created date | ✅ |
 | Create organization for a customer + owner invitation | ✅ |
+| Invite a person by email to start their own organization; list, search, filter by status, resend, revoke | ✅ |
 | Organization detail page: members, projects, AI employees, usage, invoices, audit trail | 🟡 |
 | Change plan, trial end date, and per-organization limit overrides | 🟡 |
 | Resend or withdraw the owner invitation; invite an additional owner | 🟡 |
@@ -104,9 +105,9 @@ Invitation rules (✅ built):
 | | **Change a member's role**, **remove a member** | 🟡 |
 | | **Transfer ownership** | 🟡 |
 | Roles | owner > admin > member > viewer (matrix in [12 §2](12-security-requirements.md)) | ✅ enforced in API |
-| Projects | Create (admin+) | ✅ API · 🟡 UI |
-| AI employees | Create, edit, pause, fire, rehire | ✅ API · 🟡 connect UI |
-| Budgets & usage | Organization and per-employee monthly budgets, usage dashboard | ⬜ |
+| Projects | Create (admin+) | ✅ |
+| AI employees | Create, edit, pause, fire, rehire | ✅ |
+| Budgets & usage | Per-employee monthly budgets and a daily run limit per organization; organization budget and usage dashboard not built | 🟡 partly |
 | Security | Require 2FA for members, session length, allowed email domains for invitations | ⬜ |
 | Audit log | Organization activity: member changes, role changes, tool grants, approvals | ⬜ |
 | Data | Export all organization data; request deletion | ⬜ |
@@ -151,10 +152,11 @@ Invitation rules (✅ built):
 
 | Table / column | Purpose | Status |
 |---|---|---|
-| `invitations` (hashed token, role, expiry, accepted/revoked) | Invitations | ✅ |
+| `invitations` (hashed token, role, expiry, accepted/revoked) | Invitations into an organization | ✅ |
+| `platform_invitations` (email, hashed token, expiry, accepted/revoked, created organization) | Invitations to start an organization | ✅ |
 | `platform_admins (user_id, role, created_by)` | Replace `PLATFORM_ADMIN_EMAILS` | ✅ |
-| `users.disabled_at`, `users.disabled_reason` | Disable accounts | 🟡 |
-| `organizations.status` (`active`/`suspended`/`pending_deletion`), `suspended_at`, `suspension_reason` | Suspension | 🟡 |
+| `users.disabled_at`, `users.disabled_reason` | Disable accounts | 🟡 columns exist, not enforced |
+| `organizations.status`, `suspended_at`, `suspension_reason` | Suspension | 🟡 columns exist, not enforced |
 | `admin_audit_log` (append-only) | Platform admin actions | ✅ |
 | `plans`, `organization_limits` | Plans and overrides | ⬜ |
 | `terms_versions`, `terms_acceptances` | Terms of service | ⬜ |
@@ -177,6 +179,10 @@ POST   /api/v1/invitations/:token/accept         (public; creates account or use
 GET    /api/v1/admin/organizations               (platform admin)
 POST   /api/v1/admin/organizations               (platform admin)
 GET    /api/v1/me                                → adds isPlatformAdmin
+GET    /api/v1/admin/invitations                 ?status&q&before&limit (platform admin)
+POST   /api/v1/admin/invitations                 { email } (platform admin)
+POST   /api/v1/admin/invitations/:id/resend · DELETE /api/v1/admin/invitations/:id
+POST   /api/v1/invitations/:token/accept         also takes { organizationName } for these
 GET    /api/v1/admin/platform-admins             (platform admin)
 POST   /api/v1/admin/platform-admins             { email, role } (super admin)
 DELETE /api/v1/admin/platform-admins/:userId     (super admin)
@@ -198,11 +204,25 @@ POST   /api/v1/access-requests                   (public, rate-limited)
 
 ## 8. Delivery phases
 
+### Current plan: users and organizations (accepted 4 December 2026)
+One pull request per step. Permissions are defined in code (no permission tables yet), `memberships` is the organization member table, and records are deactivated or archived rather than deleted.
+
+| Step | Scope | State |
+|---|---|---|
+| 1 | Platform admins in the database, status fields, admin audit log, first dashboard | ✅ merged |
+| 2 | Invite by email to start an organization | ✅ merged |
+| 3 | Change roles, remove members, keep at least one owner, edit and archive projects | 🟡 next |
+| 4 | Enforce suspension of users and organizations (sessions and AI runs) | ⬜ |
+| 5 | Full platform dashboard: users, invitations, organizations, projects, logs, search and pages, overview, settings | ⬜ |
+| 6 | Customer dashboard: overview and organization settings | ⬜ |
+
+### Longer-term phases
+
 | Phase | Scope | Depends on |
 |---|---|---|
 | **A — Invite-only onboarding** ✅ | Sign-up switch, invitations, accept page, Members page (list + invite), platform admin: create customer + list | — |
-| **B — Member and user management** 🟡 | Change role, remove member, transfer ownership, last-owner rule; admin users list, disable/enable, sign out everywhere; `platform_admins` table; admin audit log | A |
-| **C — Email and access requests** 🟡 | Email service (invitations, password reset, verification); request-access form and waitlist review in admin | A |
+| **B — Member and user management** 🟡 partly (`platform_admins` and audit log done) | Change role, remove member, transfer ownership, last-owner rule; admin users list, disable/enable, sign out everywhere; `platform_admins` table; admin audit log | A |
+| **C — Email and access requests** 🟡 partly (Gmail invitations done) | Email service (invitations, password reset, verification); request-access form and waitlist review in admin | A |
 | **D — Customer lifecycle** ⬜ | Organization detail page, suspend/reactivate, deletion with grace period, export | B |
 | **E — Plans, limits, terms** ⬜ | Plan catalogue and overrides, limit enforcement, terms versions and acceptance, DPA | D |
 | **F — Billing and open sign-up** ⬜ | Stripe, trials, failed-payment flow, usage dashboard and margins, then `SIGNUP_MODE=open` | C, E |

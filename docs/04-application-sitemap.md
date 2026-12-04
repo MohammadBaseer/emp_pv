@@ -57,6 +57,8 @@ flowchart TD
 
 ## Route table (Next.js App Router)
 
+Routes that exist today besides the project pages: `/login`, `/signup`, `/invite/[token]`, `/start` (opens or sets up a workspace), `/admin` (platform admin), `/p/[projectId]/members` and `/p/[projectId]/model`. A page existing does not mean it is connected to the API (see [13](13-development-roadmap.md)).
+
 | Route | Page | Status |
 |---|---|---|
 | `/login`, `/signup`, `/forgot-password`, `/reset-password/[token]`, `/verify-email/[token]` | Auth | 🔵 |

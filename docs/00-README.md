@@ -27,6 +27,10 @@
 
 Diagrams are Mermaid; they render on GitHub/GitLab and in VS Code with a Mermaid preview extension.
 
+## Plan and current state
+
+Documents 01–16 are the original blueprint: they describe the intended product, much of which is not built yet. For what exists today, see the status table in [13](13-development-roadmap.md), the "Built so far" notes in [09](09-database-schema.md), [10](10-ai-employee-architecture.md), [11](11-api-endpoints.md) and [12](12-security-requirements.md), and the statuses in [17](17-admin-controls-and-access.md).
+
 ## Key findings from the screenshots
 
 1. **The reference is a presentation demo**, not a production system: its own footer says activity is simulated and edits are stored in the browser. It shows the *intended experience*; the back end in this blueprint is designed from scratch.
