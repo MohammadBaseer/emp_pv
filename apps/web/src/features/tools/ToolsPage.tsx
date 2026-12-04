@@ -4,6 +4,8 @@ import { useState } from "react";
 import { AppTile, ConfirmDialog, PageHeader, toast } from "@/components/ui";
 import { plural } from "@/lib/format";
 import { actions, useAppState } from "@/lib/store";
+import { isDemo } from "@/lib/workspace";
+import { GitHubTool } from "./GitHubTool";
 
 export function ToolsPage() {
   const state = useAppState();
@@ -40,6 +42,15 @@ export function ToolsPage() {
       </div>
     </div>
   );
+
+  if (!isDemo(state.project.id)) {
+    return (
+      <>
+        <PageHeader crumb={`${state.project.name} / Tools`} title="Tools" subtitle="Connect apps once, then choose what each employee may do. Nothing changes outside Crew without approval." />
+        <GitHubTool />
+      </>
+    );
+  }
 
   return (
     <>

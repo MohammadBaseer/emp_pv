@@ -21,3 +21,6 @@ playwright/.cache/
 .env.example
 # Certificates
 *.crt
+
+# Private keys
+*.pem

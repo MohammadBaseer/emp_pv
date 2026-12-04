@@ -1,5 +1,5 @@
 // Throwaway API for the web end-to-end tests: in-memory database, one seeded user.
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { citext } from "@electric-sql/pglite/contrib/citext";
@@ -20,14 +20,38 @@ const auth = createAuth({
 });
 await seedUser(auth);
 const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+const repo = (id: number, name: string, isPrivate: boolean) => ({
+  id, name, full_name: `acme/${name}`, owner: { login: "acme" }, private: isPrivate, description: `The ${name} code`, default_branch: "main", has_issues: true,
+});
+const repos = { repositories: [repo(1, "web", true), repo(2, "docs", false)] };
+function pretendGitHub(url: string, method?: string): unknown {
+  const at = url.replace(/\?.*$/, "");
+  if (at.endsWith("/conversions")) {
+    return { id: 1, slug: "crew-test", client_id: "test-client", client_secret: "not-a-secret", pem: privateKey };
+  }
+  if (at.endsWith("/login/oauth/access_token")) return { access_token: "pretend" };
+  if (at.endsWith("/user/installations")) return { installations: [{ id: 7, account: { login: "acme", avatar_url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" } }] };
+  if (at.endsWith("/repositories")) return repos;
+  if (at.endsWith("/access_tokens")) return { token: "pretend" };
+  if (at.endsWith("/branches")) return [{ name: "main" }, { name: "develop" }];
+  if (at.endsWith("/issues")) return method === "POST" ? { html_url: "https://github.com/acme/web/issues/1" } : [];
+  return {};
+}
 createApp({
   auth,
   db,
+  secret: randomBytes(32).toString("hex"),
+  // A pretend GitHub: no request leaves the machine. The browser test sets up the app itself.
+  githubFetch: async (url, init) => new Response(JSON.stringify(pretendGitHub(String(url), init?.method))),
   llm: { model: "fake", generate: async ({ prompt }) => {
     // Slow enough for the browser test to see the employee working.
     await new Promise((resolve) => setTimeout(resolve, 6000));
     if (prompt.startsWith("Task: Split the launch")) {
       return { text: "", toolCalls: [{ name: "propose_subtasks", args: { subtasks: [{ title: "Draft the announcement" }] } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Report the bug")) {
+      return { text: "", toolCalls: [{ name: "propose_github_issue", args: { title: "Login button does nothing", body: "Steps to reproduce" } }], inputTokens: 1, outputTokens: 1 };
     }
     return { text: "Here is the finished release plan.", inputTokens: 1, outputTokens: 1 };
   } },

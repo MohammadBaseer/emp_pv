@@ -2,6 +2,7 @@ import { databaseConfig } from "@crew/db";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { createGemini } from "./llm.js";
+import { createGmailMailer } from "./mailer.js";
 import { createApp, SIGNUP_MODES, type SignupMode } from "./app.js";
 import { createAuth } from "./auth.js";
 
@@ -35,7 +36,12 @@ const platformAdminEmails = (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",")
 
 const dailyRunLimit = process.env.DAILY_RUN_LIMIT ? Number(process.env.DAILY_RUN_LIMIT) : undefined;
 if (dailyRunLimit !== undefined && !(Number.isInteger(dailyRunLimit) && dailyRunLimit >= 0)) throw new Error("DAILY_RUN_LIMIT must be a whole number, 0 or more");
-const app = createApp({ dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
+
+const { EMAIL_USER, EMAIL_PASS } = process.env;
+if (!EMAIL_USER !== !EMAIL_PASS) console.warn("WARNING: email is off; set both EMAIL_USER and EMAIL_PASS");
+const mailer = EMAIL_USER && EMAIL_PASS ? createGmailMailer(EMAIL_USER, EMAIL_PASS) : undefined;
+
+const app = createApp({ mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
 // Picks up runs that were waiting or interrupted when the API last stopped.
 app.locals.worker?.start();
 const server = app.listen(port, (error?: Error) => {

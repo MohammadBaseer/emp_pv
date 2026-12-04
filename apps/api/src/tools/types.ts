@@ -1,0 +1,66 @@
+// What every tool an AI employee can use must provide. Runs, the worker and approvals only know this
+// shape, so a new tool is one new module and one line in app.ts.
+import { schema, withOrg } from "@crew/db";
+import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
+import type { z } from "zod";
+import type { Tool, ToolCall } from "../llm.js";
+
+export type Tx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];
+export type Approval = typeof schema.approvals.$inferSelect;
+export type Payload = Approval["payload"];
+/** What a tool needs to remember between starting a run and finishing it. Saved with the run: no secrets. */
+export type Settings = Record<string, string>;
+
+/** Why an approval cannot be carried out. Nothing has changed. */
+export interface Refusal {
+  status: number;
+  code: string;
+  message: string;
+}
+
+/** Work outside Crew. It runs after the decision is saved, because it cannot be rolled back. */
+export interface ExternalAction {
+  /** Starts the error codes: `<service>_failed` and `<service>_unsure`. */
+  service: string;
+  /** Added to the message when it may or may not have happened. */
+  unsureHint: string;
+  /** Returns a link to what was created. Throws ActionError. */
+  run(): Promise<string>;
+}
+
+export class ActionError extends Error {
+  constructor(
+    message: string,
+    /** True when the action may have happened, so it must not be repeated. */
+    readonly unsure = false,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * A tool never changes anything when the model calls it: the call becomes a request a person decides.
+ * `Value` is what was read from the model.
+ */
+export interface AgentTool<Value = unknown> {
+  /** What the model is told. `definition.name` is also the stored approval action. */
+  definition: Tool;
+  /** The field of the decision body that replaces what was proposed, and its rules. */
+  edit: { field: keyof Payload; schema: z.ZodType };
+  /** The lowest role that may approve or reject what this tool asks for. */
+  approver: "member" | "admin";
+  /** Whether this run gets the tool; undefined when it does not. */
+  offer(tx: Tx, who: { orgId: string; employeeId: string }): Promise<{ settings: Settings; instruction: string } | undefined>;
+  /** False when the settings give information only, so the model is not given the function. */
+  callable?(settings: Settings): boolean;
+  /** Information for the prompt, fetched just before the model is called. */
+  context?(settings: Settings, who: { orgId: string; employeeId: string }): Promise<string | undefined>;
+  /** Reads the model's calls. Its output is not trusted. */
+  read(calls: ToolCall[]): Value | undefined;
+  /** The request to store for a person to decide. */
+  request(value: Value, settings: Settings): { summary: string; payload: Payload } | undefined;
+  /** What is stored when a person edits the proposal. */
+  edited(payload: Payload, edit: unknown): Payload;
+  /** Called inside the decision's transaction. Internal changes happen here; outside work is returned. */
+  approve(tx: Tx, context: { approval: Approval; payload: Payload; userId: string }): Promise<Refusal | ExternalAction | undefined>;
+}

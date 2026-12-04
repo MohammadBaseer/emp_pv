@@ -19,7 +19,7 @@ export function AdminPage() {
   const [ownerEmail, setOwnerEmail] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState<{ name: string; email: string; url: string } | null>(null);
+  const [created, setCreated] = useState<{ name: string; email: string; url: string; emailed: boolean } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -46,8 +46,8 @@ export function AdminPage() {
     setBusy(true);
     setError("");
     try {
-      const r = await api<{ name: string; invitation: { email: string; url: string } }>("/admin/organizations", "POST", { name: name.trim(), slug, ownerEmail: ownerEmail.trim() });
-      setCreated({ name: r.name, email: r.invitation.email, url: r.invitation.url });
+      const r = await api<{ name: string; invitation: { email: string; url: string; emailed: boolean } }>("/admin/organizations", "POST", { name: name.trim(), slug, ownerEmail: ownerEmail.trim() });
+      setCreated({ name: r.name, email: r.invitation.email, url: r.invitation.url, emailed: r.invitation.emailed });
     } catch (e) {
       return setError(e instanceof ApiError && e.status === 409 ? "That web name is taken. Choose another." : (e as Error).message);
     } finally {
@@ -99,7 +99,7 @@ export function AdminPage() {
           </form>
           {created && (
             <div className="card card-pad" style={{ background: "var(--primary-50)", boxShadow: "none" }} data-testid="owner-invite-link">
-              <div className="small" style={{ marginBottom: 6 }}><strong>{created.name}</strong> is ready. Send this link to <strong>{created.email}</strong>. It works once and expires in 7 days.</div>
+              <div className="small" style={{ marginBottom: 6 }}><strong>{created.name}</strong> is ready. {created.emailed ? <>Emailed to <strong>{created.email}</strong>. You can also send the link yourself.</> : <>Send this link to <strong>{created.email}</strong>.</>} It works once and expires in 7 days.</div>
               <input aria-label="Owner invitation link" className="input mono" readOnly value={created.url} onFocus={(e) => e.target.select()} />
               <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => void navigator.clipboard.writeText(created.url).then(() => toast("Link copied"), () => toast("Copy failed", "error"))}><LuCopy /> Copy link</button>
             </div>

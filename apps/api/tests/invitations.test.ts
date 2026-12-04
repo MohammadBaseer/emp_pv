@@ -197,3 +197,40 @@ describe("organization invitations", () => {
     expect(foreign.status).toBe(403);
   });
 });
+
+describe("invitation email", () => {
+  it("emails the link when a mailer is set, and keeps the invitation if sending fails", async () => {
+    const sent: { to: string; subject: string; text: string }[] = [];
+    let broken = false;
+    const mailing = createApp({
+      auth, db, allowedOrigins: [origin], webOrigin, platformAdminEmails: ["mailadmin@platform.test"],
+      mailer: async (message) => {
+        if (broken) throw new Error("Invalid login");
+        sent.push(message);
+      },
+    });
+    const pw = password();
+    await auth.api.signUpEmail({ body: { name: "M", email: "mailadmin@platform.test", password: pw } });
+    const agent = request.agent(mailing);
+    await agent.post("/api/auth/sign-in/email").set("origin", origin).send({ email: "mailadmin@platform.test", password: pw }).expect(200);
+
+    const customer = await agent.post("/api/v1/admin/organizations").send({ name: "Mail Co", slug: "mail-co", ownerEmail: "boss@mail.test" });
+    expect(customer.body.invitation.emailed).toBe(true);
+    expect(sent[0]).toMatchObject({ to: "boss@mail.test", subject: "You are invited to Mail Co on Crew" });
+    expect(sent[0]!.text).toContain(customer.body.invitation.url);
+
+    const own = (await agent.post("/api/v1/orgs").send({ name: "Own Co", slug: "own-co" })).body.id;
+    const invited = await agent.post(`/api/v1/orgs/${own}/invitations`).send({ email: "kim@mail.test" });
+    expect(invited.body).toMatchObject({ emailed: true, role: "member" });
+    expect(sent[1]!.text).toContain(invited.body.url);
+    // Another organization's admin cannot make Crew send anything for this one.
+    expect((await outsider.post(`/api/v1/orgs/${own}/invitations`).send({ email: "spam@mail.test" })).status).toBe(404);
+    expect(sent).toHaveLength(2);
+
+    broken = true;
+    const failed = await agent.post(`/api/v1/orgs/${own}/invitations`).send({ email: "lee@mail.test" });
+    expect(failed.status).toBe(201);
+    expect(failed.body.emailed).toBe(false);
+    expect((await request(mailing).get(`/api/v1/invitations/${tokenOf(failed.body.url)}`)).status).toBe(200);
+  });
+});

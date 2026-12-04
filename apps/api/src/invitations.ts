@@ -7,6 +7,7 @@ import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import type { Auth } from "./auth.js";
 import { sendError } from "./http.js";
+import type { Mailer } from "./mailer.js";
 import { isDuplicate, parse, requireRole, type Db } from "./organizations.js";
 
 const { invitations, memberships, organizations, users } = schema;
@@ -34,6 +35,8 @@ export interface InvitationOptions {
   webOrigin: string;
   /** Lower-case emails of platform administrators. */
   platformAdminEmails: string[];
+  /** Absent when email is not set up; the inviter then shares the link. */
+  mailer?: Mailer;
 }
 
 /** Creates an invitation (replacing any pending one for the same email) and returns its link token. */
@@ -56,9 +59,30 @@ const pending = () => and(isNull(invitations.acceptedAt), isNull(invitations.rev
 export const isPlatformAdmin = (emails: string[], userEmail: string) => emails.includes(userEmail.toLowerCase());
 
 /** Signed-in routes: organization invitations and members, and platform administration. */
-export function invitationRoutes(db: Db, { webOrigin, platformAdminEmails }: InvitationOptions) {
+export function invitationRoutes(db: Db, { webOrigin, platformAdminEmails, mailer }: InvitationOptions) {
   const router = Router();
   const link = (token: string) => `${webOrigin}/invite/${token}`;
+  /** True when the invitation was handed to the mail server. A failure never loses the invitation. */
+  const send = async (to: string, organization: string, role: Role, url: string) => {
+    if (!mailer) return false;
+    try {
+      await mailer({
+        to,
+        subject: `You are invited to ${organization} on Crew`,
+        text: [
+          `You have been invited to join ${organization} on Crew with the role "${role}".`,
+          `Open this link to accept. It works once and expires in ${INVITATION_DAYS} days:`,
+          url,
+          "If you did not expect this, you can ignore this email.",
+        ].join("\n\n"),
+      });
+      return true;
+    } catch (error) {
+      // The message only: the link must not reach the log.
+      console.warn("Invitation email could not be sent:", (error as Error).message);
+      return false;
+    }
+  };
 
   router.get("/orgs/:orgId/members", requireRole(db, "viewer"), async (req, res) => {
     const orgId = req.params.orgId as string;
@@ -97,12 +121,14 @@ export function invitationRoutes(db: Db, { webOrigin, platformAdminEmails }: Inv
         .innerJoin(users, eq(users.id, memberships.userId))
         .where(and(eq(memberships.organizationId, orgId), eq(users.email, input.email)));
       if (member) return null;
-      return invite(tx, orgId, input.email, input.role, res.locals.user.id);
+      const [organization] = await tx.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
+      return { ...(await invite(tx, orgId, input.email, input.role, res.locals.user.id)), organization: organization!.name };
     });
     if (!result) return sendError(res, 409, "conflict", "That person is already a member");
-    const { token, ...invitation } = result;
-    // No email service yet: the inviter shares the link. It is only shown once.
-    res.status(201).json({ ...invitation, url: link(token) });
+    const { token, organization, ...invitation } = result;
+    // Sent after the transaction. The link is also returned, only this once, in case the email does not arrive.
+    const url = link(token);
+    res.status(201).json({ ...invitation, url, emailed: await send(invitation.email, organization, invitation.role, url) });
   });
 
   router.delete("/orgs/:orgId/invitations/:id", requireRole(db, "admin"), async (req, res) => {
@@ -151,7 +177,9 @@ export function invitationRoutes(db: Db, { webOrigin, platformAdminEmails }: Inv
         return invite(tx, id, input.ownerEmail, "owner", res.locals.user.id);
       });
       const { token, ...invitation } = result;
-      res.status(201).json({ id, name: input.name, slug: input.slug, invitation: { ...invitation, url: link(token) } });
+      const url = link(token);
+      const emailed = await send(invitation.email, input.name, invitation.role, url);
+      res.status(201).json({ id, name: input.name, slug: input.slug, invitation: { ...invitation, url, emailed } });
     } catch (error) {
       if (isDuplicate(error)) return sendError(res, 409, "conflict", "That slug is taken");
       throw error;

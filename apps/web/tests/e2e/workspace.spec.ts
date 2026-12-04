@@ -125,12 +125,66 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByTestId("column-backlog")).toContainText("Tell the team");
   await page.getByTestId("task-2").click();
   await expect(page.getByTestId("subtasks")).toContainText("Draft the announcement");
+
+  // GitHub is set up and connected with buttons. github.com is replaced by pages that send the browser straight back.
+  const bounce = (to: string) => ({ contentType: "text/html", body: `<script>location.replace(${JSON.stringify(to)})</script>` });
+  await page.route("https://github.com/settings/apps/new**", (route) => {
+    const state = new URL(route.request().url()).searchParams.get("state")!;
+    return route.fulfill(bounce(`${new URL(base).origin}/api/v1/github/app-created?code=c&state=${encodeURIComponent(state)}`));
+  });
+  await page.route("https://github.com/login/oauth/authorize**", (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    return route.fulfill(bounce(`${asked.get("redirect_uri")}?code=c&state=${encodeURIComponent(asked.get("state")!)}`));
+  });
+  await page.goto(`${base}/tools`);
+  await page.getByRole("button", { name: "Set up GitHub" }).click();
+  await expect(page.getByTestId("github-tool")).toContainText("GitHub is set up");
+  await page.getByRole("button", { name: "Connect GitHub" }).click();
+  await expect(page.getByTestId("github-tool")).toContainText("GitHub authorized");
+  await page.getByLabel("Search repositories").fill("web");
+  await expect(page.getByTestId("repo-picker")).not.toContainText("acme/docs");
+  await page.getByRole("checkbox", { name: "acme/web" }).check();
+  await page.getByLabel("Branch for acme/web").selectOption("develop");
+  await page.getByRole("button", { name: "Save selection" }).click();
+  await expect(page.getByTestId("github-repo-acme/web")).toContainText("Private");
+  await expect(page.getByLabel("Branch for acme/web")).toHaveValue("develop");
+  await page.getByLabel("Branch for acme/web").selectOption("main");
+  await expect(page.getByText("Branch saved")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Branch for acme/web")).toHaveValue("main");
+  await expect(page.getByTestId("github-tool")).toContainText("Last synced");
+  await page.getByRole("button", { name: "Check connection" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "allows every" })).toBeVisible();
+
+  // Each employee gets its own level of access, shown on its tab and in the list.
+  await page.getByLabel("GitHub access for Robin").selectOption("read");
+  await expect(page.getByTestId("github-access-Robin")).toContainText("Reads open issues in acme/web");
+  await page.getByLabel("GitHub access for Robin").selectOption("write");
+  await expect(page.getByTestId("github-access-Robin")).toContainText("Reads and drafts issues in acme/web");
+  await page.goto(`${profile.split("?")[0]}?tab=tools`);
+  await expect(page.getByLabel("GitHub access for Robin")).toHaveValue("write");
+  await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "GitHub: read and write" })).toBeVisible();
+
+  // A drafted issue is created only after approval.
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Report the bug");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Report the bug").click();
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 20_000 });
+  await expect(page.getByLabel("Issue title for acme/web")).toHaveValue("Login button does nothing");
+  await expect(page.getByTestId("approval-card")).toContainText("created by the Crew app");
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByRole("link", { name: "Open on GitHub" })).toBeVisible();
   await page.goto(profile);
 
   // The project's model can be chosen, and models are marked free or paid.
   await page.goto(`${base}/model`);
   await expect(page.getByTestId("model-gemini-3.8-flash")).toContainText("Free");
-  await expect(page.getByTestId("runs-today")).toHaveText("3 of 50 runs used today");
+  await expect(page.getByTestId("runs-today")).toHaveText("4 of 50 runs used today");
   await expect(page.getByTestId("model-gemini-4-neon")).toContainText("Paid");
   await page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" }).click();
   await expect(page.getByTestId("active-model")).toHaveText("Gemini 3.5 Flash-Lite");

@@ -29,6 +29,11 @@ Invitation rules (✅ built):
 - An existing account must **sign in as the invited email** to accept; a new person sets name and password (≥ 12 characters).
 - No email service yet: the inviter copies the link. 🟡 Send invitation emails automatically.
 
+### Decided on 4 December 2026 (not built yet)
+- Platform admins manage accounts, organizations and project lists. Opening a customer's work needs support access that the customer's owner grants: time-limited and logged (§5.5).
+- A platform admin can invite by email only. The invited person names their organization when registering and becomes its owner.
+- Inviting an email that already has an account gives that person an additional organization after they sign in.
+
 ## 3. Platform admin panel (`/admin`)
 
 ### 3.1 Customers (organizations)

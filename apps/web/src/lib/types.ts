@@ -159,6 +159,12 @@ export interface Approval {
   toolName: string;
   summary: string;
   payload: string;
+  /** Set on requests to create a GitHub issue; `payload` is then its body. */
+  issue?: { repo: string; title: string };
+  /** False when this person's role may not decide. */
+  canDecide?: boolean;
+  /** Link to what was created. */
+  resultUrl?: string;
   status: ApprovalStatus;
   createdAt: number;
   decidedAt?: number;
