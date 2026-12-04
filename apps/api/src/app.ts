@@ -21,6 +21,7 @@ import { jobDescriptionRoutes } from "./job-descriptions.js";
 import type { Mailer } from "./mailer.js";
 import { createPlatform, platformRoutes } from "./platform.js";
 import { invitationRoutes, publicInvitationRoutes } from "./invitations.js";
+import { memberRoutes } from "./members.js";
 import { listMemberships, organizationRoutes, type Db } from "./organizations.js";
 
 export interface AppOptions {
@@ -97,6 +98,7 @@ export function createApp({
       res.json({ id, email, name, isPlatformAdmin: !!platformRole, platformRole: platformRole ?? null, organizations: await listMemberships(db, id) });
     });
     api.use(organizationRoutes(db));
+    api.use(memberRoutes(db));
     api.use(employeeRoutes(db));
     api.use(jobDescriptionRoutes(db));
     api.use(taskRoutes(db));

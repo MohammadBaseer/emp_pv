@@ -67,6 +67,9 @@ export function approvalRoutes(db: Db, registry: ToolRegistry) {
 
       const body = input as Record<string, unknown> & typeof input;
       const approved = body.decision === "approve";
+      const [project] = await tx.select({ archivedAt: projects.archivedAt }).from(projects).where(eq(projects.id, approval.projectId));
+      // Rejecting changes nothing, so it stays possible.
+      if (approved && project?.archivedAt) return () => sendError(res, 409, "conflict", "This project is archived. Restore it first.");
       const tool = registry.get(approval.action);
       if (!tool) return () => sendError(res, 409, "conflict", "This kind of request is no longer supported");
       if (registry.all.some((other) => other.edit.field !== tool.edit.field && body[other.edit.field] !== undefined)) {

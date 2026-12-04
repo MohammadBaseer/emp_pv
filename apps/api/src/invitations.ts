@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Auth } from "./auth.js";
 import { sendError } from "./http.js";
 import type { Mailer } from "./mailer.js";
+import { recordInOrg } from "./org-log.js";
 import { record, type Platform } from "./platform.js";
 import { isDuplicate, parse, requireRole, type Db } from "./organizations.js";
 
@@ -389,7 +390,12 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
         .where(and(eq(invitations.id, invitation.id), pending()))
         .returning({ id: invitations.id });
       if (!claimed.length) return false;
-      await tx.insert(memberships).values({ organizationId: invitation.organizationId!, userId, role: invitation.role }).onConflictDoNothing();
+      const added = await tx.insert(memberships).values({ organizationId: invitation.organizationId!, userId, role: invitation.role }).onConflictDoNothing().returning({ userId: memberships.userId });
+      if (added.length) {
+        await recordInOrg(tx, invitation.organizationId!, { id: userId, email: invitation.email }, {
+          action: "member.joined", targetType: "member", targetId: userId, details: { email: invitation.email, to: invitation.role },
+        });
+      }
       return true;
     });
     if (!joined) return sendError(res, 410, "invitation_used", "This invitation has already been used");

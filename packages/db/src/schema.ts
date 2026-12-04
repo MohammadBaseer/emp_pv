@@ -476,3 +476,21 @@ export const platformInvitations = pgTable(
   },
   (t) => [index().on(t.createdAt), index().on(t.email)],
 );
+
+// What people did inside an organization: member and project changes. Rows can be added and read, never
+// changed. No foreign keys, so that an entry outlives what it names.
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    actorUserId: uuid("actor_user_id").notNull(),
+    actorEmail: text("actor_email").notNull(),
+    action: text("action").notNull(),
+    targetType: text("target_type").notNull(),
+    targetId: text("target_id").notNull(),
+    details: jsonb("details").$type<Record<string, string>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.organizationId, t.createdAt)],
+);

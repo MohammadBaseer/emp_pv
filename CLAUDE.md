@@ -39,6 +39,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - Invitation email is sent through Gmail when `EMAIL_USER` and `EMAIL_PASS` are set (`apps/api/src/mailer.ts`); the link is still shown. Not yet tried with a real account.
 - Platform admins: `platform_admins` table plus `PLATFORM_ADMIN_EMAILS` (always super admins), and an append-only `admin_audit_log` (`apps/api/src/platform.ts`; `/admin` has tabs for customers, platform admins and the log). User and organization status columns exist but nothing enforces them yet.
 - Invitations to start a new organization (`platform_invitations`, `/admin` > Invitations).
+- Member roles and removal (`apps/api/src/members.ts`, at least one owner always), project rename/archive/restore, and an append-only organization `audit_log`.
 
 ## Not done yet
 

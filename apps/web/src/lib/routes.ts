@@ -19,4 +19,5 @@ export const routes = {
   knowledge: (p: string) => `/p/${p}/knowledge`,
   model: (p: string) => `/p/${p}/model`,
   members: (p: string) => `/p/${p}/members`,
+  projects: (p: string) => `/p/${p}/projects`,
 };

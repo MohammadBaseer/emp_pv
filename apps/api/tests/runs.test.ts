@@ -55,12 +55,18 @@ describe("agent runs", () => {
     await alice.post(`${org}/job-description-versions/${version}/submit`);
     await alice.post(`${org}/job-description-versions/${version}/approve`);
 
+    // An archived project does no new work.
+    await alice.patch(`${org}/projects/${project}`).send({ archived: true }).expect(200);
+    expect((await alice.post(`${url}/runs`)).body.error.message).toContain("archived");
+    await alice.patch(`${org}/projects/${project}`).send({ archived: false }).expect(200);
+
     // While the model is busy, the run is listed as active.
     let finish!: () => void;
     generate.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ text: "Done: the plan", inputTokens: 10, outputTokens: 5 }); }));
     const activeUrl = `${org}/projects/${project}/active-runs`;
     expect((await alice.post(`${url}/runs`)).status).toBe(202);
     await vi.waitFor(() => expect(finish).toBeDefined());
+    expect((await alice.patch(`${org}/projects/${project}`).send({ archived: true })).status).toBe(409); // still working
     expect((await alice.get(activeUrl)).body.data).toMatchObject([{ taskId: task.id, employeeId: employee.id }]);
     finish();
     await vi.waitFor(async () => expect(await status()).toBe("needs_review"));

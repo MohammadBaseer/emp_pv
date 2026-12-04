@@ -102,14 +102,14 @@ Invitation rules (✅ built):
 |---|---|---|
 | Members | List members with roles | ✅ |
 | | Invite (link), withdraw invitation, see pending invitations | ✅ |
-| | **Change a member's role**, **remove a member** | 🟡 |
-| | **Transfer ownership** | 🟡 |
+| | **Change a member's role**, **remove a member**, leave | ✅ |
+| | **Transfer ownership** | ✅ make someone else an owner, then change your own role (no separate action) |
 | Roles | owner > admin > member > viewer (matrix in [12 §2](12-security-requirements.md)) | ✅ enforced in API |
-| Projects | Create (admin+) | ✅ |
+| Projects | Create, rename, archive and restore (admin+) | ✅ |
 | AI employees | Create, edit, pause, fire, rehire | ✅ |
 | Budgets & usage | Per-employee monthly budgets and a daily run limit per organization; organization budget and usage dashboard not built | 🟡 partly |
 | Security | Require 2FA for members, session length, allowed email domains for invitations | ⬜ |
-| Audit log | Organization activity: member changes, role changes, tool grants, approvals | ⬜ |
+| Audit log | Organization activity: member changes, role changes, tool grants, approvals | 🟡 member and project changes are recorded; no screen yet, tool grants and approvals not recorded |
 | Data | Export all organization data; request deletion | ⬜ |
 | Billing | Plan, invoices, payment method (owners only) | ⬜ |
 
@@ -148,12 +148,17 @@ Invitation rules (✅ built):
 3. **Support access**: the customer's owner grants time-limited access (e.g. 24 hours) for a support case; every action during that time is audited and visible to the customer.
 4. All admin actions are audit-logged and the log cannot be edited.
 
+Archived projects (✅): hidden from the project list; no new runs, and approvals can only be rejected; a project with a working run cannot be archived. Other edits through the API are not blocked yet.
+
+Removing or demoting a member (✅) withdraws the open invitation links they may no longer create; removal also unassigns their tasks.
+
 ## 6. Data model additions
 
 | Table / column | Purpose | Status |
 |---|---|---|
 | `invitations` (hashed token, role, expiry, accepted/revoked) | Invitations into an organization | ✅ |
 | `platform_invitations` (email, hashed token, expiry, accepted/revoked, created organization) | Invitations to start an organization | ✅ |
+| `audit_log` (append-only, per organization) | Member and project changes | ✅ |
 | `platform_admins (user_id, role, created_by)` | Replace `PLATFORM_ADMIN_EMAILS` | ✅ |
 | `users.disabled_at`, `users.disabled_reason` | Disable accounts | 🟡 columns exist, not enforced |
 | `organizations.status`, `suspended_at`, `suspension_reason` | Suspension | 🟡 columns exist, not enforced |
@@ -169,6 +174,9 @@ All customer tables keep `organization_id` + row-level security. Platform-admin 
 
 ✅ built in this phase:
 ```
+PATCH  /api/v1/orgs/:orgId/members/:userId       { role } (admin+; anything about owners needs an owner)
+DELETE /api/v1/orgs/:orgId/members/:userId       (admin+, or yourself to leave)
+PATCH  /api/v1/orgs/:orgId/projects/:projectId   { name?, archived? } (admin+)
 GET    /api/v1/auth-config                       → { signupMode }
 GET    /api/v1/orgs/:orgId/members               (viewer+)
 GET    /api/v1/orgs/:orgId/invitations           (admin+)
@@ -191,9 +199,6 @@ GET    /api/v1/admin/audit-log                   ?organizationId&before&limit (p
 
 🟡 next:
 ```
-PATCH  /api/v1/orgs/:orgId/members/:userId       { role }          (admin+, owner rules §5.2)
-DELETE /api/v1/orgs/:orgId/members/:userId                         (admin+, or self to leave)
-POST   /api/v1/orgs/:orgId/transfer-ownership    { userId }        (owner)
 GET    /api/v1/admin/organizations/:id
 PATCH  /api/v1/admin/organizations/:id           { plan, trialEndsAt, limits }
 POST   /api/v1/admin/organizations/:id/suspend   { reason } · /reactivate
@@ -211,8 +216,8 @@ One pull request per step. Permissions are defined in code (no permission tables
 |---|---|---|
 | 1 | Platform admins in the database, status fields, admin audit log, first dashboard | ✅ merged |
 | 2 | Invite by email to start an organization | ✅ merged |
-| 3 | Change roles, remove members, keep at least one owner, edit and archive projects | 🟡 next |
-| 4 | Enforce suspension of users and organizations (sessions and AI runs) | ⬜ |
+| 3 | Change roles, remove members, keep at least one owner, rename and archive projects | ✅ merged |
+| 4 | Enforce suspension of users and organizations (sessions and AI runs) | 🟡 next |
 | 5 | Full platform dashboard: users, invitations, organizations, projects, logs, search and pages, overview, settings | ⬜ |
 | 6 | Customer dashboard: overview and organization settings | ⬜ |
 

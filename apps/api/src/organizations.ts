@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { schema, withOrg, withUser } from "@crew/db";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
+import { recordInOrg } from "./org-log.js";
 
 export type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
-const { memberships, organizations, projects } = schema;
+const { memberships, organizations, projects, taskRuns, tasks } = schema;
 const ROLES = ["viewer", "member", "admin", "owner"] as const;
 type Role = (typeof ROLES)[number];
 
@@ -20,6 +21,9 @@ const newProject = z.object({
   name: z.string().trim().min(1).max(100),
   key: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{1,9}$/),
 });
+
+const projectChange = z.strictObject({ name: z.string().trim().min(1).max(100).optional(), archived: z.boolean().optional() })
+  .refine((change) => change.name !== undefined || change.archived !== undefined, "Nothing to change");
 
 export const isDuplicate = (error: unknown) => (error as { cause?: { code?: string } })?.cause?.code === "23505";
 
@@ -88,7 +92,7 @@ export function organizationRoutes(db: Db) {
     res.json({ ...org, role: res.locals.role });
   });
 
-  const projectFields = { id: projects.id, name: projects.name, key: projects.key };
+  const projectFields = { id: projects.id, name: projects.name, key: projects.key, archivedAt: projects.archivedAt };
 
   router.get("/orgs/:orgId/projects", requireRole(db, "viewer"), async (req, res) => {
     const orgId = req.params.orgId as string;
@@ -111,6 +115,41 @@ export function organizationRoutes(db: Db) {
       if (isDuplicate(error)) return sendError(res, 409, "conflict", "That project key is taken");
       throw error;
     }
+  });
+
+  // Rename, archive or restore. The key stays, because task numbers are shown with it.
+  router.patch("/orgs/:orgId/projects/:projectId", requireRole(db, "admin"), async (req, res) => {
+    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+    const input = parse(res, projectChange, req.body);
+    if (!input) return;
+    const missing = () => sendError(res, 404, "not_found", "Project not found");
+    if (!z.uuid().safeParse(projectId).success) return missing();
+    const respond = await withOrg(db, orgId, async (tx) => {
+      // The lock run starts take, so that a run cannot begin while its project is being archived.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
+      const own = and(eq(projects.id, projectId), eq(projects.organizationId, orgId));
+      const [before] = await tx.select(projectFields).from(projects).where(own);
+      if (!before) return missing;
+      const archive = input.archived === true && !before.archivedAt;
+      const restore = input.archived === false && !!before.archivedAt;
+      const rename = input.name !== undefined && input.name !== before.name;
+      if (archive) {
+        const [running] = await tx.select({ id: taskRuns.id }).from(taskRuns)
+          .innerJoin(tasks, eq(tasks.id, taskRuns.taskId))
+          .where(and(eq(taskRuns.organizationId, orgId), eq(tasks.projectId, projectId), eq(taskRuns.status, "running"))).limit(1);
+        if (running) return () => sendError(res, 409, "conflict", "An AI employee is still working in this project. Wait or cancel the run first.");
+      }
+      if (!archive && !restore && !rename) return () => res.json(before);
+      const [project] = await tx.update(projects)
+        .set({ ...(rename ? { name: input.name } : {}), ...(archive ? { archivedAt: new Date() } : {}), ...(restore ? { archivedAt: null } : {}) })
+        .where(own).returning(projectFields);
+      const log = (action: string, details: Record<string, string>) =>
+        recordInOrg(tx, orgId, res.locals.user, { action, targetType: "project", targetId: projectId, details });
+      if (rename) await log("project.renamed", { from: before.name, to: project!.name });
+      if (archive || restore) await log(archive ? "project.archived" : "project.restored", { name: project!.name });
+      return () => res.json(project);
+    });
+    respond();
   });
 
   return router;

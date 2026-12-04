@@ -9,7 +9,7 @@ The schema in `packages/db/src/schema.ts` and its migrations are the source of t
 | Area | Tables |
 |---|---|
 | Login (Better Auth, global) | `users`, `sessions`, `accounts`, `verifications` |
-| Tenancy | `organizations`, `memberships`, `projects`, `invitations` |
+| Tenancy | `organizations`, `memberships`, `projects`, `invitations`, `audit_log` (append-only) |
 | Employees and work | `job_descriptions`, `job_description_versions`, `ai_employees`, `tasks`, `task_comments`, `task_runs`, `run_jobs`, `approvals`, `usage_records` |
 | GitHub | `github_app`, `github_connections`, `github_repositories`, `github_access` |
 | Platform | `platform_admins`, `admin_audit_log` (append-only), `platform_invitations` (invitations to start an organization) |
