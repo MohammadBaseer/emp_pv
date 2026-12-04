@@ -19,7 +19,8 @@ import { employeeRoutes } from "./employees.js";
 import { checkOrigin, requireUser, sendError } from "./http.js";
 import { jobDescriptionRoutes } from "./job-descriptions.js";
 import type { Mailer } from "./mailer.js";
-import { invitationRoutes, isPlatformAdmin, publicInvitationRoutes } from "./invitations.js";
+import { createPlatform, platformRoutes } from "./platform.js";
+import { invitationRoutes, publicInvitationRoutes } from "./invitations.js";
 import { listMemberships, organizationRoutes, type Db } from "./organizations.js";
 
 export interface AppOptions {
@@ -87,11 +88,13 @@ export function createApp({
   if (auth && db) {
     app.use("/api/v1", checkOrigin(allowedOrigins), publicInvitationRoutes(db, { auth }));
 
+    const platform = createPlatform(db, adminEmails);
     const api = express.Router();
     api.use(checkOrigin(allowedOrigins), requireUser(auth));
     api.get("/me", async (_req, res) => {
       const { id, email, name } = res.locals.user;
-      res.json({ id, email, name, isPlatformAdmin: isPlatformAdmin(adminEmails, email), organizations: await listMemberships(db, id) });
+      const platformRole = await platform.roleOf({ id, email });
+      res.json({ id, email, name, isPlatformAdmin: !!platformRole, platformRole: platformRole ?? null, organizations: await listMemberships(db, id) });
     });
     api.use(organizationRoutes(db));
     api.use(employeeRoutes(db));
@@ -109,11 +112,12 @@ export function createApp({
     api.use(runRoutes(db, tools, llm, dailyRunLimit, worker));
     api.use(githubRoutes(db, provider));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
-    api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platformAdminEmails: adminEmails }));
+    api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));
     api.use(approvalRoutes(db, tools));
     api.use(usageRoutes(db, dailyRunLimit));
     api.use(modelRoutes(db, llm));
-    api.use(invitationRoutes(db, { auth, webOrigin, platformAdminEmails: adminEmails, mailer }));
+    api.use(invitationRoutes(db, { auth, webOrigin, platform, mailer }));
+    api.use(platformRoutes(db, platform));
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
     app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin|github)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
   }

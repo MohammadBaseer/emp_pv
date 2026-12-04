@@ -9,6 +9,9 @@ const updatedAt = () => timestamptz("updated_at").notNull().defaultNow().$onUpda
 
 export const orgRole = pgEnum("org_role", ["owner", "admin", "member", "viewer"]);
 
+export const organizationStatus = pgEnum("organization_status", ["active", "suspended", "archived"]);
+export const platformRole = pgEnum("platform_role", ["super_admin", "admin"]);
+
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: citext("email").notNull().unique(),
@@ -16,6 +19,9 @@ export const users = pgTable("users", {
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("avatar_url"),
   twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+  /** Set = the account is disabled. Not enforced yet. */
+  disabledAt: timestamptz("disabled_at"),
+  disabledReason: text("disabled_reason"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -25,6 +31,10 @@ export const organizations = pgTable("organizations", {
   name: text("name").notNull(),
   slug: citext("slug").notNull().unique(),
   plan: text("plan").notNull().default("starter"),
+  /** Only "active" is used until suspension is built. */
+  status: organizationStatus("status").notNull().default("active"),
+  suspendedAt: timestamptz("suspended_at"),
+  suspensionReason: text("suspension_reason"),
   settings: jsonb("settings").notNull().default({}),
   createdAt: createdAt(),
 });
@@ -420,4 +430,31 @@ export const runJobs = pgTable(
     lockedUntil: timestamptz("locked_until"),
   },
   (t) => [index().on(t.availableAt)],
+);
+
+// People who run the platform. Not tenant data. PLATFORM_ADMIN_EMAILS adds super admins on top, so that
+// there is always a first one.
+export const platformAdmins = pgTable("platform_admins", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  role: platformRole("role").notNull().default("admin"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+// What platform admins did. Rows can be added and read, never changed. No foreign keys, so that an entry
+// outlives the user or organization it names.
+export const adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actorUserId: uuid("actor_user_id").notNull(),
+    actorEmail: text("actor_email").notNull(),
+    action: text("action").notNull(),
+    organizationId: uuid("organization_id"),
+    targetType: text("target_type").notNull(),
+    targetId: text("target_id"),
+    details: jsonb("details").$type<Record<string, string>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.createdAt), index().on(t.organizationId)],
 );

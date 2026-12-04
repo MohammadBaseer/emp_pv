@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Auth } from "./auth.js";
 import { sendError } from "./http.js";
 import type { Mailer } from "./mailer.js";
+import { record, type Platform } from "./platform.js";
 import { isDuplicate, parse, requireRole, type Db } from "./organizations.js";
 
 const { invitations, memberships, organizations, users } = schema;
@@ -33,8 +34,7 @@ export interface InvitationOptions {
   auth: Auth;
   /** Base URL of the web app, used to build invitation links. */
   webOrigin: string;
-  /** Lower-case emails of platform administrators. */
-  platformAdminEmails: string[];
+  platform: Platform;
   /** Absent when email is not set up; the inviter then shares the link. */
   mailer?: Mailer;
 }
@@ -56,10 +56,8 @@ async function invite(tx: Tx, organizationId: string, emailAddress: string, role
 
 const pending = () => and(isNull(invitations.acceptedAt), isNull(invitations.revokedAt), gt(invitations.expiresAt, new Date()));
 
-export const isPlatformAdmin = (emails: string[], userEmail: string) => emails.includes(userEmail.toLowerCase());
-
 /** Signed-in routes: organization invitations and members, and platform administration. */
-export function invitationRoutes(db: Db, { webOrigin, platformAdminEmails, mailer }: InvitationOptions) {
+export function invitationRoutes(db: Db, { webOrigin, platform, mailer }: InvitationOptions) {
   const router = Router();
   const link = (token: string) => `${webOrigin}/invite/${token}`;
   /** True when the invitation was handed to the mail server. A failure never loses the invitation. */
@@ -147,8 +145,8 @@ export function invitationRoutes(db: Db, { webOrigin, platformAdminEmails, maile
   });
 
   // ---- Platform administration: hidden (404) from everyone else ----
-  const requirePlatformAdmin: RequestHandler = (_req, res, next) => {
-    if (!isPlatformAdmin(platformAdminEmails, res.locals.user.email)) return sendError(res, 404, "not_found", "Route not found");
+  const requirePlatformAdmin: RequestHandler = async (_req, res, next) => {
+    if (!(await platform.roleOf(res.locals.user))) return sendError(res, 404, "not_found", "Route not found");
     next();
   };
 
@@ -174,6 +172,7 @@ export function invitationRoutes(db: Db, { webOrigin, platformAdminEmails, maile
     try {
       const result = await withOrg(db, id, async (tx) => {
         await tx.insert(organizations).values({ id, name: input.name, slug: input.slug });
+        await record(tx, res.locals.user, { action: "organization.created", targetType: "organization", targetId: id, organizationId: id, details: { name: input.name, ownerEmail: input.ownerEmail } });
         return invite(tx, id, input.ownerEmail, "owner", res.locals.user.id);
       });
       const { token, ...invitation } = result;

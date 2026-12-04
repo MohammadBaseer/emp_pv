@@ -8,8 +8,8 @@ import { z } from "zod";
 import { createGitHubApp, type createState, type GitHubApp, type GitHubAppConfig } from "./github-app.js";
 import type { GitHub, Vault } from "./github.js";
 import { sendError } from "./http.js";
-import { isPlatformAdmin } from "./invitations.js";
 import { parse, type Db } from "./organizations.js";
+import { record, type Platform } from "./platform.js";
 
 const { githubApp: stored } = schema;
 
@@ -49,16 +49,16 @@ const request = z.strictObject({
 const created = z.object({ id: z.number(), slug: z.string().min(1), client_id: z.string().min(1), client_secret: z.string().min(1), pem: z.string().min(1) });
 
 export function githubSetupRoutes(db: Db, options: {
-  provider: AppProvider; vault?: Vault; state?: ReturnType<typeof createState>; fetcher?: typeof fetch; web: string; platformAdminEmails: string[];
+  provider: AppProvider; vault?: Vault; state?: ReturnType<typeof createState>; fetcher?: typeof fetch; web: string; platform: Platform;
 }) {
-  const { provider, vault, state, fetcher = fetch, web, platformAdminEmails } = options;
+  const { provider, vault, state, fetcher = fetch, web, platform } = options;
   const router = Router();
-  const allowed = (res: Response) => isPlatformAdmin(platformAdminEmails, res.locals.user.email);
+  const allowed = async (res: Response) => !!(await platform.roleOf(res.locals.user));
   const hidden = (res: Response) => sendError(res, 404, "not_found", "Route not found");
 
   // Returns the form the browser submits to GitHub.
   router.post("/admin/github-app", async (req, res) => {
-    if (!allowed(res)) return hidden(res);
+    if (!(await allowed(res))) return hidden(res);
     const input = parse(res, request, req.body ?? {});
     if (!input) return;
     if (!vault || !state) return sendError(res, 503, "not_configured", "The server cannot store secrets. Set BETTER_AUTH_SECRET.");
@@ -86,7 +86,7 @@ export function githubSetupRoutes(db: Db, options: {
     const back = (outcome: string) => res.redirect(`${web}${from?.projectId ? `/p/${from.projectId}/tools` : "/start"}?github=${outcome}`);
     const code = typeof req.query.code === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(req.query.code) ? req.query.code : undefined;
     // A state made for connecting a project has an organization and does not count here.
-    if (!vault || !from || from.orgId || from.userId !== res.locals.user.id || !allowed(res) || !code) return back("invalid");
+    if (!vault || !from || from.orgId || from.userId !== res.locals.user.id || !(await allowed(res)) || !code) return back("invalid");
     const answer = await fetcher(`https://api.github.com/app-manifests/${code}/conversions`, {
       method: "POST",
       headers: { accept: "application/vnd.github+json", "user-agent": "crew-app", "x-github-api-version": "2022-11-28" },
@@ -101,14 +101,22 @@ export function githubSetupRoutes(db: Db, options: {
       privateKeyEncrypted: vault.seal(app.data.pem, sealedAs("key")),
     };
     // Replaces keys that can no longer be read, for example after the server secret changed.
-    await db.insert(stored).values(values).onConflictDoUpdate({ target: stored.id, set: values });
+    await db.transaction(async (tx) => {
+      await tx.insert(stored).values(values).onConflictDoUpdate({ target: stored.id, set: values });
+      await record(tx, res.locals.user, { action: "github_app.created", targetType: "github_app", details: { slug: values.slug } });
+    });
     back("app_ready");
   });
 
-  // Forgets the app, for example after it was deleted on GitHub.
+  // Forgets the app, for example after it was deleted on GitHub. It stops GitHub for everyone.
   router.delete("/admin/github-app", async (_req, res) => {
-    if (!allowed(res)) return hidden(res);
-    await db.delete(stored);
+    const role = await platform.roleOf(res.locals.user);
+    if (!role) return hidden(res);
+    if (role !== "super_admin") return sendError(res, 403, "forbidden", "Only a super admin can do this");
+    await db.transaction(async (tx) => {
+      await tx.delete(stored);
+      await record(tx, res.locals.user, { action: "github_app.removed", targetType: "github_app" });
+    });
     res.status(204).end();
   });
 

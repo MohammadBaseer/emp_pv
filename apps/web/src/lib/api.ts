@@ -21,11 +21,13 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
 
 export type OrgRole = "owner" | "admin" | "member" | "viewer";
 
+export type PlatformRole = "super_admin" | "admin";
 export interface Me {
   id: string;
   email: string;
   name: string;
   isPlatformAdmin: boolean;
+  platformRole?: PlatformRole | null;
   organizations: { id: string; name: string; slug: string; role: OrgRole }[];
 }
 

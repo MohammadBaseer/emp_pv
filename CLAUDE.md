@@ -42,6 +42,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - Next for runs: more outside tools, continuing a run after approval, evals.
 - Activity, tools and integrations, chat, memory, knowledge
 - Invitation email is sent through Gmail when `EMAIL_USER` and `EMAIL_PASS` are set (`apps/api/src/mailer.ts`); the link is still shown. Not yet tried with a real account.
+- Platform admins: `platform_admins` table plus `PLATFORM_ADMIN_EMAILS` (always super admins), and an append-only `admin_audit_log` (`apps/api/src/platform.ts`; `/admin` has tabs for customers, platform admins and the log). User and organization status columns exist but nothing enforces them yet.
 - Production email service, email verification, password reset, Google sign-in, 2FA
 - Admin phases B to G (`docs/17-admin-controls-and-access.md`)
 - Production deployment and billing

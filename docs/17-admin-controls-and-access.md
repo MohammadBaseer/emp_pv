@@ -90,9 +90,9 @@ Invitation rules (✅ built):
 |---|---|
 | Sign-up mode (invite-only / open) | ✅ env variable · 🟡 switch in the admin UI |
 | "Request access" form + waitlist for invite-only phase | 🟡 |
-| Platform admins managed in the database (add/remove, roles: super admin, support, billing) instead of `PLATFORM_ADMIN_EMAILS` | 🟡 |
+| Platform admins managed in the database (add/remove, roles: super admin, support, billing) instead of `PLATFORM_ADMIN_EMAILS` | ✅ |
 | Platform admins must use 2FA | 🟡 |
-| **Admin audit log**: every admin action (who, what, which customer, when, IP), read-only, exportable | 🟡 |
+| **Admin audit log**: every admin action (who, what, which customer, when, IP), read-only, exportable | ✅ (no IP address or export yet) |
 | System-wide announcement banner (maintenance, incidents) | ⬜ |
 
 ## 4. Organization admin controls (customer side)
@@ -152,10 +152,10 @@ Invitation rules (✅ built):
 | Table / column | Purpose | Status |
 |---|---|---|
 | `invitations` (hashed token, role, expiry, accepted/revoked) | Invitations | ✅ |
-| `platform_admins (user_id, role, created_by)` | Replace `PLATFORM_ADMIN_EMAILS` | 🟡 |
+| `platform_admins (user_id, role, created_by)` | Replace `PLATFORM_ADMIN_EMAILS` | ✅ |
 | `users.disabled_at`, `users.disabled_reason` | Disable accounts | 🟡 |
 | `organizations.status` (`active`/`suspended`/`pending_deletion`), `suspended_at`, `suspension_reason` | Suspension | 🟡 |
-| `admin_audit_log` (append-only) | Platform admin actions | 🟡 |
+| `admin_audit_log` (append-only) | Platform admin actions | ✅ |
 | `plans`, `organization_limits` | Plans and overrides | ⬜ |
 | `terms_versions`, `terms_acceptances` | Terms of service | ⬜ |
 | `support_access_grants (organization_id, granted_by, expires_at)` | Support access | ⬜ |
@@ -177,6 +177,10 @@ POST   /api/v1/invitations/:token/accept         (public; creates account or use
 GET    /api/v1/admin/organizations               (platform admin)
 POST   /api/v1/admin/organizations               (platform admin)
 GET    /api/v1/me                                → adds isPlatformAdmin
+GET    /api/v1/admin/platform-admins             (platform admin)
+POST   /api/v1/admin/platform-admins             { email, role } (super admin)
+DELETE /api/v1/admin/platform-admins/:userId     (super admin)
+GET    /api/v1/admin/audit-log                   ?organizationId&before&limit (platform admin)
 ```
 
 🟡 next:
@@ -189,7 +193,6 @@ PATCH  /api/v1/admin/organizations/:id           { plan, trialEndsAt, limits }
 POST   /api/v1/admin/organizations/:id/suspend   { reason } · /reactivate
 GET    /api/v1/admin/users?q=
 POST   /api/v1/admin/users/:id/disable · /enable · /sign-out-everywhere
-GET    /api/v1/admin/audit-log
 POST   /api/v1/access-requests                   (public, rate-limited)
 ```
 

@@ -6,12 +6,22 @@ import { LuArrowLeft, LuBuilding2, LuCopy, LuShieldCheck } from "react-icons/lu"
 import { EmptyState, PageHeader, Toaster, toast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { api, ApiError, slugify, type Me } from "@/lib/api";
+import { AuditLog } from "./AuditLog";
+import { PlatformAdmins } from "./PlatformAdmins";
+
+const TABS = {
+  customers: { label: "Customers", subtitle: "Create an organization for a new customer and send its owner the invitation link." },
+  admins: { label: "Platform admins", subtitle: "The people who help you run the platform. This gives no access to customers' work." },
+  log: { label: "Audit log", subtitle: "What platform admins did. Entries cannot be edited or deleted." },
+};
+type Tab = keyof typeof TABS;
 
 interface Org { id: string; name: string; slug: string; plan: string; createdAt: string; members: number; pendingInvitations: number }
 
-/** Platform administration: create customer organizations and see all of them. */
+/** Platform administration: customer organizations, platform admins and the audit log. */
 export function AdminPage() {
   const [me, setMe] = useState<Me | null | "error">(null);
+  const [tab, setTab] = useState<Tab>("customers");
   const [orgs, setOrgs] = useState<Org[]>([]);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -65,8 +75,15 @@ export function AdminPage() {
   return (
     <div className="content" style={{ margin: "0 auto" }}>
       <Link href="/" className="btn btn-secondary" style={{ marginBottom: 24 }}><LuArrowLeft /> Back to the app</Link>
-      <PageHeader crumb="Platform admin" title="Customers" subtitle="Create an organization for a new customer and send its owner the invitation link." />
-      <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) 380px", alignItems: "start" }}>
+      <PageHeader crumb="Platform admin" title={TABS[tab].label} subtitle={TABS[tab].subtitle} />
+      <div className="tabs" role="tablist" aria-label="Platform sections">
+        {(Object.keys(TABS) as Tab[]).map((key) => (
+          <button key={key} className="tab" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{TABS[key].label}</button>
+        ))}
+      </div>
+      {tab === "admins" && <PlatformAdmins me={me} />}
+      {tab === "log" && <AuditLog />}
+      {tab === "customers" && <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) 380px", alignItems: "start" }}>
         <section className="card" aria-label="Organizations">
           {orgs.length === 0 ? <EmptyState icon={<LuBuilding2 />} title="No customers yet" body="Create the first organization on the right." /> : (
             <table className="table">
@@ -105,7 +122,7 @@ export function AdminPage() {
             </div>
           )}
         </section>
-      </div>
+      </div>}
       <Toaster />
     </div>
   );

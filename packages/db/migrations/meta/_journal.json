@@ -246,6 +246,20 @@
       "when": 1796377216769,
       "tag": "0034_github_per_project_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796414049710,
+      "tag": "0035_platform_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796414052712,
+      "tag": "0036_platform_admin_rls",
+      "breakpoints": true
     }
   ]
 }
