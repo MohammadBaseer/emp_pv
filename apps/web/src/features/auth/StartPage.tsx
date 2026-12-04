@@ -24,8 +24,11 @@ export function StartPage() {
       ({ me, projects }) => {
         if (cancelled) return;
         const last = localStorage.getItem(LAST_PROJECT_KEY);
-        if (projects.length) router.replace(routes.team((projects.find((p) => p.id === last) ?? projects[0]).id));
-        else setSetup({ org: me.organizations[0] });
+        // After accepting an invitation, `?org=` names the organization to open.
+        const wanted = me.organizations.find((o) => o.id === new URLSearchParams(window.location.search).get("org"));
+        const choices = wanted ? projects.filter((p) => p.org.id === wanted.id) : projects;
+        if (choices.length) router.replace(routes.team((choices.find((p) => p.id === last) ?? choices[0]).id));
+        else setSetup({ org: wanted ?? me.organizations[0] });
       },
       (e: Error) => !cancelled && setError(e.message),
     );

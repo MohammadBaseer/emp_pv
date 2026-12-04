@@ -23,7 +23,7 @@ async function acceptAsNewUser(page: Page, url: string, name: string, orgName: s
   await page.getByLabel("Repeat password").fill(password);
   await page.getByRole("button", { name: "Create account and join" }).click();
   // The start page opens the organization's project, or asks for a first one.
-  await expect(page).toHaveURL(/\/(start|p\/[0-9a-f-]{36}\/team)$/);
+  await expect(page).toHaveURL(/\/(start(\?org=[0-9a-f-]{36})?|p\/[0-9a-f-]{36}\/team)$/);
 }
 
 /** The new owner of an empty organization names its first project on the start page. */
@@ -102,6 +102,43 @@ test("platform admin onboards a customer, who then invites a colleague", async (
   await expect(appAlert(colleague)).toHaveText("This invitation has already been used");
   await colleague.goto("/admin");
   await expect(colleague.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+});
+
+test("a person invited by email names their own organization, and the invitation can be resent", async ({ page, browser }) => {
+  const suffix = randomBytes(4).toString("hex");
+  const email = `founder-${suffix}@example.test`;
+  const orgName = `Studio ${suffix}`;
+
+  await page.goto("/admin");
+  await page.getByRole("tab", { name: "Invitations" }).click();
+  await page.getByLabel("Their email").fill(email);
+  await page.getByRole("button", { name: "Send invitation" }).click();
+  const link = page.getByLabel("New owner invitation link");
+  const first = await link.inputValue();
+  const row = page.getByTestId("platform-invitation-row").filter({ hasText: email });
+  await expect(row).toContainText("Pending");
+  await row.getByRole("button", { name: `Resend invitation to ${email}` }).click();
+  await expect(link).not.toHaveValue(first);
+  const second = await link.inputValue();
+
+  const person = await signedOut(browser);
+  await person.goto(first);
+  await expect(appAlert(person)).toContainText("not valid");
+  await person.goto(second);
+  await expect(person.getByRole("heading", { level: 1 })).toHaveText("Create your organization");
+  await person.getByLabel("Your name").fill("Fran Founder");
+  const password = randomBytes(12).toString("hex");
+  await person.getByLabel("Choose a password").fill(password);
+  await person.getByLabel("Repeat password").fill(password);
+  await person.getByRole("button", { name: "Create account and organization" }).click();
+  await expect(appAlert(person)).toHaveText("Name your organization.");
+  await person.getByLabel("Organization name").fill(orgName);
+  await person.getByRole("button", { name: "Create account and organization" }).click();
+  await createFirstProject(person, orgName);
+
+  await page.getByLabel("Filter by status").selectOption("accepted");
+  await expect(row).toContainText("Accepted");
+  await expect(row).toContainText(orgName);
 });
 
 test("owners can withdraw an invitation", async ({ page, browser }) => {

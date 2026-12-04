@@ -92,3 +92,85 @@ describe("platform administration", () => {
     expect((await client.query("select 1 from admin_audit_log")).rows).toHaveLength(0);
   }, 60_000);
 });
+
+describe("invitations to start an organization", () => {
+  it("creates the organization when accepted, once, and can be resent and withdrawn", async () => {
+    const root = request.agent(app);
+    const pw = randomBytes(12).toString("hex");
+    await auth.api.signUpEmail({ body: { name: "Second root", email: "second@platform.test", password: pw } });
+    await client.exec("RESET ROLE");
+    await client.query("insert into platform_admins (user_id, role) select id, 'admin' from users where email = 'second@platform.test'");
+    await client.exec("SET ROLE crew_app");
+    await root.post("/api/auth/sign-in/email").set("origin", origin).send({ email: "second@platform.test", password: pw }).expect(200);
+    const customer = await account("plain@customer.test");
+    await customer.post("/api/v1/orgs").send({ name: "Plain", slug: "plain" }).expect(201);
+
+    const invite = (email: string) => root.post("/api/v1/admin/invitations").send({ email });
+    const tokenOf = (url: string) => url.split("/invite/")[1]!;
+    const accept = (token: string, body: object, who = request.agent(app)) =>
+      who.post(`/api/v1/invitations/${token}/accept`).set("origin", origin).send(body);
+
+    // Owning an organization gives no right to invite to the platform.
+    for (const attempt of [
+      customer.get("/api/v1/admin/invitations"), customer.post("/api/v1/admin/invitations").send({ email: "x@y.test" }),
+      customer.post("/api/v1/admin/invitations/00000000-0000-0000-0000-000000000000/resend"),
+      customer.delete("/api/v1/admin/invitations/00000000-0000-0000-0000-000000000000"),
+    ]) {
+      expect((await attempt).status).toBe(404);
+    }
+    expect((await invite("not-an-email")).status).toBe(400);
+
+    const first = (await invite("New.Person@Fresh.test")).body;
+    expect(first).toMatchObject({ email: "new.person@fresh.test", status: "pending", emailed: false });
+    const seen = await request(app).get(`/api/v1/invitations/${tokenOf(first.url)}`);
+    expect(seen.body).toMatchObject({ organization: null, role: "owner", accountExists: false });
+
+    // Resending replaces the link.
+    const again = (await root.post(`/api/v1/admin/invitations/${first.id}/resend`).expect(200)).body;
+    expect((await request(app).get(`/api/v1/invitations/${tokenOf(first.url)}`)).status).toBe(404);
+    const token = tokenOf(again.url);
+
+    // An organization name is required, and nothing is created without it.
+    const password = randomBytes(12).toString("hex");
+    expect((await accept(token, { name: "New", password })).status).toBe(400);
+    expect((await request(app).get(`/api/v1/invitations/${token}`)).body.accountExists).toBe(false);
+    const person = request.agent(app);
+    const done = await accept(token, { name: "New", password, organizationName: "Fresh Ideas" }, person);
+    expect(done.body).toMatchObject({ role: "owner", organization: { name: "Fresh Ideas" } });
+    expect((await person.get("/api/v1/me")).body.organizations).toEqual([expect.objectContaining({ id: done.body.organization.id, role: "owner" })]);
+    expect((await accept(token, { organizationName: "Again" }, person)).status).toBe(410);
+    expect((await root.post(`/api/v1/admin/invitations/${first.id}/resend`)).status).toBe(409);
+    expect((await root.delete(`/api/v1/admin/invitations/${first.id}`)).status).toBe(404);
+    // The platform admin did not join it.
+    expect((await root.get(`/api/v1/orgs/${done.body.organization.id}/projects`)).status).toBe(404);
+
+    // An existing account must be signed in as that address, and gets an additional organization.
+    const extra = (await invite("plain@customer.test")).body;
+    expect((await accept(tokenOf(extra.url), { organizationName: "Second" })).status).toBe(401);
+    expect((await accept(tokenOf(extra.url), { organizationName: "Second" }, person)).status).toBe(403);
+    expect((await accept(tokenOf(extra.url), {}, customer)).status).toBe(400);
+    await accept(tokenOf(extra.url), { organizationName: "Second" }, customer).expect(200);
+    expect((await customer.get("/api/v1/me")).body.organizations).toHaveLength(2);
+
+    // Withdrawn and expired links do not work.
+    const gone = (await invite("gone@fresh.test")).body;
+    await root.delete(`/api/v1/admin/invitations/${gone.id}`).expect(204);
+    expect((await accept(tokenOf(gone.url), { name: "G", password, organizationName: "G" })).status).toBe(410);
+    const late = (await invite("late@fresh.test")).body;
+    await client.exec("RESET ROLE");
+    await client.query("update platform_invitations set expires_at = now() - interval '1 minute' where id = $1", [late.id]);
+    await client.exec("SET ROLE crew_app");
+    expect((await accept(tokenOf(late.url), { name: "L", password, organizationName: "L" })).body.error.code).toBe("invitation_expired");
+
+    const list = async (query: object) => (await root.get("/api/v1/admin/invitations").query(query)).body.data.map((i: { email: string }) => i.email);
+    expect(await list({ status: "accepted" })).toEqual(["plain@customer.test", "new.person@fresh.test"]);
+    expect(await list({ status: "expired" })).toEqual(["late@fresh.test"]);
+    expect(await list({ status: "revoked" })).toEqual(["gone@fresh.test"]);
+    expect(await list({ status: "pending" })).toEqual([]);
+    expect(await list({ q: "FRESH" })).toHaveLength(3);
+    expect(await list({ q: "%" })).toEqual([]);
+
+    // Without a link or the admin setting, the table shows nothing.
+    expect((await client.query("select 1 from platform_invitations")).rows).toHaveLength(0);
+  }, 60_000);
+});

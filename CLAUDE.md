@@ -30,19 +30,20 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - Email and password login, invite-only onboarding, invitations, Members page, platform admin
 - API: organizations, projects, employees, job descriptions (versions and approval), tasks (board, assignment, comments)
 - Web connected to the API: organizations, projects, employees, job descriptions, Kanban
-
-## Not done yet
-
 - First agent run is on `main` (`apps/api/src/runs.ts`, provider in `llm.ts`, Google Gemini via `GEMINI_API_KEY`). Tests use a fake model.
 - Daily run limit per organization (`DAILY_RUN_LIMIT`) and monthly employee budgets: `apps/api/src/usage.ts`.
 - Runs are queued in PostgreSQL (`run_jobs`, `apps/api/src/worker.ts`): retries, cancel, resume after restart.
 - Tool registry (`apps/api/src/tools/`): each tool is one module implementing `AgentTool` (`types.ts`) and is listed once in `app.ts`; runs, the worker and approvals know only that interface.
 - Approvals (`apps/api/src/approvals.ts`): tools `propose_subtasks` and `propose_github_issue` change nothing until a person approves; outside actions need an admin or owner. Autonomy levels are not applied yet; it always asks.
 - GitHub: a platform admin creates the server's GitHub App with a button (`github-setup.ts`, manifest flow, keys encrypted in the database, no env variables). An admin connects each project once (`github-app.ts`) and gives each employee read (open issues are added to the prompt) or write (may also draft issues) access (`github.ts`). Not yet tried against real GitHub.
-- Next for runs: more outside tools, continuing a run after approval, evals.
-- Activity, tools and integrations, chat, memory, knowledge
 - Invitation email is sent through Gmail when `EMAIL_USER` and `EMAIL_PASS` are set (`apps/api/src/mailer.ts`); the link is still shown. Not yet tried with a real account.
 - Platform admins: `platform_admins` table plus `PLATFORM_ADMIN_EMAILS` (always super admins), and an append-only `admin_audit_log` (`apps/api/src/platform.ts`; `/admin` has tabs for customers, platform admins and the log). User and organization status columns exist but nothing enforces them yet.
+- Invitations to start a new organization (`platform_invitations`, `/admin` > Invitations).
+
+## Not done yet
+
+- Next for runs: more outside tools, continuing a run after approval, evals.
+- Activity, tools and integrations, chat, memory, knowledge
 - Production email service, email verification, password reset, Google sign-in, 2FA
 - Admin phases B to G (`docs/17-admin-controls-and-access.md`)
 - Production deployment and billing

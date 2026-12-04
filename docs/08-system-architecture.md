@@ -1,5 +1,7 @@
 # 08 — System Architecture
 
+> **Today:** the diagram is the target design. The running system is the web app, one API process (which also runs the queue worker) and PostgreSQL. There is no Redis, BullMQ, Socket.IO or object storage yet: runs are queued in PostgreSQL and the board updates by polling.
+
 ## 1. High-level diagram
 
 ```mermaid

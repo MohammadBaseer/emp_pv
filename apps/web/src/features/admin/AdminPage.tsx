@@ -7,10 +7,12 @@ import { EmptyState, PageHeader, Toaster, toast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { api, ApiError, slugify, type Me } from "@/lib/api";
 import { AuditLog } from "./AuditLog";
+import { Invitations } from "./Invitations";
 import { PlatformAdmins } from "./PlatformAdmins";
 
 const TABS = {
   customers: { label: "Customers", subtitle: "Create an organization for a new customer and send its owner the invitation link." },
+  invitations: { label: "Invitations", subtitle: "Invite someone by email. They create and name their own organization." },
   admins: { label: "Platform admins", subtitle: "The people who help you run the platform. This gives no access to customers' work." },
   log: { label: "Audit log", subtitle: "What platform admins did. Entries cannot be edited or deleted." },
 };
@@ -81,6 +83,7 @@ export function AdminPage() {
           <button key={key} className="tab" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{TABS[key].label}</button>
         ))}
       </div>
+      {tab === "invitations" && <Invitations />}
       {tab === "admins" && <PlatformAdmins me={me} />}
       {tab === "log" && <AuditLog />}
       {tab === "customers" && <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) 380px", alignItems: "start" }}>

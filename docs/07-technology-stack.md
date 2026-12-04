@@ -5,6 +5,8 @@
 **Language rule:** all application, package, script and test code is TypeScript with `strict` enabled. No hand-written JavaScript source; compiled output (`.next/`, `dist/`) is not committed.
 Everything else is chosen to fit those three and keep the number of moving parts small.
 
+> **Today:** this is the recommended target. Differences so far: a PostgreSQL job queue instead of Redis and BullMQ, Google Gemini as the only model provider, and direct GitHub API calls instead of MCP.
+
 ## 1. Summary table
 
 | Concern | Choice | Why it fits |

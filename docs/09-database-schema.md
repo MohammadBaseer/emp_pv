@@ -2,6 +2,18 @@
 
 Conventions: `uuid` primary keys (`gen_random_uuid()` or UUIDv7 from the app), `timestamptz` everywhere, `created_at/updated_at` on all tables (omitted below for brevity unless meaningful), soft-delete via `deleted_at` where users expect recovery, `organization_id` on every tenant row with **RLS**. Extensions: `pgcrypto`, `vector`, `pg_trgm`, `citext`.
 
+## Built so far
+
+The schema in `packages/db/src/schema.ts` and its migrations are the source of truth; the DDL below is the target design and differs in places.
+
+| Area | Tables |
+|---|---|
+| Login (Better Auth, global) | `users`, `sessions`, `accounts`, `verifications` |
+| Tenancy | `organizations`, `memberships`, `projects`, `invitations` |
+| Employees and work | `job_descriptions`, `job_description_versions`, `ai_employees`, `tasks`, `task_comments`, `task_runs`, `run_jobs`, `approvals`, `usage_records` |
+| GitHub | `github_app`, `github_connections`, `github_repositories`, `github_access` |
+| Platform | `platform_admins`, `admin_audit_log` (append-only), `platform_invitations` (invitations to start an organization) |
+
 ## 1. ER diagram (core)
 
 ```mermaid
