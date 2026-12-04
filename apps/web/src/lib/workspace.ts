@@ -77,9 +77,11 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
 }
 
 interface Subtask { title: string; description?: string }
+interface Proposal { subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string } }
 interface ApiApproval {
   id: string; taskId: string; runId: string; employeeId: string; action: string; summary: string;
-  payload: { subtasks: Subtask[] }; editedPayload: { subtasks: Subtask[] } | null;
+  payload: Proposal; editedPayload: Proposal | null; resultUrl: string | null;
+  canDecide: boolean;
   status: "pending" | "approved" | "edited_approved" | "rejected"; createdAt: string; decidedAt: string | null;
 }
 
@@ -89,12 +91,14 @@ const proposed = new Map<ID, Subtask[]>();
 async function fetchApprovals(orgId: string, projectId: string): Promise<Approval[]> {
   const { data } = await api<{ data: ApiApproval[] }>(`/orgs/${orgId}/projects/${projectId}/approvals`);
   return data.map((a) => {
-    const { subtasks } = a.editedPayload ?? a.payload;
+    const { subtasks = [], issue } = a.editedPayload ?? a.payload;
     proposed.set(a.id, subtasks);
     return {
       id: a.id, taskId: a.taskId, runId: a.runId, employeeId: a.employeeId, integrationId: "", toolName: a.action, summary: a.summary,
       // One title per line; this is what the person can edit.
-      payload: subtasks.map((s) => s.title).join("\n"),
+      payload: issue ? issue.body : subtasks.map((s) => s.title).join("\n"),
+      issue: issue && { repo: issue.repo, title: issue.title }, resultUrl: a.resultUrl ?? undefined,
+      canDecide: a.canDecide,
       status: a.status === "edited_approved" ? "approved" : a.status,
       createdAt: Date.parse(a.createdAt), decidedAt: a.decidedAt ? Date.parse(a.decidedAt) : undefined,
     };
@@ -387,14 +391,15 @@ export const agent = {
   },
 };
 
-/** Decisions on what employees ask to do. `edited` is one subtask title per line. */
-export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string) {
-  if (!current) return actions.decideApproval(approvalId, decision === "approve" ? "approved" : "rejected", edited);
+/** Decisions on what employees ask to do. A string edit is one subtask title per line. */
+export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string }) {
+  if (!current) return actions.decideApproval(approvalId, decision === "approve" ? "approved" : "rejected", edited as string | undefined);
   const { orgId } = current;
   const before = proposedSubtasks(approvalId);
-  const subtasks = edited?.split("\n").map((line) => line.trim()).filter(Boolean)
+  const issue = typeof edited === "object" ? edited : undefined;
+  const subtasks = typeof edited !== "string" ? undefined : edited.split("\n").map((line) => line.trim()).filter(Boolean)
     .map((title) => ({ title, description: before.find((s) => s.title === title)?.description }));
-  await saved(() => api(`/orgs/${orgId}/approvals/${approvalId}/decide`, "POST", { decision, subtasks }));
+  await saved(() => api(`/orgs/${orgId}/approvals/${approvalId}/decide`, "POST", { decision, subtasks, issue }));
 }
 
 /** Brings the board and who is working up to date with the database, including other people's changes. */

@@ -3,16 +3,24 @@ import { toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler } from "express";
 import type { Auth } from "./auth.js";
 import { approvalRoutes } from "./approvals.js";
+import { createGitHub, createVault, githubRoutes } from "./github.js";
+import { createState, githubAppRoutes, type GitHubAppConfig } from "./github-app.js";
+import { appProvider, githubSetupRoutes } from "./github-setup.js";
 import { taskRoutes } from "./tasks.js";
 import type { Llm } from "./llm.js";
 import { runRoutes } from "./runs.js";
 import { createWorker, type Worker } from "./worker.js";
+import { githubIssueTool } from "./tools/github-issue.js";
+import { createToolRegistry } from "./tools/registry.js";
+import { subtasksTool } from "./tools/subtasks.js";
 import { DEFAULT_DAILY_RUN_LIMIT, usageRoutes } from "./usage.js";
 import { modelRoutes } from "./models.js";
 import { employeeRoutes } from "./employees.js";
 import { checkOrigin, requireUser, sendError } from "./http.js";
 import { jobDescriptionRoutes } from "./job-descriptions.js";
-import { invitationRoutes, isPlatformAdmin, publicInvitationRoutes } from "./invitations.js";
+import type { Mailer } from "./mailer.js";
+import { createPlatform, platformRoutes } from "./platform.js";
+import { invitationRoutes, publicInvitationRoutes } from "./invitations.js";
 import { listMemberships, organizationRoutes, type Db } from "./organizations.js";
 
 export interface AppOptions {
@@ -23,6 +31,12 @@ export interface AppOptions {
   /** Agent runs each organization may start per UTC day. */
   dailyRunLimit?: number;
   retryDelaysMs?: number[];
+  /** Server secret that encrypts integration tokens; without it, tools cannot be connected. */
+  secret?: string;
+  /** Enables "Connect GitHub"; without it only pasted tokens work. */
+  githubApp?: GitHubAppConfig;
+  /** Replaced in tests. */
+  githubFetch?: typeof fetch;
   /** Origins allowed to make changing requests. */
   allowedOrigins?: string[];
   /**
@@ -34,13 +48,15 @@ export interface AppOptions {
   platformAdminEmails?: string[];
   /** Web app origin, used in invitation links. */
   webOrigin?: string;
+  /** Sends invitations by email when given. */
+  mailer?: Mailer;
 }
 
 export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, llm, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000",
+  auth, db, llm, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, secret, githubApp, githubFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -72,26 +88,38 @@ export function createApp({
   if (auth && db) {
     app.use("/api/v1", checkOrigin(allowedOrigins), publicInvitationRoutes(db, { auth }));
 
+    const platform = createPlatform(db, adminEmails);
     const api = express.Router();
     api.use(checkOrigin(allowedOrigins), requireUser(auth));
     api.get("/me", async (_req, res) => {
       const { id, email, name } = res.locals.user;
-      res.json({ id, email, name, isPlatformAdmin: isPlatformAdmin(adminEmails, email), organizations: await listMemberships(db, id) });
+      const platformRole = await platform.roleOf({ id, email });
+      res.json({ id, email, name, isPlatformAdmin: !!platformRole, platformRole: platformRole ?? null, organizations: await listMemberships(db, id) });
     });
     api.use(organizationRoutes(db));
     api.use(employeeRoutes(db));
     api.use(jobDescriptionRoutes(db));
     api.use(taskRoutes(db));
+    const github = createGitHub(githubFetch);
+    const vault = secret ? createVault(secret) : undefined;
+    const provider = appProvider(db, vault, github, githubFetch, secret ? githubApp : undefined);
+    const state = secret ? createState(secret) : undefined;
+    // Every tool an employee can use. A new one is added here; the order is the order the model sees.
+    const tools = createToolRegistry([subtasksTool, githubIssueTool({ db, github, appProvider: provider })]);
     // The server calls start() on this; without that it only works when woken by a new run.
-    const worker: Worker | undefined = llm && createWorker(db, llm, { retryDelaysMs });
+    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs });
     app.locals.worker = worker;
-    api.use(runRoutes(db, llm, dailyRunLimit, worker));
-    api.use(approvalRoutes(db));
+    api.use(runRoutes(db, tools, llm, dailyRunLimit, worker));
+    api.use(githubRoutes(db, provider));
+    api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
+    api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));
+    api.use(approvalRoutes(db, tools));
     api.use(usageRoutes(db, dailyRunLimit));
     api.use(modelRoutes(db, llm));
-    api.use(invitationRoutes(db, { auth, webOrigin, platformAdminEmails: adminEmails }));
+    api.use(invitationRoutes(db, { auth, webOrigin, platform, mailer }));
+    api.use(platformRoutes(db, platform));
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
-    app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
+    app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin|github)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
   }
   app.use((_req, res) => {
     res.status(404).json({ error: { code: "not_found", message: "Route not found", requestId: res.locals.requestId } });

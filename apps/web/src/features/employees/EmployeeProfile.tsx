@@ -16,8 +16,10 @@ import { routes } from "@/lib/routes";
 import { byId, conversationsWith, STATUS_LABEL, taskKey } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
 import { ui } from "@/lib/ui-store";
+import { GitHubAccess } from "@/features/tools/GitHubAccess";
+import { useGitHub } from "@/features/tools/useGitHub";
 import type { ApprovalRule, AppState, Autonomy, Employee, MemoryType } from "@/lib/types";
-import { team } from "@/lib/workspace";
+import { team, isDemo } from "@/lib/workspace";
 import { AUTONOMY_HELP, AUTONOMY_LABEL, OPEN } from "./shared";
 
 /** Toasts success only once the change is saved, or the reason it was not. */
@@ -235,7 +237,30 @@ function MemoryTab({ e, state }: { e: Employee; state: AppState }) {
 // ---------- Tools ----------
 const RULE_LABEL: Record<ApprovalRule, string> = { never: "Never ask", writes: "Ask before writing", always: "Always ask" };
 
-function ToolsTab({ e, state, projectId }: { e: Employee; state: AppState; projectId: string }) {
+function ToolsTab(props: { e: Employee; state: AppState; projectId: string }) {
+  return isDemo(props.state.project.id) ? <DemoToolsTab {...props} /> : <GitHubToolsTab {...props} />;
+}
+
+function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
+  const github = useGitHub();
+  return (
+    <section>
+      <div className="section-head">
+        <div>
+          <h2><LuPlug /> Tools {e.name} can use</h2>
+          <p>{e.name} never changes anything alone: an admin or owner approves each GitHub issue.</p>
+        </div>
+        <div className="actions"><Link href={routes.tools(projectId)} className="btn btn-secondary btn-sm"><LuPlus /> Manage connection</Link></div>
+      </div>
+      {github.error && <p className="error-text" role="alert">{github.error}</p>}
+      {github.connection && (github.connection.repo
+        ? <div className="tool-grid"><GitHubAccess employee={e} github={github} /></div>
+        : <div className="card"><EmptyState icon={<LuPlug />} title="No apps connected" body="An admin connects GitHub on the Tools page first." /></div>)}
+    </section>
+  );
+}
+
+function DemoToolsTab({ e, state, projectId }: { e: Employee; state: AppState; projectId: string }) {
   const connected = state.integrations.filter((i) => i.status === "connected");
   const disabled = e.status === "fired";
   return (

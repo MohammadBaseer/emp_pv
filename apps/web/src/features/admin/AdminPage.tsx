@@ -6,12 +6,22 @@ import { LuArrowLeft, LuBuilding2, LuCopy, LuShieldCheck } from "react-icons/lu"
 import { EmptyState, PageHeader, Toaster, toast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { api, ApiError, slugify, type Me } from "@/lib/api";
+import { AuditLog } from "./AuditLog";
+import { PlatformAdmins } from "./PlatformAdmins";
+
+const TABS = {
+  customers: { label: "Customers", subtitle: "Create an organization for a new customer and send its owner the invitation link." },
+  admins: { label: "Platform admins", subtitle: "The people who help you run the platform. This gives no access to customers' work." },
+  log: { label: "Audit log", subtitle: "What platform admins did. Entries cannot be edited or deleted." },
+};
+type Tab = keyof typeof TABS;
 
 interface Org { id: string; name: string; slug: string; plan: string; createdAt: string; members: number; pendingInvitations: number }
 
-/** Platform administration: create customer organizations and see all of them. */
+/** Platform administration: customer organizations, platform admins and the audit log. */
 export function AdminPage() {
   const [me, setMe] = useState<Me | null | "error">(null);
+  const [tab, setTab] = useState<Tab>("customers");
   const [orgs, setOrgs] = useState<Org[]>([]);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -19,7 +29,7 @@ export function AdminPage() {
   const [ownerEmail, setOwnerEmail] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState<{ name: string; email: string; url: string } | null>(null);
+  const [created, setCreated] = useState<{ name: string; email: string; url: string; emailed: boolean } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -46,8 +56,8 @@ export function AdminPage() {
     setBusy(true);
     setError("");
     try {
-      const r = await api<{ name: string; invitation: { email: string; url: string } }>("/admin/organizations", "POST", { name: name.trim(), slug, ownerEmail: ownerEmail.trim() });
-      setCreated({ name: r.name, email: r.invitation.email, url: r.invitation.url });
+      const r = await api<{ name: string; invitation: { email: string; url: string; emailed: boolean } }>("/admin/organizations", "POST", { name: name.trim(), slug, ownerEmail: ownerEmail.trim() });
+      setCreated({ name: r.name, email: r.invitation.email, url: r.invitation.url, emailed: r.invitation.emailed });
     } catch (e) {
       return setError(e instanceof ApiError && e.status === 409 ? "That web name is taken. Choose another." : (e as Error).message);
     } finally {
@@ -65,8 +75,15 @@ export function AdminPage() {
   return (
     <div className="content" style={{ margin: "0 auto" }}>
       <Link href="/" className="btn btn-secondary" style={{ marginBottom: 24 }}><LuArrowLeft /> Back to the app</Link>
-      <PageHeader crumb="Platform admin" title="Customers" subtitle="Create an organization for a new customer and send its owner the invitation link." />
-      <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) 380px", alignItems: "start" }}>
+      <PageHeader crumb="Platform admin" title={TABS[tab].label} subtitle={TABS[tab].subtitle} />
+      <div className="tabs" role="tablist" aria-label="Platform sections">
+        {(Object.keys(TABS) as Tab[]).map((key) => (
+          <button key={key} className="tab" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{TABS[key].label}</button>
+        ))}
+      </div>
+      {tab === "admins" && <PlatformAdmins me={me} />}
+      {tab === "log" && <AuditLog />}
+      {tab === "customers" && <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) 380px", alignItems: "start" }}>
         <section className="card" aria-label="Organizations">
           {orgs.length === 0 ? <EmptyState icon={<LuBuilding2 />} title="No customers yet" body="Create the first organization on the right." /> : (
             <table className="table">
@@ -99,13 +116,13 @@ export function AdminPage() {
           </form>
           {created && (
             <div className="card card-pad" style={{ background: "var(--primary-50)", boxShadow: "none" }} data-testid="owner-invite-link">
-              <div className="small" style={{ marginBottom: 6 }}><strong>{created.name}</strong> is ready. Send this link to <strong>{created.email}</strong>. It works once and expires in 7 days.</div>
+              <div className="small" style={{ marginBottom: 6 }}><strong>{created.name}</strong> is ready. {created.emailed ? <>Emailed to <strong>{created.email}</strong>. You can also send the link yourself.</> : <>Send this link to <strong>{created.email}</strong>.</>} It works once and expires in 7 days.</div>
               <input aria-label="Owner invitation link" className="input mono" readOnly value={created.url} onFocus={(e) => e.target.select()} />
               <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => void navigator.clipboard.writeText(created.url).then(() => toast("Link copied"), () => toast("Copy failed", "error"))}><LuCopy /> Copy link</button>
             </div>
           )}
         </section>
-      </div>
+      </div>}
       <Toaster />
     </div>
   );

@@ -1,4 +1,4 @@
-// Agent runs: an AI employee answers a task by following its approved job description. Its only tool asks for subtasks (approvals.ts).
+// Agent runs: an AI employee answers a task by following its approved job description. Its tools only ask a person (approvals.ts).
 import { schema, withOrg } from "@crew/db";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -7,6 +7,7 @@ import { z } from "zod";
 import { sendError } from "./http.js";
 import type { Llm } from "./llm.js";
 import { parse, requireRole, type Db } from "./organizations.js";
+import type { ToolRegistry } from "./tools/registry.js";
 import { MICRO_PER_CENT, runsToday, spentThisMonth } from "./usage.js";
 import type { Worker } from "./worker.js";
 
@@ -20,7 +21,7 @@ const isId = (value: unknown): value is string => z.uuid().safeParse(value).succ
 const notFound = (res: Response) => sendError(res, 404, "not_found", "Task not found");
 const conflict = (res: Response, message: string) => () => sendError(res, 409, "conflict", message);
 
-export function runRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, worker?: Worker) {
+export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, dailyRunLimit: number, worker?: Worker) {
   const router = Router();
   type Tx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];
 
@@ -101,12 +102,18 @@ export function runRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, w
       const comments = await tx.select().from(taskComments).where(eq(taskComments.taskId, taskId)).orderBy(asc(taskComments.createdAt));
       const [project] = await tx.select({ model: projects.llmModel }).from(projects).where(eq(projects.id, task.projectId));
       const subtasks = await tx.select({ title: tasks.title }).from(tasks).where(eq(tasks.parentTaskId, taskId)).orderBy(asc(tasks.number));
+      const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
+      for (const tool of registry.all) {
+        const offer = await tool.offer(tx, { orgId, employeeId: employee.id });
+        if (offer) offers.push({ name: tool.definition.name, ...offer });
+      }
       const input = {
+        tools: Object.fromEntries(offers.map((o) => [o.name, o.settings])),
         model: project?.model ?? llm.model,
         system: [
           `You are ${employee.name}, ${employee.title}. Follow your job description.`,
           "You cannot send messages, browse, run code or change anything yourself. Never claim that you did.",
-          "You may only ask for subtasks with the propose_subtasks tool; a person decides whether they are created.",
+          ...offers.map((o) => o.instruction),
           "Your answer is a written draft for your team to review, in Markdown. Nothing in it has been carried out.",
           "Never write that something was implemented, deployed, sent, tested or completed. Write what you propose and what a person still has to do.",
           "Say clearly what you could not do or had to assume.",

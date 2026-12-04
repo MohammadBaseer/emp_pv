@@ -82,6 +82,21 @@ test("platform admin onboards a customer, who then invites a colleague", async (
   await expect(colleague.getByTestId("member-row")).toHaveCount(2);
   await expect(colleague.getByRole("button", { name: "Create invitation link" })).toHaveCount(0);
 
+  // The dashboard: a platform admin is added and removed, and both are on record.
+  const colleagueEmail = `colleague-${suffix}@example.test`;
+  await page.goto("/admin");
+  await page.getByRole("tab", { name: "Platform admins" }).click();
+  await page.getByLabel("Email of an existing account").fill(colleagueEmail);
+  await page.getByRole("button", { name: "Save platform admin" }).click();
+  const added = page.getByTestId("platform-admin-row").filter({ hasText: colleagueEmail });
+  await expect(added).toContainText("Admin");
+  await page.getByRole("button", { name: `Remove ${colleagueEmail}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(added).toHaveCount(0);
+  await page.getByRole("tab", { name: "Audit log" }).click();
+  await expect(page.getByTestId("audit-row").filter({ hasText: orgName })).toContainText("Created an organization");
+  await expect(page.getByTestId("audit-row").filter({ hasText: colleagueEmail })).toContainText("Saved a platform admin");
+
   // 5. A used link stops working, and non-admins cannot see the platform admin page.
   await colleague.goto(ownerLink);
   await expect(appAlert(colleague)).toHaveText("This invitation has already been used");

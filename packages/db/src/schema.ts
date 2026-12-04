@@ -1,6 +1,6 @@
 // First slice of docs/09-database-schema.md: identity and tenancy.
 import { sql } from "drizzle-orm";
-import { boolean, check, customType, doublePrecision, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, customType, doublePrecision, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, bigint } from "drizzle-orm/pg-core";
 
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
@@ -9,6 +9,9 @@ const updatedAt = () => timestamptz("updated_at").notNull().defaultNow().$onUpda
 
 export const orgRole = pgEnum("org_role", ["owner", "admin", "member", "viewer"]);
 
+export const organizationStatus = pgEnum("organization_status", ["active", "suspended", "archived"]);
+export const platformRole = pgEnum("platform_role", ["super_admin", "admin"]);
+
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: citext("email").notNull().unique(),
@@ -16,6 +19,9 @@ export const users = pgTable("users", {
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("avatar_url"),
   twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+  /** Set = the account is disabled. Not enforced yet. */
+  disabledAt: timestamptz("disabled_at"),
+  disabledReason: text("disabled_reason"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -25,6 +31,10 @@ export const organizations = pgTable("organizations", {
   name: text("name").notNull(),
   slug: citext("slug").notNull().unique(),
   plan: text("plan").notNull().default("starter"),
+  /** Only "active" is used until suspension is built. */
+  status: organizationStatus("status").notNull().default("active"),
+  suspendedAt: timestamptz("suspended_at"),
+  suspensionReason: text("suspension_reason"),
   settings: jsonb("settings").notNull().default({}),
   createdAt: createdAt(),
 });
@@ -266,7 +276,8 @@ export const taskRuns = pgTable(
     status: runStatus("status").notNull().default("running"),
     model: text("model").notNull(),
     // What the model is asked, saved so that an interrupted run can be repeated exactly.
-    input: jsonb("input").$type<{ system: string; prompt: string; model: string }>(),
+    /** `tools`: what was offered, with each tool's settings. `githubRepo` is only on runs queued before that. */
+    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string }>(),
     resultMd: text("result_md"),
     error: text("error"),
     inputTokens: integer("input_tokens").notNull().default(0),
@@ -282,7 +293,7 @@ export const taskRuns = pgTable(
 );
 
 export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "edited_approved", "rejected"]);
-type SubtaskProposal = { subtasks: { title: string; description?: string }[] };
+type Proposal = { subtasks?: { title: string; description?: string }[]; issue?: { repo: string; title: string; body: string } };
 
 // Something an employee asks to do. Steps, risk and expiry from docs/09 come with outside tools.
 export const approvals = pgTable(
@@ -296,8 +307,10 @@ export const approvals = pgTable(
     employeeId: uuid("employee_id").notNull().references(() => aiEmployees.id, { onDelete: "cascade" }),
     action: text("action").notNull(),
     summary: text("summary").notNull(),
-    payload: jsonb("payload").$type<SubtaskProposal>().notNull(),
-    editedPayload: jsonb("edited_payload").$type<SubtaskProposal>(),
+    payload: jsonb("payload").$type<Proposal>().notNull(),
+    editedPayload: jsonb("edited_payload").$type<Proposal>(),
+    /** Link to what was created outside Crew. */
+    resultUrl: text("result_url"),
     status: approvalStatus("status").notNull().default("pending"),
     decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamptz("decided_at"),
@@ -309,6 +322,82 @@ export const approvals = pgTable(
     foreignKey({ name: "approvals_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
     index().on(t.projectId, t.status),
     index().on(t.taskId),
+  ],
+);
+
+type GitHubAccount = { installationId: number; login: string; avatarUrl: string; repositoryIds: number[] };
+
+// The server's own GitHub App, created once by a platform admin. Not tenant data. The secrets are
+// encrypted by the API.
+export const githubApp = pgTable("github_app", {
+  /** Always 1: there is one app. */
+  id: integer("id").primaryKey().default(1),
+  appId: text("app_id").notNull(),
+  slug: text("slug").notNull(),
+  clientId: text("client_id").notNull(),
+  clientSecretEncrypted: text("client_secret_encrypted").notNull(),
+  privateKeyEncrypted: text("private_key_encrypted").notNull(),
+  createdAt: createdAt(),
+});
+
+// A project's GitHub connection, made by an admin and shared by the employees they allow.
+// `repo` is the main repository.
+export const githubConnections = pgTable(
+  "github_connections",
+  {
+    projectId: uuid("project_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    repo: text("repo"),
+    /** Installations the connecting admin can reach, with the repository ids they can reach in each. */
+    accounts: jsonb("accounts").$type<GitHubAccount[]>().notNull(),
+    /** "connected", or "revoked" once GitHub refuses the credentials. */
+    status: text("status").notNull().default("connected"),
+    lastSyncedAt: timestamptz("last_synced_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "github_connections_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    unique("github_connections_org_unique").on(t.projectId, t.organizationId),
+  ],
+);
+
+// Repositories chosen for the project.
+export const githubRepositories = pgTable(
+  "github_repositories",
+  {
+    projectId: uuid("project_id").notNull(),
+    organizationId: uuid("organization_id").notNull(),
+    repositoryId: bigint("repository_id", { mode: "number" }).notNull(),
+    installationId: bigint("installation_id", { mode: "number" }).notNull(),
+    fullName: text("full_name").notNull(),
+    private: boolean("private").notNull(),
+    description: text("description"),
+    defaultBranch: text("default_branch").notNull(),
+    branch: text("branch").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.repositoryId] }),
+    foreignKey({ name: "github_repositories_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [githubConnections.projectId, githubConnections.organizationId] }).onDelete("cascade"),
+  ],
+);
+
+// What each employee may do with the project's GitHub; no row means nothing.
+export const githubAccess = pgTable(
+  "github_access",
+  {
+    employeeId: uuid("employee_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** "read": sees open issues. "write": may also draft new ones. */
+    level: text("level", { enum: ["read", "write"] }).notNull(),
+    /** Used instead of the main repository. */
+    repo: text("repo"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "github_access_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
+    foreignKey({ name: "github_access_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [githubConnections.projectId, githubConnections.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId),
   ],
 );
 
@@ -341,4 +430,31 @@ export const runJobs = pgTable(
     lockedUntil: timestamptz("locked_until"),
   },
   (t) => [index().on(t.availableAt)],
+);
+
+// People who run the platform. Not tenant data. PLATFORM_ADMIN_EMAILS adds super admins on top, so that
+// there is always a first one.
+export const platformAdmins = pgTable("platform_admins", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  role: platformRole("role").notNull().default("admin"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+// What platform admins did. Rows can be added and read, never changed. No foreign keys, so that an entry
+// outlives the user or organization it names.
+export const adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actorUserId: uuid("actor_user_id").notNull(),
+    actorEmail: text("actor_email").notNull(),
+    action: text("action").notNull(),
+    organizationId: uuid("organization_id"),
+    targetType: text("target_type").notNull(),
+    targetId: text("target_id"),
+    details: jsonb("details").$type<Record<string, string>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.createdAt), index().on(t.organizationId)],
 );

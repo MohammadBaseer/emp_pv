@@ -31,7 +31,7 @@ export function MembersPage({ projectId }: { projectId: string }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<OrgRole>("member");
   const [formError, setFormError] = useState("");
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null);
+  const [link, setLink] = useState<{ email: string; url: string; emailed?: boolean } | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
 
   useEffect(() => {
@@ -131,7 +131,7 @@ export function MembersPage({ projectId }: { projectId: string }) {
               </form>
               {link && (
                 <div className="card card-pad" style={{ background: "var(--primary-50)", boxShadow: "none" }} data-testid="invite-link">
-                  <div className="small" style={{ marginBottom: 6 }}>Send this link to <strong>{link.email}</strong>. It works once and expires in 7 days. You won&apos;t see it again.</div>
+                  <div className="small" style={{ marginBottom: 6 }}>{link.emailed ? <>Emailed to <strong>{link.email}</strong>. You can also send the link yourself.</> : <>Send this link to <strong>{link.email}</strong>.</>} It works once and expires in 7 days. You won&apos;t see it again.</div>
                   <input aria-label="Invitation link" className="input mono" readOnly value={link.url} onFocus={(e) => e.target.select()} />
                   <button className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => void copy(link.url)}><LuCopy /> Copy link</button>
                 </div>

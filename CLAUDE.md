@@ -36,10 +36,14 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - First agent run is on `main` (`apps/api/src/runs.ts`, provider in `llm.ts`, Google Gemini via `GEMINI_API_KEY`). Tests use a fake model.
 - Daily run limit per organization (`DAILY_RUN_LIMIT`) and monthly employee budgets: `apps/api/src/usage.ts`.
 - Runs are queued in PostgreSQL (`run_jobs`, `apps/api/src/worker.ts`): retries, cancel, resume after restart.
-- Approvals (`apps/api/src/approvals.ts`): the one tool, `propose_subtasks`, changes nothing until a person approves. Autonomy levels are not applied yet; it always asks.
-- Next for runs: outside tools (first: GitHub), continuing a run after approval, evals.
+- Tool registry (`apps/api/src/tools/`): each tool is one module implementing `AgentTool` (`types.ts`) and is listed once in `app.ts`; runs, the worker and approvals know only that interface.
+- Approvals (`apps/api/src/approvals.ts`): tools `propose_subtasks` and `propose_github_issue` change nothing until a person approves; outside actions need an admin or owner. Autonomy levels are not applied yet; it always asks.
+- GitHub: a platform admin creates the server's GitHub App with a button (`github-setup.ts`, manifest flow, keys encrypted in the database, no env variables). An admin connects each project once (`github-app.ts`) and gives each employee read (open issues are added to the prompt) or write (may also draft issues) access (`github.ts`). Not yet tried against real GitHub.
+- Next for runs: more outside tools, continuing a run after approval, evals.
 - Activity, tools and integrations, chat, memory, knowledge
-- Email service, email verification, password reset, Google sign-in, 2FA
+- Invitation email is sent through Gmail when `EMAIL_USER` and `EMAIL_PASS` are set (`apps/api/src/mailer.ts`); the link is still shown. Not yet tried with a real account.
+- Platform admins: `platform_admins` table plus `PLATFORM_ADMIN_EMAILS` (always super admins), and an append-only `admin_audit_log` (`apps/api/src/platform.ts`; `/admin` has tabs for customers, platform admins and the log). User and organization status columns exist but nothing enforces them yet.
+- Production email service, email verification, password reset, Google sign-in, 2FA
 - Admin phases B to G (`docs/17-admin-controls-and-access.md`)
 - Production deployment and billing
 
@@ -48,6 +52,8 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 ## Known gaps
 
 - Approvals have no expiry or email notice.
+- A repository's selected branch is saved and shown, but nothing reads it yet (issues have no branch).
+- GitHub webhooks are not received, so removed access is noticed at the next check or approval.
 - Tasks created from chat or feedback in a real project are not saved.
 - No drag reordering within a Kanban column (the API supports it).
 - The API allows hiring without an approved job description.

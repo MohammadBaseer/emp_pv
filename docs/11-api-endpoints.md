@@ -114,7 +114,7 @@ Auth: session cookie (web) or `Authorization: Bearer <api_key>` (server-to-serve
 | GET / POST | `/tasks/:taskId/deliverables` | Artifacts | V / M |
 
 ## 8. Approvals & activity
-Built so far (under `/orgs/:orgId`): list approvals, and decide with `{decision: approve|reject, subtasks?, note?}`, where `subtasks` replaces the proposal. The only action is adding subtasks.
+Built so far (under `/orgs/:orgId`): list approvals, and decide with `{decision: approve|reject, subtasks?, note?}`, where `subtasks` replaces the proposal. Actions: adding subtasks, and creating a GitHub issue (`issue: {title, body}` replaces the draft). Subtasks are decided by members and above; GitHub issues by admins and owners only (the list returns `canDecide`). A project has one GitHub connection: GET `/projects/:projectId/github` (viewer). Admin and above: DELETE it, POST `.../github/authorize`, POST `.../github/check`, GET `.../github/available`, PUT `.../github/repositories` `{repositories: [{id, branch?}]}`, GET `.../github/repositories/:id/branches`, and PUT `.../github/employees/:employeeId` `{level: none|read|write, repo?}`. Platform admin: POST `/api/v1/admin/github-app` `{organization?, projectId?}` returns the form to post to GitHub, DELETE forgets the app. GitHub returns to GET `/api/v1/github/app-created` and GET `/api/v1/github/callback`.
 
 | Method | Path | Role |
 |---|---|---|
