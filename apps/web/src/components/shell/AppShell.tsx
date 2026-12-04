@@ -53,6 +53,7 @@ export function AppShell({ projectId, children }: { projectId: string; children:
     { href: routes.approvals(projectId), label: "Approvals", icon: <LuShieldCheck />, badge: approvals },
     { href: routes.activity(projectId), label: "Activity", icon: <LuActivity /> },
     { href: routes.knowledge(projectId), label: "Knowledge", icon: <LuBookOpen /> },
+    { href: routes.organization(projectId), label: "Organization", icon: <LuBuilding2 /> },
     { href: routes.members(projectId), label: "Members", icon: <LuUserCog /> },
     { href: routes.projects(projectId), label: "Projects", icon: <LuFolders /> },
     { href: routes.model(projectId), label: "AI model", icon: <LuCpu /> },

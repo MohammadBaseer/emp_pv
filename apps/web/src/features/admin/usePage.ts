@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { PAGE_SIZE } from "./Pager";
 
@@ -12,15 +12,26 @@ export function usePage<T>(path: string, filters: Record<string, string>) {
   const [page, setPage] = useState<{ data: T[]; total: number }>();
   const [error, setError] = useState("");
 
+  // Answers can arrive out of order; only the newest request may change the list.
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const request = ++latest.current;
     try {
-      setPage(await api<{ data: T[]; total: number }>(`${path}?${query}&limit=${PAGE_SIZE}&offset=${offset}`));
+      const next = await api<{ data: T[]; total: number }>(`${path}?${query}&limit=${PAGE_SIZE}&offset=${offset}`);
+      if (request !== latest.current) return;
+      setPage(next);
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      if (request === latest.current) setError((e as Error).message);
     }
   }, [path, query, offset]);
-  useEffect(() => { void load(); }, [load]);
+  const current = useRef(load);
+  useEffect(() => {
+    current.current = load;
+    void load();
+  }, [load]);
+  // Reloads what is shown now, even when called from an action that began under another search.
+  const reload = useCallback(() => current.current(), []);
 
-  return { rows: page?.data, total: page?.total ?? 0, offset, setOffset: (next: number) => setAt({ query, offset: next }), error, reload: load };
+  return { rows: page?.data, total: page?.total ?? 0, offset, setOffset: (next: number) => setAt({ query, offset: next }), error, reload };
 }

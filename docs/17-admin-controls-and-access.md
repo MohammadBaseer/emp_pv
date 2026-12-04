@@ -107,9 +107,9 @@ Invitation rules (✅ built):
 | Roles | owner > admin > member > viewer (matrix in [12 §2](12-security-requirements.md)) | ✅ enforced in API |
 | Projects | Create, rename, archive and restore (admin+) | ✅ |
 | AI employees | Create, edit, pause, fire, rehire | ✅ |
-| Budgets & usage | Per-employee monthly budgets and a daily run limit per organization; organization budget and usage dashboard not built | 🟡 partly |
+| Budgets & usage | Per-employee monthly budgets, a daily run limit and a usage overview per organization; no organization budget | 🟡 partly |
 | Security | Require 2FA for members, session length, allowed email domains for invitations | ⬜ |
-| Audit log | Organization activity: member changes, role changes, tool grants, approvals | 🟡 member and project changes are recorded; no screen yet, tool grants and approvals not recorded |
+| Audit log | Organization activity: member changes, role changes, tool grants, approvals | 🟡 member, project and name changes, with a screen for admins; tool grants and approvals not recorded |
 | Data | Export all organization data; request deletion | ⬜ |
 | Billing | Plan, invoices, payment method (owners only) | ⬜ |
 
@@ -189,6 +189,9 @@ POST   /api/v1/admin/organizations/:orgId/invitations/:id/resend · DELETE …/:
 GET    /api/v1/admin/projects                    ?q&state&offset&limit
 GET    /api/v1/admin/member-invitations          ?q&status&offset&limit
 GET    /api/v1/admin/audit-log                   also ?q&action
+GET    /api/v1/orgs/:orgId/overview              (viewer+)
+PATCH  /api/v1/orgs/:orgId                       { name } (admin+)
+GET    /api/v1/orgs/:orgId/audit-log             ?before&limit (admin+)
 GET    /api/v1/auth-config                       → { signupMode }
 GET    /api/v1/orgs/:orgId/members               (viewer+)
 GET    /api/v1/orgs/:orgId/invitations           (admin+)
@@ -228,7 +231,7 @@ One pull request per step. Permissions are defined in code (no permission tables
 | 3 | Change roles, remove members, keep at least one owner, rename and archive projects | ✅ merged |
 | 4 | Enforce suspension of users and organizations (sessions and AI runs) | ✅ merged |
 | 5 | Full platform dashboard: users, invitations, organizations, projects, logs, search and pages, overview, settings (read-only) | ✅ merged |
-| 6 | Customer dashboard: overview and organization settings | 🟡 next |
+| 6 | Customer dashboard: overview, organization name, history | ✅ merged |
 
 ### Longer-term phases
 

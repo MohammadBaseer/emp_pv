@@ -21,6 +21,7 @@ import { jobDescriptionRoutes } from "./job-descriptions.js";
 import type { Mailer } from "./mailer.js";
 import { createPlatform, platformRoutes } from "./platform.js";
 import { invitationRoutes, publicInvitationRoutes } from "./invitations.js";
+import { orgDashboardRoutes } from "./org-dashboard.js";
 import { platformDashboardRoutes } from "./platform-dashboard.js";
 import { suspensionRoutes } from "./suspension.js";
 import { memberRoutes } from "./members.js";
@@ -101,6 +102,7 @@ export function createApp({
     });
     api.use(organizationRoutes(db));
     api.use(memberRoutes(db));
+    api.use(orgDashboardRoutes(db, dailyRunLimit));
     api.use(employeeRoutes(db));
     api.use(jobDescriptionRoutes(db));
     api.use(taskRoutes(db));

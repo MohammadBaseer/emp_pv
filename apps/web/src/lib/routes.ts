@@ -20,4 +20,5 @@ export const routes = {
   model: (p: string) => `/p/${p}/model`,
   members: (p: string) => `/p/${p}/members`,
   projects: (p: string) => `/p/${p}/projects`,
+  organization: (p: string) => `/p/${p}/organization`,
 };
