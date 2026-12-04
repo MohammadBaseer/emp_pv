@@ -8,6 +8,9 @@ export async function signIn(email: string, password: string): Promise<string | 
     const res = await post("/api/auth/sign-in/email", { email, password });
     if (res.ok) return null;
     if (res.status === 401) return "Wrong email or password.";
+    if (res.status === 403 && ((await res.json().catch(() => null)) as { code?: string } | null)?.code === "ACCOUNT_DISABLED") {
+      return "This account is disabled. Contact the people who run Crew.";
+    }
     if (res.status === 429) return "Too many attempts. Wait a moment and try again.";
     return "Sign-in is unavailable. Check that the API is running.";
   } catch {

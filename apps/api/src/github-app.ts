@@ -185,6 +185,8 @@ export function githubAppRoutes(db: Db, appProvider: AppProvider, state: ReturnT
       .where(and(eq(memberships.organizationId, from.orgId), eq(memberships.userId, from.userId))));
     if (!membership || !["admin", "owner"].includes(membership.role) || !(await hasProject(from.orgId, from.projectId))) return back(undefined, "invalid");
     if (req.query.error) return back(from.projectId, "cancelled");
+    const [org] = await withOrg(db, from.orgId, (tx) => tx.select({ status: schema.organizations.status }).from(schema.organizations).where(eq(schema.organizations.id, from.orgId)));
+    if (org?.status !== "active") return back(from.projectId, "invalid");
     const signed = String(req.query.state);
     // Back from installing without a sign-in code: sign in to prove what this person can reach.
     if (typeof req.query.code !== "string") return res.redirect(app.authorizeUrl(signed, urls.callback));

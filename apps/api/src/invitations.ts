@@ -179,7 +179,7 @@ export function invitationRoutes(db: Db, { webOrigin, platform, mailer }: Invita
   router.get("/admin/organizations", requirePlatformAdmin, async (_req, res) => {
     const data = await withPlatformAdmin(db, async (tx) => {
       const orgs = await tx
-        .select({ id: organizations.id, name: organizations.name, slug: organizations.slug, plan: organizations.plan, createdAt: organizations.createdAt })
+        .select({ id: organizations.id, name: organizations.name, slug: organizations.slug, plan: organizations.plan, createdAt: organizations.createdAt, status: organizations.status, suspensionReason: organizations.suspensionReason })
         .from(organizations)
         .orderBy(asc(organizations.name));
       const members = await tx.select({ id: memberships.organizationId, n: count() }).from(memberships).groupBy(memberships.organizationId);
@@ -291,7 +291,7 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
     return withInviteToken(db, tokenHash, async (tx) => {
       const [member] = await tx
         .select({
-          id: invitations.id, organizationId: invitations.organizationId, organizationName: organizations.name,
+          id: invitations.id, organizationId: invitations.organizationId, organizationName: organizations.name, organizationStatus: organizations.status,
           email: invitations.email, role: invitations.role, expiresAt: invitations.expiresAt,
           acceptedAt: invitations.acceptedAt, revokedAt: invitations.revokedAt,
         })
@@ -336,6 +336,9 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
     const row = await load((req.params as { token: string }).token);
     if (unusable(res, row)) return;
     const invitation = row!;
+    if (!invitation.newOrganization && "organizationStatus" in invitation && invitation.organizationStatus !== "active") {
+      return sendError(res, 403, "organization_suspended", "This organization is suspended. Ask again later.");
+    }
 
     let userId: string;
     let newName: string | undefined;

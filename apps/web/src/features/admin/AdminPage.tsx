@@ -3,22 +3,24 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { LuArrowLeft, LuBuilding2, LuCopy, LuShieldCheck } from "react-icons/lu";
-import { EmptyState, PageHeader, Toaster, toast } from "@/components/ui";
+import { ConfirmDialog, EmptyState, PageHeader, Toaster, toast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { api, ApiError, slugify, type Me } from "@/lib/api";
 import { AuditLog } from "./AuditLog";
 import { Invitations } from "./Invitations";
 import { PlatformAdmins } from "./PlatformAdmins";
+import { Users } from "./Users";
 
 const TABS = {
   customers: { label: "Customers", subtitle: "Create an organization for a new customer and send its owner the invitation link." },
   invitations: { label: "Invitations", subtitle: "Invite someone by email. They create and name their own organization." },
+  users: { label: "Users", subtitle: "Everyone with an account. Disabling signs a person out and blocks sign-in; nothing is deleted." },
   admins: { label: "Platform admins", subtitle: "The people who help you run the platform. This gives no access to customers' work." },
   log: { label: "Audit log", subtitle: "What platform admins did. Entries cannot be edited or deleted." },
 };
 type Tab = keyof typeof TABS;
 
-interface Org { id: string; name: string; slug: string; plan: string; createdAt: string; members: number; pendingInvitations: number }
+interface Org { id: string; name: string; slug: string; plan: string; createdAt: string; members: number; pendingInvitations: number; status: string; suspensionReason: string | null }
 
 /** Platform administration: customer organizations, platform admins and the audit log. */
 export function AdminPage() {
@@ -31,6 +33,8 @@ export function AdminPage() {
   const [ownerEmail, setOwnerEmail] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [changing, setChanging] = useState<Org>();
+  const [reason, setReason] = useState("");
   const [created, setCreated] = useState<{ name: string; email: string; url: string; emailed: boolean } | null>(null);
 
   const load = useCallback(async () => {
@@ -69,6 +73,18 @@ export function AdminPage() {
     void load();
   };
 
+  const changeStatus = async (org: Org) => {
+    const suspend = org.status === "active";
+    setChanging(undefined);
+    try {
+      await api(`/admin/organizations/${org.id}/${suspend ? "suspend" : "reactivate"}`, "POST", suspend && reason.trim() ? { reason: reason.trim() } : {});
+      toast(suspend ? `${org.name} is suspended` : `${org.name} is active again`);
+      void load();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
   if (me === null) return <div className="auth-wrap"><p className="muted">Loading…</p></div>;
   if (me === "error" || !me.isPlatformAdmin) {
     return <div className="auth-wrap"><div className="card card-pad auth-card" style={{ textAlign: "center" }}><h1 style={{ marginTop: 0 }}>Page not found</h1><Link className="btn btn-primary" href="/">Go to your team</Link></div></div>;
@@ -84,13 +100,14 @@ export function AdminPage() {
         ))}
       </div>
       {tab === "invitations" && <Invitations />}
+      {tab === "users" && <Users me={me} />}
       {tab === "admins" && <PlatformAdmins me={me} />}
       {tab === "log" && <AuditLog />}
       {tab === "customers" && <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) 380px", alignItems: "start" }}>
         <section className="card" aria-label="Organizations">
           {orgs.length === 0 ? <EmptyState icon={<LuBuilding2 />} title="No customers yet" body="Create the first organization on the right." /> : (
             <table className="table">
-              <thead><tr><th>Organization</th><th>Plan</th><th>Members</th><th>Pending invites</th><th>Created</th></tr></thead>
+              <thead><tr><th>Organization</th><th>Plan</th><th>Members</th><th>Pending invites</th><th>Created</th><th>Status</th></tr></thead>
               <tbody>
                 {orgs.map((o) => (
                   <tr key={o.id} data-testid="org-row">
@@ -99,6 +116,12 @@ export function AdminPage() {
                     <td>{o.members}</td>
                     <td>{o.pendingInvitations}</td>
                     <td className="small" suppressHydrationWarning>{formatDate(new Date(o.createdAt).getTime())}</td>
+                    <td>
+                      {o.status !== "active" && <div><span className="badge" title={o.suspensionReason ?? undefined}>Suspended</span></div>}
+                      <button className="btn btn-ghost btn-sm" aria-label={`${o.status === "active" ? "Suspend" : "Reactivate"} ${o.name}`} onClick={() => { setReason(""); setChanging(o); }}>
+                        {o.status === "active" ? "Suspend" : "Reactivate"}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -126,6 +149,20 @@ export function AdminPage() {
           )}
         </section>
       </div>}
+      {changing && (
+        <ConfirmDialog
+          title={`${changing.status === "active" ? "Suspend" : "Reactivate"} ${changing.name}?`}
+          body={changing.status === "active" ? "Its members can still sign in and look, but nothing can be changed. Working AI runs are cancelled. No data is deleted." : "Its members can work again."}
+          confirmLabel={changing.status === "active" ? "Suspend" : "Reactivate"}
+          danger={changing.status === "active"}
+          onCancel={() => setChanging(undefined)}
+          onConfirm={() => void changeStatus(changing)}
+        >
+          {changing.status === "active" && (
+            <div className="field"><label htmlFor="suspend-reason">Reason (only platform admins see it)</label><input id="suspend-reason" className="input" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+          )}
+        </ConfirmDialog>
+      )}
       <Toaster />
     </div>
   );

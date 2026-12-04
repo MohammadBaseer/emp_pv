@@ -28,7 +28,7 @@ export interface Me {
   name: string;
   isPlatformAdmin: boolean;
   platformRole?: PlatformRole | null;
-  organizations: { id: string; name: string; slug: string; role: OrgRole }[];
+  organizations: { id: string; name: string; slug: string; role: OrgRole; status: "active" | "suspended" | "archived" }[];
 }
 
 export const ROLE_RANK: Record<OrgRole, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };

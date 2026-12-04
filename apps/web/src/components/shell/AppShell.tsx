@@ -28,9 +28,14 @@ export function AppShell({ projectId, children }: { projectId: string; children:
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [platformAdmin, setPlatformAdmin] = useState(false);
+  const [suspended, setSuspended] = useState<string[]>([]);
   useEffect(() => {
-    api<Me>("/me").then((me) => setPlatformAdmin(me.isPlatformAdmin === true), () => setPlatformAdmin(false));
-  }, []);
+    api<Me>("/me").then((me) => {
+      setPlatformAdmin(me.isPlatformAdmin === true);
+      setSuspended(me.organizations.filter((o) => o.status !== "active").map((o) => o.id));
+    }, () => setPlatformAdmin(false));
+  }, [projectId]);
+  const isSuspended = state.project.workspaces?.some((w) => suspended.includes(w.id) && w.projects.some((p) => p.id === projectId));
   const approvals = pendingApprovals(state).length;
   const unread = state.notifications.filter((n) => !n.read).length;
 
@@ -126,6 +131,11 @@ export function AppShell({ projectId, children }: { projectId: string; children:
               ? <>Demo data, saved only in this browser. <Link href="/start">Go to your workspace</Link></>
               : "Your team, job descriptions and tasks are saved in the database. Other features are not connected yet; changes there are lost on reload."}
           </p>
+          {isSuspended && (
+            <div className="killswitch-banner" role="alert">
+              <LuOctagonX /> This organization is suspended. You can look around, but nothing can be changed and its AI employees do not work.
+            </div>
+          )}
           {state.killSwitch && (
             <div className="killswitch-banner" role="alert">
               <LuOctagonX /> All AI employees are stopped. No runs will start until you turn the kill switch off.

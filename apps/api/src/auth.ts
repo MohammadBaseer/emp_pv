@@ -1,6 +1,9 @@
 import { schema } from "@crew/db";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { eq } from "drizzle-orm";
+import type { Db } from "./organizations.js";
 
 export interface AuthOptions {
   db: Parameters<typeof drizzleAdapter>[0];
@@ -20,6 +23,17 @@ export function createAuth({ db, secret, baseUrl, trustedOrigins = [] }: AuthOpt
     emailAndPassword: { enabled: true, minPasswordLength: 12 },
     advanced: { database: { generateId: "uuid" } },
     telemetry: { enabled: false },
+    databaseHooks: {
+      session: {
+        create: {
+          // A disabled account gets no new session. Runs after the password was checked, so it reveals nothing to a stranger.
+          before: async (session) => {
+            const [user] = await (db as Db).select({ disabledAt: schema.users.disabledAt }).from(schema.users).where(eq(schema.users.id, session.userId));
+            if (user?.disabledAt) throw new APIError("FORBIDDEN", { code: "ACCOUNT_DISABLED", message: "This account is disabled" });
+          },
+        },
+      },
+    },
   });
 }
 
