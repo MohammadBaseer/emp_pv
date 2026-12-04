@@ -16,6 +16,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (โ
 | Member roles and removal; project rename, archive and restore; organization audit records | Merged to `main` |
 | Disable accounts and suspend organizations | Merged to `main` |
 | Platform dashboard: overview, organization details, projects, invitations, search and pages, settings | Merged to `main` |
+| Customer dashboard: organization overview, rename, history | Merged to `main` |
 | Production email service, plans, terms | Planned ([docs/17 ยง8](17-admin-controls-and-access.md)); invitations can already go through Gmail |
 | Email verification, password reset, Google sign-in, 2FA | Planned |
 | Organizations, roles and projects API | Merged to `main` ([PR #4](https://github.com/MohammadBaseer/emp_pv/pull/4)) |
