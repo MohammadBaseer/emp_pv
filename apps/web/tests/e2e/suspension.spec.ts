@@ -7,7 +7,7 @@ test("a platform admin suspends an organization and disables an account, then re
   const email = `held-${suffix}@example.test`;
   const password = randomBytes(12).toString("hex");
 
-  await page.goto("/admin");
+  await page.goto("/admin?tab=customers");
   await page.getByLabel("Organization name").fill(orgName);
   await page.getByLabel("Owner's email").fill(email);
   await page.getByRole("button", { name: "Create organization and invite owner" }).click();
