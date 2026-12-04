@@ -68,6 +68,8 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
       // The row lock stops two requests from starting two runs.
       const [task] = await tx.select().from(tasks).where(ownTask(orgId, taskId)).for("update");
       if (!task) return () => notFound(res);
+      const [project] = await tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt }).from(projects).where(eq(projects.id, task.projectId));
+      if (project?.archivedAt) return conflict(res, "This project is archived. Restore it first.");
       if (task.status === "done" || task.status === "needs_review") return conflict(res, "Review or reopen the task first");
       const [employee] = task.assigneeEmployeeId
         ? await tx.select().from(aiEmployees).where(and(eq(aiEmployees.id, task.assigneeEmployeeId), eq(aiEmployees.organizationId, orgId)))
@@ -100,7 +102,6 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
       const [previous] = await tx.select().from(taskRuns)
         .where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.status, "succeeded"))).orderBy(desc(taskRuns.startedAt)).limit(1);
       const comments = await tx.select().from(taskComments).where(eq(taskComments.taskId, taskId)).orderBy(asc(taskComments.createdAt));
-      const [project] = await tx.select({ model: projects.llmModel }).from(projects).where(eq(projects.id, task.projectId));
       const subtasks = await tx.select({ title: tasks.title }).from(tasks).where(eq(tasks.parentTaskId, taskId)).orderBy(asc(tasks.number));
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {

@@ -7,7 +7,7 @@ import type { HireInput, TaskInput } from "./store/actions";
 import type { AppState, Approval, Autonomy, Employee, ID, JDStatus, JobDescription, Priority, Task, TaskStatus } from "./types";
 
 export interface Org { id: string; name: string; role: string }
-export interface ApiProject { id: string; name: string; key: string }
+export interface ApiProject { id: string; name: string; key: string; archivedAt: string | null }
 interface Me { name: string; email: string; organizations: Org[] }
 interface ApiVersion { id: string; version: number; contentMd: string; status: JDStatus; createdAt: string; approvedBy: string | null; approvedAt: string | null }
 interface ApiEmployee {
@@ -110,10 +110,13 @@ export const proposedSubtasks = (approvalId: ID) => proposed.get(approvalId) ?? 
 export async function findWorkspace(): Promise<{ me: Me; projects: (ApiProject & { org: Org })[] }> {
   const me = await api<Me>("/me");
   const lists = await Promise.all(
-    me.organizations.map(async (org) => (await api<{ data: ApiProject[] }>(`/orgs/${org.id}/projects`)).data.map((p) => ({ ...p, org }))),
+    me.organizations.map(async (org) => (await listProjects(org.id)).filter((p) => !p.archivedAt).map((p) => ({ ...p, org }))),
   );
   return { me, projects: lists.flat() };
 }
+
+/** Every project of the organization, archived ones included. */
+export const listProjects = async (orgId: string) => (await api<{ data: ApiProject[] }>(`/orgs/${orgId}/projects`)).data;
 
 /** A short code from the name, e.g. "Launch" -> LAUN. */
 const projectKey = (name: string) => {

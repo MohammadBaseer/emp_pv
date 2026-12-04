@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { routes } from "@/lib/routes";
-import { createProject, findWorkspace, LAST_PROJECT_KEY, type Org } from "@/lib/workspace";
+import { canCreateProjects, createProject, findWorkspace, LAST_PROJECT_KEY, listProjects, type ApiProject, type Org } from "@/lib/workspace";
 
 const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "org";
 
@@ -17,6 +17,7 @@ export function StartPage() {
   const [projectName, setProjectName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [archived, setArchived] = useState<ApiProject[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,7 +29,14 @@ export function StartPage() {
         const wanted = me.organizations.find((o) => o.id === new URLSearchParams(window.location.search).get("org"));
         const choices = wanted ? projects.filter((p) => p.org.id === wanted.id) : projects;
         if (choices.length) router.replace(routes.team((choices.find((p) => p.id === last) ?? choices[0]).id));
-        else setSetup({ org: wanted ?? me.organizations[0] });
+        else {
+          const org = wanted ?? me.organizations[0];
+          setSetup({ org });
+          // With every project archived, this is where one is brought back.
+          if (org && canCreateProjects(org)) {
+            listProjects(org.id).then((all) => !cancelled && setArchived(all.filter((p) => p.archivedAt)), () => {});
+          }
+        }
       },
       (e: Error) => !cancelled && setError(e.message),
     );
@@ -54,6 +62,15 @@ export function StartPage() {
     }
   };
 
+  const restore = async (id: string) => {
+    try {
+      await api(`/orgs/${setup!.org!.id}/projects/${id}`, "PATCH", { archived: false });
+      router.push(routes.team(id));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   return (
     <div className="auth-wrap">
       <div className="card card-pad auth-card" style={{ padding: 36 }}>
@@ -68,6 +85,14 @@ export function StartPage() {
               <button className="btn btn-primary" type="submit" disabled={busy}>Create workspace</button>
               <Link className="small faint" style={{ textAlign: "center" }} href={routes.team("northstar")}>Or look around the demo</Link>
             </form>
+            {archived.length > 0 && (
+              <section className="stack" aria-label="Archived projects" style={{ marginTop: 18 }}>
+                <div className="overline">Archived projects</div>
+                {archived.map((p) => (
+                  <button key={p.id} className="btn btn-secondary btn-sm" onClick={() => void restore(p.id)}>Restore {p.name}</button>
+                ))}
+              </section>
+            )}
           </>
         )}
       </div>

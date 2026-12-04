@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { LuCopy, LuMailPlus, LuTrash2, LuUsers } from "react-icons/lu";
+import { LuCopy, LuLogOut, LuMailPlus, LuTrash2, LuUsers } from "react-icons/lu";
 import { ConfirmDialog, EmptyState, PageHeader, toast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { api, ROLE_RANK, type Me, type OrgRole } from "@/lib/api";
@@ -22,6 +23,7 @@ const ROLE_HELP: Record<OrgRole, string> = {
 /** People in the current project's organization (real data from the API). */
 export function MembersPage({ projectId }: { projectId: string }) {
   const state = useAppState();
+  const router = useRouter();
   // The organization that owns the open project (real workspaces only).
   const orgId = state.project.workspaces?.find((w) => w.projects.some((p) => p.id === projectId))?.id ?? "";
   const [me, setMe] = useState<Me | null>(null);
@@ -33,6 +35,7 @@ export function MembersPage({ projectId }: { projectId: string }) {
   const [formError, setFormError] = useState("");
   const [link, setLink] = useState<{ email: string; url: string; emailed?: boolean } | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
+  const [removing, setRemoving] = useState<Member | null>(null);
 
   useEffect(() => {
     if (isDemo(projectId)) return;
@@ -41,6 +44,9 @@ export function MembersPage({ projectId }: { projectId: string }) {
 
   const org = me?.organizations.find((o) => o.id === orgId);
   const canInvite = !!org && ROLE_RANK[org.role] >= ROLE_RANK.admin;
+  // Admins manage everyone except owners; the API checks this again.
+  const manages = (m: Member) => canInvite && (org.role === "owner" || m.role !== "owner");
+  const roleChoices = (["viewer", "member", "admin", "owner"] as OrgRole[]).filter((r) => r !== "owner" || org?.role === "owner");
 
   const load = useCallback(async () => {
     if (!orgId || !org) return;
@@ -67,6 +73,30 @@ export function MembersPage({ projectId }: { projectId: string }) {
     void load();
   };
 
+  const changeRole = async (m: Member, next: OrgRole) => {
+    try {
+      await api(`/orgs/${orgId}/members/${m.userId}`, "PATCH", { role: next });
+      toast(`${m.name} is now ${next}`);
+      // Your own role decides what this page offers.
+      if (m.userId === me?.id) setMe(await api<Me>("/me"));
+      else void load();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
+  const remove = async (m: Member) => {
+    setRemoving(null);
+    try {
+      await api(`/orgs/${orgId}/members/${m.userId}`, "DELETE");
+      if (m.userId === me?.id) return router.replace("/start");
+      toast(`${m.name} was removed`);
+      void load();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
   const copy = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -88,13 +118,22 @@ export function MembersPage({ projectId }: { projectId: string }) {
           <div className="stack">
             <section className="card" aria-label="Members">
               <table className="table">
-                <thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead>
+                <thead><tr><th>Name</th><th>Email</th><th>Role</th><th><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                   {members.map((m) => (
                     <tr key={m.userId} data-testid="member-row">
                       <td><strong>{m.name}</strong>{m.userId === me?.id && <span className="badge" style={{ marginLeft: 8 }}>You</span>}</td>
                       <td>{m.email}</td>
-                      <td><span className="badge primary">{m.role}</span></td>
+                      <td>
+                        {manages(m)
+                          ? <select className="select" aria-label={`Role of ${m.name}`} value={m.role} onChange={(e) => void changeRole(m, e.target.value as OrgRole)}>{roleChoices.map((r) => <option key={r} value={r}>{r}</option>)}</select>
+                          : <span className="badge primary">{m.role}</span>}
+                      </td>
+                      <td style={{ textAlign: "right" }}>
+                        {m.userId === me?.id
+                          ? <button className="btn btn-ghost btn-sm" onClick={() => setRemoving(m)}><LuLogOut /> Leave</button>
+                          : manages(m) && <button className="btn btn-ghost btn-sm" aria-label={`Remove ${m.name}`} onClick={() => setRemoving(m)}><LuTrash2 /></button>}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -139,6 +178,16 @@ export function MembersPage({ projectId }: { projectId: string }) {
             </section>
           )}
         </div>
+      )}
+      {removing && (
+        <ConfirmDialog
+          title={removing.userId === me?.id ? `Leave ${org?.name}?` : `Remove ${removing.name}?`}
+          body={removing.userId === me?.id ? "You lose access at once. Someone has to invite you to come back." : "They lose access at once. Their tasks become unassigned."}
+          confirmLabel={removing.userId === me?.id ? "Leave" : "Remove"}
+          danger
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => void remove(removing)}
+        />
       )}
       {revoking && (
         <ConfirmDialog

@@ -65,7 +65,7 @@ test("platform admin onboards a customer, who then invites a colleague", async (
   await openMembers(owner);
   await expect(owner.getByTestId("member-row")).toHaveCount(1);
   await owner.getByLabel("Email").fill(`colleague-${suffix}@example.test`);
-  await owner.getByLabel("Role").selectOption("viewer");
+  await owner.getByLabel("Role", { exact: true }).selectOption("viewer");
   await owner.getByRole("button", { name: "Create invitation link" }).click();
   const colleagueLink = await owner.getByLabel("Invitation link").inputValue();
   await expect(owner.getByTestId("invitation-row")).toHaveCount(1);
