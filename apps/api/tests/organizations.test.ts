@@ -52,7 +52,7 @@ describe("organizations and projects", () => {
     const res = await alice.post("/api/v1/orgs").set("origin", origin).send({ name: "Acme", slug: "acme" });
     expect(res.status).toBe(201);
     orgId = res.body.id;
-    expect((await alice.get("/api/v1/me")).body.organizations).toEqual([{ id: orgId, name: "Acme", slug: "acme", role: "owner" }]);
+    expect((await alice.get("/api/v1/me")).body.organizations).toEqual([{ id: orgId, name: "Acme", slug: "acme", role: "owner", status: "active" }]);
     expect((await bob.get("/api/v1/me")).body.organizations).toEqual([]);
   });
 

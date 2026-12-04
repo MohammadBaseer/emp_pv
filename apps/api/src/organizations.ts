@@ -30,7 +30,7 @@ export const isDuplicate = (error: unknown) => (error as { cause?: { code?: stri
 export function listMemberships(db: Db, userId: string) {
   return withUser(db, userId, (tx) =>
     tx
-      .select({ id: organizations.id, name: organizations.name, slug: organizations.slug, role: memberships.role })
+      .select({ id: organizations.id, name: organizations.name, slug: organizations.slug, role: memberships.role, status: organizations.status })
       .from(memberships)
       .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
       .where(eq(memberships.userId, userId))
@@ -45,13 +45,18 @@ export function requireRole(db: Db, minimum: Role): RequestHandler<{ orgId: stri
     if (!orgId.success) return sendError(res, 404, "not_found", "Organization not found");
     const [membership] = await withOrg(db, orgId.data, (tx) =>
       tx
-        .select({ role: memberships.role })
+        .select({ role: memberships.role, status: organizations.status })
         .from(memberships)
+        .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
         .where(and(eq(memberships.organizationId, orgId.data), eq(memberships.userId, res.locals.user.id))),
     );
     if (!membership) return sendError(res, 404, "not_found", "Organization not found");
     if (ROLES.indexOf(membership.role) < ROLES.indexOf(minimum)) {
       return sendError(res, 403, "forbidden", `Requires the ${minimum} role`);
+    }
+    // A suspended organization can be read, not changed.
+    if (membership.status !== "active" && !["GET", "HEAD"].includes(req.method)) {
+      return sendError(res, 403, "organization_suspended", "This organization is suspended. Nothing can be changed until it is reactivated.");
     }
     res.locals.role = membership.role;
     next();

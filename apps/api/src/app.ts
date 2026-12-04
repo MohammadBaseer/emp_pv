@@ -21,6 +21,7 @@ import { jobDescriptionRoutes } from "./job-descriptions.js";
 import type { Mailer } from "./mailer.js";
 import { createPlatform, platformRoutes } from "./platform.js";
 import { invitationRoutes, publicInvitationRoutes } from "./invitations.js";
+import { suspensionRoutes } from "./suspension.js";
 import { memberRoutes } from "./members.js";
 import { listMemberships, organizationRoutes, type Db } from "./organizations.js";
 
@@ -120,6 +121,7 @@ export function createApp({
     api.use(modelRoutes(db, llm));
     api.use(invitationRoutes(db, { auth, webOrigin, platform, mailer }));
     api.use(platformRoutes(db, platform));
+    api.use(suspensionRoutes(db, platform));
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
     app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin|github)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
   }

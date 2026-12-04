@@ -37,7 +37,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - Approvals (`apps/api/src/approvals.ts`): tools `propose_subtasks` and `propose_github_issue` change nothing until a person approves; outside actions need an admin or owner. Autonomy levels are not applied yet; it always asks.
 - GitHub: a platform admin creates the server's GitHub App with a button (`github-setup.ts`, manifest flow, keys encrypted in the database, no env variables). An admin connects each project once (`github-app.ts`) and gives each employee read (open issues are added to the prompt) or write (may also draft issues) access (`github.ts`). Not yet tried against real GitHub.
 - Invitation email is sent through Gmail when `EMAIL_USER` and `EMAIL_PASS` are set (`apps/api/src/mailer.ts`); the link is still shown. Not yet tried with a real account.
-- Platform admins: `platform_admins` table plus `PLATFORM_ADMIN_EMAILS` (always super admins), and an append-only `admin_audit_log` (`apps/api/src/platform.ts`; `/admin` has tabs for customers, platform admins and the log). User and organization status columns exist but nothing enforces them yet.
+- Platform admins: `platform_admins` table plus `PLATFORM_ADMIN_EMAILS` (always super admins), and an append-only `admin_audit_log` (`apps/api/src/platform.ts`; `/admin` has tabs for customers, platform admins and the log). Disabling accounts and suspending organizations (`apps/api/src/suspension.ts`; a suspended organization is read-only and runs nothing).
 - Invitations to start a new organization (`platform_invitations`, `/admin` > Invitations).
 - Member roles and removal (`apps/api/src/members.ts`, at least one owner always), project rename/archive/restore, and an append-only organization `audit_log`.
 

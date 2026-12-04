@@ -9,7 +9,7 @@ import type { ToolRegistry } from "./tools/registry.js";
 import type { AgentTool, Settings } from "./tools/types.js";
 import { runCost } from "./usage.js";
 
-const { approvals, runJobs, taskRuns, tasks, usageRecords } = schema;
+const { approvals, organizations, runJobs, taskRuns, tasks, usageRecords } = schema;
 
 export const MAX_ATTEMPTS = 3;
 /** How long one attempt owns a job. Longer than the model request timeout. */
@@ -49,11 +49,15 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
       return;
     }
 
+    // Suspending cancels runs; this catches one that was started at the same moment.
+    const [org] = await withOrg(db, orgId, (tx) => tx.select({ status: organizations.status }).from(organizations).where(eq(organizations.id, orgId)));
+
     let outcome: Partial<typeof taskRuns.$inferInsert>;
     let cost = 0;
     let proposals: { tool: AgentTool; value: unknown; settings: Settings }[] = [];
     let retryIn: number | undefined;
     try {
+      if (org?.status !== "active") throw new Error("The organization is suspended");
       // Reached only if earlier attempts never reported back, for example because the server stopped each time.
       if (attempts > MAX_ATTEMPTS) throw new Error("The run was interrupted too many times");
       if (!run.input) throw new Error("The run has no saved input");

@@ -45,16 +45,16 @@ Invitation rules (✅ built):
 | Organization detail page: members, projects, AI employees, usage, invoices, audit trail | 🟡 |
 | Change plan, trial end date, and per-organization limit overrides | 🟡 |
 | Resend or withdraw the owner invitation; invite an additional owner | 🟡 |
-| **Suspend / reactivate** organization (see §5.3 for effects) | 🟡 |
+| **Suspend / reactivate** organization (see §5.3 for effects) | ✅ |
 | Delete organization (30-day grace period, then permanent; export first) | ⬜ |
 | Search and filter (name, plan, status, created, spend) | 🟡 |
 
 ### 3.2 Users (all people on the platform)
 | Control | Status |
 |---|---|
-| Search users by email/name; see their organizations and roles, last sign-in, 2FA status | 🟡 |
-| **Disable / enable** an account (blocks sign-in everywhere, ends all sessions) | 🟡 |
-| **Sign out everywhere** (revoke all sessions) | 🟡 |
+| Search users by email/name; see their organizations and roles, last sign-in, 2FA status | 🟡 search and organization count only |
+| **Disable / enable** an account (blocks sign-in everywhere, ends all sessions) | ✅ |
+| **Sign out everywhere** (revoke all sessions) | 🟡 only as part of disabling |
 | Send a password-reset link (admins never see or set passwords) | 🟡 (needs email) |
 | Remove a user from an organization (e.g. on a customer's request) | 🟡 |
 | Delete a user and their personal data (GDPR request); organization data stays with the organization | ⬜ |
@@ -120,7 +120,7 @@ Invitation rules (✅ built):
 2. Passwords: at least 12 characters; checked against known-breached passwords.
 3. 2FA required for platform admins, and for organization owners if the organization enables it.
 4. Too many failed sign-ins → temporary lock and notification.
-5. A disabled account cannot sign in and all its sessions end immediately.
+5. A disabled account cannot sign in and all its sessions end immediately. ✅
 
 ### 5.2 Organizations and roles
 1. Every organization always has **at least one owner**; the last owner cannot leave, be removed or be demoted.
@@ -148,6 +148,8 @@ Invitation rules (✅ built):
 3. **Support access**: the customer's owner grants time-limited access (e.g. 24 hours) for a support case; every action during that time is audited and visible to the customer.
 4. All admin actions are audit-logged and the log cannot be edited.
 
+Suspension as built (✅): members sign in and can read, with a notice; every change is refused; working and waiting AI runs are cancelled and are not restarted on reactivation. Invitations into a suspended organization cannot be accepted. The reason is visible to platform admins only.
+
 Archived projects (✅): hidden from the project list; no new runs, and approvals can only be rejected; a project with a working run cannot be archived. Other edits through the API are not blocked yet.
 
 Removing or demoting a member (✅) withdraws the open invitation links they may no longer create; removal also unassigns their tasks.
@@ -160,8 +162,8 @@ Removing or demoting a member (✅) withdraws the open invitation links they may
 | `platform_invitations` (email, hashed token, expiry, accepted/revoked, created organization) | Invitations to start an organization | ✅ |
 | `audit_log` (append-only, per organization) | Member and project changes | ✅ |
 | `platform_admins (user_id, role, created_by)` | Replace `PLATFORM_ADMIN_EMAILS` | ✅ |
-| `users.disabled_at`, `users.disabled_reason` | Disable accounts | 🟡 columns exist, not enforced |
-| `organizations.status`, `suspended_at`, `suspension_reason` | Suspension | 🟡 columns exist, not enforced |
+| `users.disabled_at`, `users.disabled_reason` | Disable accounts | ✅ |
+| `organizations.status`, `suspended_at`, `suspension_reason` | Suspension | ✅ (`pending_deletion` not built) |
 | `admin_audit_log` (append-only) | Platform admin actions | ✅ |
 | `plans`, `organization_limits` | Plans and overrides | ⬜ |
 | `terms_versions`, `terms_acceptances` | Terms of service | ⬜ |
@@ -177,6 +179,9 @@ All customer tables keep `organization_id` + row-level security. Platform-admin 
 PATCH  /api/v1/orgs/:orgId/members/:userId       { role } (admin+; anything about owners needs an owner)
 DELETE /api/v1/orgs/:orgId/members/:userId       (admin+, or yourself to leave)
 PATCH  /api/v1/orgs/:orgId/projects/:projectId   { name?, archived? } (admin+)
+GET    /api/v1/admin/users                       ?q&before&limit (platform admin)
+POST   /api/v1/admin/users/:id/disable · /enable { reason? } (platform admin; a super admin for other admins)
+POST   /api/v1/admin/organizations/:id/suspend · /reactivate { reason? } (platform admin)
 GET    /api/v1/auth-config                       → { signupMode }
 GET    /api/v1/orgs/:orgId/members               (viewer+)
 GET    /api/v1/orgs/:orgId/invitations           (admin+)
@@ -201,9 +206,7 @@ GET    /api/v1/admin/audit-log                   ?organizationId&before&limit (p
 ```
 GET    /api/v1/admin/organizations/:id
 PATCH  /api/v1/admin/organizations/:id           { plan, trialEndsAt, limits }
-POST   /api/v1/admin/organizations/:id/suspend   { reason } · /reactivate
-GET    /api/v1/admin/users?q=
-POST   /api/v1/admin/users/:id/disable · /enable · /sign-out-everywhere
+POST   /api/v1/admin/users/:id/sign-out-everywhere
 POST   /api/v1/access-requests                   (public, rate-limited)
 ```
 
@@ -217,8 +220,8 @@ One pull request per step. Permissions are defined in code (no permission tables
 | 1 | Platform admins in the database, status fields, admin audit log, first dashboard | ✅ merged |
 | 2 | Invite by email to start an organization | ✅ merged |
 | 3 | Change roles, remove members, keep at least one owner, rename and archive projects | ✅ merged |
-| 4 | Enforce suspension of users and organizations (sessions and AI runs) | 🟡 next |
-| 5 | Full platform dashboard: users, invitations, organizations, projects, logs, search and pages, overview, settings | ⬜ |
+| 4 | Enforce suspension of users and organizations (sessions and AI runs) | ✅ merged |
+| 5 | Full platform dashboard: users, invitations, organizations, projects, logs, search and pages, overview, settings | 🟡 next |
 | 6 | Customer dashboard: overview and organization settings | ⬜ |
 
 ### Longer-term phases
