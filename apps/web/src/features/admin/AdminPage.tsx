@@ -1,22 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { LuArrowLeft, LuBuilding2, LuCopy, LuShieldCheck } from "react-icons/lu";
 import { ConfirmDialog, EmptyState, PageHeader, Toaster, toast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { api, ApiError, slugify, type Me } from "@/lib/api";
 import { AuditLog } from "./AuditLog";
+import { OrganizationDetail } from "./OrganizationDetail";
+import { OrganizationInvitations } from "./OrganizationInvitations";
+import { Overview } from "./Overview";
+import { Pager } from "./Pager";
+import { Projects } from "./Projects";
+import { Settings } from "./Settings";
+import { usePage } from "./usePage";
 import { Invitations } from "./Invitations";
 import { PlatformAdmins } from "./PlatformAdmins";
 import { Users } from "./Users";
 
 const TABS = {
+  overview: { label: "Overview", subtitle: "The platform in numbers." },
   customers: { label: "Customers", subtitle: "Create an organization for a new customer and send its owner the invitation link." },
+  projects: { label: "Projects", subtitle: "Every customer project, by name. Their contents stay private." },
   invitations: { label: "Invitations", subtitle: "Invite someone by email. They create and name their own organization." },
   users: { label: "Users", subtitle: "Everyone with an account. Disabling signs a person out and blocks sign-in; nothing is deleted." },
   admins: { label: "Platform admins", subtitle: "The people who help you run the platform. This gives no access to customers' work." },
   log: { label: "Audit log", subtitle: "What platform admins did. Entries cannot be edited or deleted." },
+  settings: { label: "Settings", subtitle: "How this server is set up. These are read-only here." },
 };
 type Tab = keyof typeof TABS;
 
@@ -25,8 +35,22 @@ interface Org { id: string; name: string; slug: string; plan: string; createdAt:
 /** Platform administration: customer organizations, platform admins and the audit log. */
 export function AdminPage() {
   const [me, setMe] = useState<Me | null | "error">(null);
-  const [tab, setTab] = useState<Tab>("customers");
-  const [orgs, setOrgs] = useState<Org[]>([]);
+  // The tab is in the address, so a page can be bookmarked and survives a reload.
+  const [tab, setTabState] = useState<Tab>("overview");
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    if (wanted && wanted in TABS) setTabState(wanted as Tab);
+  }, []);
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    setOpened(undefined);
+    window.history.replaceState(null, "", `?tab=${next}`);
+  };
+  const [opened, setOpened] = useState<string>();
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("");
+  const { rows, total, offset, setOffset, reload } = usePage<Org>("/admin/organizations", { q: q.trim(), status });
+  const orgs = rows ?? [];
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
@@ -37,23 +61,12 @@ export function AdminPage() {
   const [reason, setReason] = useState("");
   const [created, setCreated] = useState<{ name: string; email: string; url: string; emailed: boolean } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setOrgs((await api<{ data: Org[] }>("/admin/organizations")).data);
-    } catch {
-      // The list keeps its last state; creating still reports its own errors.
-    }
-  }, []);
-
   useEffect(() => {
     api<Me>("/me").then(
-      (me) => {
-        setMe(me);
-        if (me.isPlatformAdmin) void load();
-      },
+      (me) => setMe(me),
       () => setMe("error"),
     );
-  }, [load]);
+  }, []);
 
   const submit = async () => {
     if (!name.trim()) return setError("Enter the customer's organization name.");
@@ -70,7 +83,7 @@ export function AdminPage() {
       setBusy(false);
     }
     setName(""); setSlug(""); setSlugEdited(false); setOwnerEmail("");
-    void load();
+    void reload();
   };
 
   const changeStatus = async (org: Org) => {
@@ -79,7 +92,7 @@ export function AdminPage() {
     try {
       await api(`/admin/organizations/${org.id}/${suspend ? "suspend" : "reactivate"}`, "POST", suspend && reason.trim() ? { reason: reason.trim() } : {});
       toast(suspend ? `${org.name} is suspended` : `${org.name} is active again`);
-      void load();
+      void reload();
     } catch (e) {
       toast((e as Error).message, "error");
     }
@@ -99,19 +112,32 @@ export function AdminPage() {
           <button key={key} className="tab" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{TABS[key].label}</button>
         ))}
       </div>
-      {tab === "invitations" && <Invitations />}
+      {tab === "overview" && <Overview onOpen={setTab} />}
+      {tab === "projects" && <Projects />}
+      {tab === "invitations" && <><Invitations /><OrganizationInvitations /></>}
+      {tab === "settings" && <Settings />}
       {tab === "users" && <Users me={me} />}
       {tab === "admins" && <PlatformAdmins me={me} />}
       {tab === "log" && <AuditLog />}
-      {tab === "customers" && <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) 380px", alignItems: "start" }}>
-        <section className="card" aria-label="Organizations">
-          {orgs.length === 0 ? <EmptyState icon={<LuBuilding2 />} title="No customers yet" body="Create the first organization on the right." /> : (
+      {tab === "customers" && opened && <OrganizationDetail id={opened} onBack={() => { setOpened(undefined); void reload(); }} />}
+      {tab === "customers" && !opened && <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) 380px", alignItems: "start" }}>
+        <div className="stack">
+        <div className="row" style={{ flexWrap: "wrap" }}>
+          <input className="input" style={{ width: 260 }} aria-label="Search organizations" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select className="select" style={{ width: "auto" }} aria-label="Filter organizations" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </div>
+        <section className="card" aria-label="Organizations" style={{ overflowX: "auto" }}>
+          {orgs.length === 0 ? <EmptyState icon={<LuBuilding2 />} title={q || status ? "Nothing matches" : "No customers yet"} body={q || status ? "Try another search." : "Create the first organization on the right."} /> : (
             <table className="table">
               <thead><tr><th>Organization</th><th>Plan</th><th>Members</th><th>Pending invites</th><th>Created</th><th>Status</th></tr></thead>
               <tbody>
                 {orgs.map((o) => (
                   <tr key={o.id} data-testid="org-row">
-                    <td><strong>{o.name}</strong><div className="small faint">{o.slug}</div></td>
+                    <td><button className="link-btn" onClick={() => setOpened(o.id)}><strong>{o.name}</strong></button><div className="small faint">{o.slug}</div></td>
                     <td><span className="badge">{o.plan}</span></td>
                     <td>{o.members}</td>
                     <td>{o.pendingInvitations}</td>
@@ -127,7 +153,9 @@ export function AdminPage() {
               </tbody>
             </table>
           )}
+          <Pager offset={offset} total={total} onChange={setOffset} />
         </section>
+        </div>
         <section className="card card-pad stack" aria-label="New customer">
           <div className="card-title"><LuShieldCheck /> New customer</div>
           <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>

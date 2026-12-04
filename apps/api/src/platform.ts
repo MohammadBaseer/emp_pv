@@ -1,7 +1,7 @@
 // Who runs the platform, and the record of what they did. A platform admin is not a member of customer
 // organizations: nothing here opens a customer's work.
 import { schema, withPlatformAdmin } from "@crew/db";
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, ilike, lt } from "drizzle-orm";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
@@ -42,7 +42,7 @@ export async function record(tx: Writer, actor: Person, entry: {
 }
 
 const grant = z.strictObject({ email: z.string().trim().toLowerCase().max(254).pipe(z.email()), role: z.enum(schema.platformRole.enumValues).default("admin") });
-const page = z.object({ before: z.iso.datetime().optional(), organizationId: z.uuid().optional(), limit: z.coerce.number().int().min(1).max(100).default(50) });
+const page = z.object({ before: z.iso.datetime().optional(), organizationId: z.uuid().optional(), q: z.string().trim().max(254).optional(), action: z.string().trim().max(60).regex(/^[a-z_.]+$/).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) });
 
 export function platformRoutes(db: Db, platform: Platform) {
   const router = Router();
@@ -94,7 +94,12 @@ export function platformRoutes(db: Db, platform: Platform) {
     const input = parse(res, page, req.query);
     if (!input) return;
     const data = await withPlatformAdmin(db, (tx) => tx.select().from(log)
-      .where(and(input.before ? lt(log.createdAt, new Date(input.before)) : undefined, input.organizationId ? eq(log.organizationId, input.organizationId) : undefined))
+      .where(and(
+        input.before ? lt(log.createdAt, new Date(input.before)) : undefined,
+        input.organizationId ? eq(log.organizationId, input.organizationId) : undefined,
+        input.action ? eq(log.action, input.action) : undefined,
+        input.q ? ilike(log.actorEmail, `%${input.q.replace(/[\\%_]/g, "\\$&")}%`) : undefined,
+      ))
       .orderBy(desc(log.createdAt)).limit(input.limit));
     res.json({ data });
   });

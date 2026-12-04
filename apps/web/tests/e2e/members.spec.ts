@@ -9,7 +9,7 @@ test("roles change, members are removed, and projects are renamed, archived and 
   const email = `mate-${suffix}@example.test`;
 
   // An owner with their own organization and one project.
-  await page.goto("/admin");
+  await page.goto("/admin?tab=customers");
   await page.getByLabel("Organization name").fill(orgName);
   await page.getByLabel("Owner's email").fill(`boss-${suffix}@example.test`);
   await page.getByRole("button", { name: "Create organization and invite owner" }).click();

@@ -42,7 +42,7 @@ test("platform admin onboards a customer, who then invites a colleague", async (
   const ownerEmail = `owner-${suffix}@example.test`;
 
   // 1. The platform admin creates the customer's organization.
-  await page.goto("/admin");
+  await page.goto("/admin?tab=customers");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Customers");
   await page.getByLabel("Organization name").fill(orgName);
   await expect(page.getByLabel("Web name")).toHaveValue(`acme-${suffix}`);
@@ -84,7 +84,7 @@ test("platform admin onboards a customer, who then invites a colleague", async (
 
   // The dashboard: a platform admin is added and removed, and both are on record.
   const colleagueEmail = `colleague-${suffix}@example.test`;
-  await page.goto("/admin");
+  await page.goto("/admin?tab=customers");
   await page.getByRole("tab", { name: "Platform admins" }).click();
   await page.getByLabel("Email of an existing account").fill(colleagueEmail);
   await page.getByRole("button", { name: "Save platform admin" }).click();
@@ -109,7 +109,7 @@ test("a person invited by email names their own organization, and the invitation
   const email = `founder-${suffix}@example.test`;
   const orgName = `Studio ${suffix}`;
 
-  await page.goto("/admin");
+  await page.goto("/admin?tab=customers");
   await page.getByRole("tab", { name: "Invitations" }).click();
   await page.getByLabel("Their email").fill(email);
   await page.getByRole("button", { name: "Send invitation" }).click();
@@ -143,7 +143,7 @@ test("a person invited by email names their own organization, and the invitation
 
 test("owners can withdraw an invitation", async ({ page, browser }) => {
   const suffix = randomBytes(4).toString("hex");
-  await page.goto("/admin");
+  await page.goto("/admin?tab=customers");
   await page.getByLabel("Organization name").fill(`Beta ${suffix}`);
   await page.getByLabel("Owner's email").fill(`owner-${suffix}@example.test`);
   await page.getByRole("button", { name: "Create organization and invite owner" }).click();

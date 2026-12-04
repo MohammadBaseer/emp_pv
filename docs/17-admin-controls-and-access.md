@@ -42,12 +42,12 @@ Invitation rules (✅ built):
 | List all organizations with plan, member count, pending invitations, created date | ✅ |
 | Create organization for a customer + owner invitation | ✅ |
 | Invite a person by email to start their own organization; list, search, filter by status, resend, revoke | ✅ |
-| Organization detail page: members, projects, AI employees, usage, invoices, audit trail | 🟡 |
+| Organization detail page: members, projects, AI employees, usage, invoices, audit trail | 🟡 members, project names and open invitations; no employees, usage or invoices |
 | Change plan, trial end date, and per-organization limit overrides | 🟡 |
-| Resend or withdraw the owner invitation; invite an additional owner | 🟡 |
+| Resend or withdraw the owner invitation; invite an additional owner | 🟡 resend and withdraw ✅; no additional owner |
 | **Suspend / reactivate** organization (see §5.3 for effects) | ✅ |
 | Delete organization (30-day grace period, then permanent; export first) | ⬜ |
-| Search and filter (name, plan, status, created, spend) | 🟡 |
+| Search and filter (name, plan, status, created, spend) | 🟡 name and status, with pages |
 
 ### 3.2 Users (all people on the platform)
 | Control | Status |
@@ -170,7 +170,7 @@ Removing or demoting a member (✅) withdraws the open invitation links they may
 | `support_access_grants (organization_id, granted_by, expires_at)` | Support access | ⬜ |
 | `access_requests` (name, email, company, status) | Waitlist / request access | 🟡 |
 
-All customer tables keep `organization_id` + row-level security. Platform-admin reads use the read-only `app.platform_admin` policy (✅); platform-admin **writes** to customer data go through dedicated, audited endpoints only.
+All customer tables keep `organization_id` + row-level security. Besides organizations, memberships and invitations, platform admins can read projects (migration 0041; the dashboard shows names, not contents). Platform-admin reads use the read-only `app.platform_admin` policy (✅); platform-admin **writes** to customer data go through dedicated, audited endpoints only.
 
 ## 7. API endpoints
 
@@ -182,6 +182,13 @@ PATCH  /api/v1/orgs/:orgId/projects/:projectId   { name?, archived? } (admin+)
 GET    /api/v1/admin/users                       ?q&before&limit (platform admin)
 POST   /api/v1/admin/users/:id/disable · /enable { reason? } (platform admin; a super admin for other admins)
 POST   /api/v1/admin/organizations/:id/suspend · /reactivate { reason? } (platform admin)
+GET    /api/v1/admin/overview · /settings        (platform admin)
+GET    /api/v1/admin/organizations               ?q&status&offset&limit → { data, total }
+GET    /api/v1/admin/organizations/:id           members, project names, open invitations
+POST   /api/v1/admin/organizations/:orgId/invitations/:id/resend · DELETE …/:id   (owner invitations only)
+GET    /api/v1/admin/projects                    ?q&state&offset&limit
+GET    /api/v1/admin/member-invitations          ?q&status&offset&limit
+GET    /api/v1/admin/audit-log                   also ?q&action
 GET    /api/v1/auth-config                       → { signupMode }
 GET    /api/v1/orgs/:orgId/members               (viewer+)
 GET    /api/v1/orgs/:orgId/invitations           (admin+)
@@ -204,7 +211,6 @@ GET    /api/v1/admin/audit-log                   ?organizationId&before&limit (p
 
 🟡 next:
 ```
-GET    /api/v1/admin/organizations/:id
 PATCH  /api/v1/admin/organizations/:id           { plan, trialEndsAt, limits }
 POST   /api/v1/admin/users/:id/sign-out-everywhere
 POST   /api/v1/access-requests                   (public, rate-limited)
@@ -221,8 +227,8 @@ One pull request per step. Permissions are defined in code (no permission tables
 | 2 | Invite by email to start an organization | ✅ merged |
 | 3 | Change roles, remove members, keep at least one owner, rename and archive projects | ✅ merged |
 | 4 | Enforce suspension of users and organizations (sessions and AI runs) | ✅ merged |
-| 5 | Full platform dashboard: users, invitations, organizations, projects, logs, search and pages, overview, settings | 🟡 next |
-| 6 | Customer dashboard: overview and organization settings | ⬜ |
+| 5 | Full platform dashboard: users, invitations, organizations, projects, logs, search and pages, overview, settings (read-only) | ✅ merged |
+| 6 | Customer dashboard: overview and organization settings | 🟡 next |
 
 ### Longer-term phases
 

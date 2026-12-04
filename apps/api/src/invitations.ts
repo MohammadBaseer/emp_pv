@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { schema, withInviteToken, withOrg, withPlatformAdmin } from "@crew/db";
 import { fromNodeHeaders } from "better-auth/node";
-import { and, asc, count, desc, eq, gt, ilike, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { sendError } from "./http.js";
 import type { Mailer } from "./mailer.js";
 import { recordInOrg } from "./org-log.js";
 import { record, type Platform } from "./platform.js";
+import { like, paging } from "./platform-dashboard.js";
 import { isDuplicate, parse, requireRole, type Db } from "./organizations.js";
 
 const { invitations, memberships, organizations, platformInvitations: signups, users } = schema;
@@ -35,6 +36,7 @@ const organizationName = z.string().trim().min(1).max(100);
 const newOwnerAccount = newAccount.extend({ organizationName });
 const newOwner = z.strictObject({ organizationName });
 const platformInvitation = z.strictObject({ email });
+const organizationList = z.object({ ...paging, status: z.enum(["active", "suspended"]).optional() });
 const STATUSES = ["pending", "accepted", "expired", "revoked"] as const;
 const signupList = z.object({
   status: z.enum(STATUSES).optional(),
@@ -176,21 +178,73 @@ export function invitationRoutes(db: Db, { webOrigin, platform, mailer }: Invita
     next();
   };
 
-  router.get("/admin/organizations", requirePlatformAdmin, async (_req, res) => {
-    const data = await withPlatformAdmin(db, async (tx) => {
+  router.get("/admin/organizations", requirePlatformAdmin, async (req, res) => {
+    const input = parse(res, organizationList, req.query);
+    if (!input) return;
+    const where = and(
+      input.q ? or(ilike(organizations.name, like(input.q)), ilike(sql`${organizations.slug}::text`, like(input.q))) : undefined,
+      input.status ? eq(organizations.status, input.status) : undefined,
+    );
+    const result = await withPlatformAdmin(db, async (tx) => {
       const orgs = await tx
         .select({ id: organizations.id, name: organizations.name, slug: organizations.slug, plan: organizations.plan, createdAt: organizations.createdAt, status: organizations.status, suspensionReason: organizations.suspensionReason })
         .from(organizations)
-        .orderBy(asc(organizations.name));
-      const members = await tx.select({ id: memberships.organizationId, n: count() }).from(memberships).groupBy(memberships.organizationId);
-      const invites = await tx.select({ id: invitations.organizationId, n: count() }).from(invitations).where(pending()).groupBy(invitations.organizationId);
+        .where(where)
+        .orderBy(asc(organizations.name), asc(organizations.id))
+        .limit(input.limit)
+        .offset(input.offset);
+      const [all] = await tx.select({ n: count() }).from(organizations).where(where);
+      const ids = orgs.map((o) => o.id);
+      const members = ids.length ? await tx.select({ id: memberships.organizationId, n: count() }).from(memberships).where(inArray(memberships.organizationId, ids)).groupBy(memberships.organizationId) : [];
+      const invites = ids.length ? await tx.select({ id: invitations.organizationId, n: count() }).from(invitations).where(and(pending(), inArray(invitations.organizationId, ids))).groupBy(invitations.organizationId) : [];
       const tally = (rows: { id: string; n: number }[], id: string) => Number(rows.find((r) => r.id === id)?.n ?? 0);
-      return orgs.map((o) => ({ ...o, members: tally(members, o.id), pendingInvitations: tally(invites, o.id) }));
+      return { total: all!.n, data: orgs.map((o) => ({ ...o, members: tally(members, o.id), pendingInvitations: tally(invites, o.id) })) };
     });
-    res.json({ data });
+    res.json(result);
   });
 
-  /** Creates a customer's organization and invites its owner. The admin does not become a member. */
+  // An owner's invitation can be sent again or withdrawn from here; members are the organization's own business.
+  const ownerInvitation = async (tx: Tx, rawOrg: unknown, rawId: unknown) => {
+    const org = z.uuid().safeParse(rawOrg);
+    const id = z.uuid().safeParse(rawId);
+    if (!org.success || !id.success) return undefined;
+    const [row] = await tx.select({ id: invitations.id, email: invitations.email }).from(invitations)
+      .where(and(eq(invitations.id, id.data), eq(invitations.organizationId, org.data), eq(invitations.role, "owner"), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)));
+    return row;
+  };
+  const noInvitation = "No open owner invitation like that";
+
+  router.post("/admin/organizations/:orgId/invitations/:id/resend", requirePlatformAdmin, async (req, res) => {
+    const orgId = z.uuid().safeParse(req.params.orgId);
+    if (!orgId.success) return sendError(res, 404, "not_found", noInvitation);
+    const result = await withOrg(db, orgId.data, async (tx) => {
+      const row = await ownerInvitation(tx, orgId.data, req.params.id);
+      if (!row) return null;
+      const [organization] = await tx.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId.data));
+      const created = await invite(tx, orgId.data, row.email, "owner", res.locals.user.id);
+      await record(tx, res.locals.user, { action: "owner_invitation.resent", targetType: "invitation", targetId: created.id, organizationId: orgId.data, details: { email: row.email, name: organization!.name } });
+      return { ...created, name: organization!.name };
+    });
+    if (!result) return sendError(res, 404, "not_found", noInvitation);
+    const { token, name, ...invitation } = result;
+    const url = link(token);
+    res.json({ ...invitation, url, emailed: await sendMember(invitation.email, name, invitation.role, url) });
+  });
+
+  router.delete("/admin/organizations/:orgId/invitations/:id", requirePlatformAdmin, async (req, res) => {
+    const orgId = z.uuid().safeParse(req.params.orgId);
+    if (!orgId.success) return sendError(res, 404, "not_found", noInvitation);
+    const revoked = await withOrg(db, orgId.data, async (tx) => {
+      const row = await ownerInvitation(tx, orgId.data, req.params.id);
+      if (!row) return false;
+      await tx.update(invitations).set({ revokedAt: new Date() }).where(and(eq(invitations.id, row.id), eq(invitations.organizationId, orgId.data)));
+      await record(tx, res.locals.user, { action: "owner_invitation.revoked", targetType: "invitation", targetId: row.id, organizationId: orgId.data, details: { email: row.email } });
+      return true;
+    });
+    if (!revoked) return sendError(res, 404, "not_found", noInvitation);
+    res.status(204).end();
+  });
+
   router.post("/admin/organizations", requirePlatformAdmin, async (req, res) => {
     const input = parse(res, newCustomer, req.body);
     if (!input) return;

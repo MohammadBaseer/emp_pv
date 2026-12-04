@@ -288,6 +288,13 @@
       "when": 1796419544806,
       "tag": "0040_org_audit_log_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796422396679,
+      "tag": "0041_platform_admin_reads_projects",
+      "breakpoints": true
     }
   ]
 }
