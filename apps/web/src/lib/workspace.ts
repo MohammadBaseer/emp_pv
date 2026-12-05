@@ -384,8 +384,9 @@ export const agent = {
     });
     if (wasRunning && !runs.some((r) => r.status === "running")) await saved(async () => {});
   },
-  async start(taskId: ID) {
-    await saved(() => api(`${taskUrl(taskId)}/runs`, "POST"));
+  /** `carryOn`: continue after an approval, while the task waits for review. */
+  async start(taskId: ID, carryOn = false) {
+    await saved(() => api(`${taskUrl(taskId)}/runs`, "POST", carryOn ? { continue: true } : undefined));
     await agent.loadRuns(taskId);
   },
   async cancel(taskId: ID, runId: ID) {

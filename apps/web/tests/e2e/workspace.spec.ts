@@ -177,8 +177,12 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("link", { name: "Review approval" }).click({ timeout: 20_000 });
   await expect(page.getByLabel("Issue title for acme/web")).toHaveValue("Login button does nothing");
   await expect(page.getByTestId("approval-card")).toContainText("created by the Crew app");
+  await page.getByLabel(/let Robin continue the task/).check();
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByRole("link", { name: "Open on GitHub" })).toBeVisible();
+  await page.goto(`${base}/kanban`);
+  await page.getByText("Report the bug").click();
+  await expect(page.getByRole("dialog")).toContainText("Carried on after the approval.", { timeout: 30_000 });
 
   // Code access: the file is read, the change is shown against it, and a refusal stays on the card.
   await page.goto(`${base}/tools`);
@@ -209,7 +213,7 @@ test("a real workspace is created and its employees are saved in the database", 
   // The project's model can be chosen, and models are marked free or paid.
   await page.goto(`${base}/model`);
   await expect(page.getByTestId("model-gemini-3.8-flash")).toContainText("Free");
-  await expect(page.getByTestId("runs-today")).toHaveText("5 of 50 runs used today");
+  await expect(page.getByTestId("runs-today")).toHaveText("6 of 50 runs used today");
   await expect(page.getByTestId("model-gemini-4-neon")).toContainText("Paid");
   await page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" }).click();
   await expect(page.getByTestId("active-model")).toHaveText("Gemini 3.5 Flash-Lite");

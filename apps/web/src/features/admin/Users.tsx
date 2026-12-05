@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { LuSearch, LuUsers } from "react-icons/lu";
 import { ConfirmDialog, EmptyState, toast } from "@/components/ui";
 import { api, type Me } from "@/lib/api";
@@ -18,15 +18,19 @@ export function Users({ me }: { me: Me }) {
   const [changing, setChanging] = useState<User>();
   const [reason, setReason] = useState("");
 
+  // Only the newest request may update the list: an earlier search can answer late.
+  const newest = useRef(0);
   const load = useCallback(async (before?: string) => {
+    const request = ++newest.current;
     try {
       const query = new URLSearchParams({ limit: String(PAGE), ...(q.trim() ? { q: q.trim() } : {}), ...(before ? { before } : {}) });
       const { data } = await api<{ data: User[] }>(`/admin/users?${query}`);
+      if (request !== newest.current) return;
       setUsers((current) => (before ? [...(current ?? []), ...data] : data));
       setMore(data.length === PAGE);
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      if (request === newest.current) setError((e as Error).message);
     }
   }, [q]);
   useEffect(() => { void load(); }, [load]);
