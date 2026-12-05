@@ -23,8 +23,8 @@ const APPROVED = ["approved", "edited_approved"];
 
 /** What people decided, so that a later run builds on it and does not ask again. */
 function outcome(request: typeof schema.approvals.$inferSelect) {
-  const { issue, pull } = request.editedPayload ?? request.payload;
-  const title = (issue ?? pull)?.title;
+  const { issue, pull, memories: notes } = request.editedPayload ?? request.payload;
+  const title = (issue ?? pull)?.title ?? notes?.map((n) => n.content).join("; ");
   const what = title ? `${request.summary} "${title}"` : request.summary;
   if (!APPROVED.includes(request.status)) return `- ${what}: rejected`;
   // Outside work leaves a link; without one it may not have happened.

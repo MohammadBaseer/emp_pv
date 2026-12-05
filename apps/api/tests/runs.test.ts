@@ -222,7 +222,7 @@ describe("approvals", () => {
 
     await agent.post(`${url}/runs`).expect(202);
     await waits();
-    expect(model.mock.calls[0][0].tools).toMatchObject([{ name: "propose_subtasks" }]);
+    expect(model.mock.calls[0][0].tools).toMatchObject([{ name: "propose_subtasks" }, { name: "propose_memory" }]);
     const [first] = await pending();
     expect(first).toMatchObject({ taskId: task.id, summary: "Add 2 subtasks" });
     expect(await all()).toHaveLength(1);

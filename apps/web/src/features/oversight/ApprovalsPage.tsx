@@ -19,7 +19,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
     <>
       <PageHeader crumb={`${state.project.name} / Approvals`} title="Approvals" subtitle="Your employees ask before risky actions. Review what they want to do, edit it if needed, then decide." />
       {pending.length === 0 ? (
-        <div className="card"><EmptyState icon={<LuShieldCheck />} title="Nothing to approve" body={isDemo(state.project.id) ? "When an employee wants to write to one of your apps, the request appears here." : "When an employee asks to add subtasks, create a GitHub issue or open a pull request, the request appears here."} /></div>
+        <div className="card"><EmptyState icon={<LuShieldCheck />} title="Nothing to approve" body={isDemo(state.project.id) ? "When an employee wants to write to one of your apps, the request appears here." : "When an employee asks to add subtasks, remember a note, create a GitHub issue or open a pull request, the request appears here."} /></div>
       ) : (
         <div className="stack">{pending.map((a) => <ApprovalCard key={a.id} a={a} projectId={projectId} />)}</div>
       )}
@@ -81,7 +81,8 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const [title, setTitle] = useState((a.issue ?? a.pull)?.title ?? "");
   // An issue or a pull request: both have a title and a text.
   const written = a.issue ?? a.pull;
-  const subtasks = !isDemo(state.project.id) && !written;
+  const remember = a.toolName === "propose_memory";
+  const subtasks = !isDemo(state.project.id) && !written && !remember;
   const edited = payload !== a.payload || (!!written && title !== written.title);
   const empty = written ? !title.trim() : !payload.trim();
   // The demo has no roles: everything can be decided there.
@@ -91,7 +92,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
     setBusy(true);
     setFailure("");
     try {
-      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload } : payload) : undefined, a.pull ? "pull" : "issue");
+      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload } : payload) : undefined, remember ? "memory" : a.pull ? "pull" : "issue");
       toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
       if (decision === "approve" && canContinue && carryOn) {
         // The approval stands even if the next run cannot start, for example at the daily limit.
@@ -122,7 +123,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
         </div>
       )}
       <div className="field">
-        <label htmlFor={`payload-${a.id}`}>{subtasks ? "Subtasks to add, one per line (you can edit them)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
+        <label htmlFor={`payload-${a.id}`}>{remember ? `Notes ${e?.name ?? "the employee"} will get on every task, one per line (you can edit them)` : subtasks ? "Subtasks to add, one per line (you can edit them)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
         <textarea id={`payload-${a.id}`} className="textarea mono" value={payload} readOnly={!mayDecide} onChange={(ev) => setPayload(ev.target.value)} />
       </div>
       {a.pull && (

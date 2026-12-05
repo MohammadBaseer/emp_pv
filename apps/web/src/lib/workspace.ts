@@ -77,7 +77,8 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
 }
 
 interface Subtask { title: string; description?: string }
-interface Proposal { subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] } }
+interface Note { content: string; type: MemoryType }
+interface Proposal { memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] } }
 interface ApiApproval {
   id: string; taskId: string; runId: string; employeeId: string; action: string; summary: string;
   payload: Proposal; editedPayload: Proposal | null; resultUrl: string | null;
@@ -87,16 +88,19 @@ interface ApiApproval {
 
 /** Descriptions of the proposed subtasks, by title, so that editing the titles keeps them. */
 const proposed = new Map<ID, Subtask[]>();
+/** The proposed notes, so that editing one line keeps the types of the others. */
+const suggested = new Map<ID, Note[]>();
 
 async function fetchApprovals(orgId: string, projectId: string): Promise<Approval[]> {
   const { data } = await api<{ data: ApiApproval[] }>(`/orgs/${orgId}/projects/${projectId}/approvals`);
   return data.map((a) => {
-    const { subtasks = [], issue, pull } = a.editedPayload ?? a.payload;
+    const { subtasks = [], issue, pull, memories: notes } = a.editedPayload ?? a.payload;
     proposed.set(a.id, subtasks);
+    if (notes) suggested.set(a.id, notes);
     return {
       id: a.id, taskId: a.taskId, runId: a.runId, employeeId: a.employeeId, integrationId: "", toolName: a.action, summary: a.summary,
-      // One title per line; this is what the person can edit.
-      payload: issue ? issue.body : pull ? pull.body : subtasks.map((s) => s.title).join("\n"),
+      // One title or note per line; this is what the person can edit.
+      payload: issue ? issue.body : pull ? pull.body : notes ? notes.map((n) => n.content).join("\n") : subtasks.map((s) => s.title).join("\n"),
       issue: issue && { repo: issue.repo, title: issue.title },
       pull: pull && { repo: pull.repo, base: pull.base, title: pull.title, files: pull.files }, resultUrl: a.resultUrl ?? undefined,
       canDecide: a.canDecide,
@@ -436,14 +440,17 @@ export const agent = {
 };
 
 /** Decisions on what employees ask to do. A string edit is one subtask title per line. */
-export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string }, kind: "issue" | "pull" = "issue") {
+export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string }, kind: "issue" | "pull" | "memory" = "issue") {
   if (!current) return actions.decideApproval(approvalId, decision === "approve" ? "approved" : "rejected", edited as string | undefined);
   const { orgId } = current;
   const before = proposedSubtasks(approvalId);
   const text = typeof edited === "object" ? { [kind]: edited } : {};
-  const subtasks = typeof edited !== "string" ? undefined : edited.split("\n").map((line) => line.trim()).filter(Boolean)
-    .map((title) => ({ title, description: before.find((s) => s.title === title)?.description }));
-  await saved(() => api(`/orgs/${orgId}/approvals/${approvalId}/decide`, "POST", { decision, subtasks, ...text }));
+  const lines = typeof edited === "string" ? edited.split("\n").map((line) => line.trim()).filter(Boolean) : undefined;
+  const notes = suggested.get(approvalId) ?? [];
+  const change = !lines ? {}
+    : kind === "memory" ? { memories: lines.map((content, i) => ({ content, type: notes.find((n) => n.content === content)?.type ?? notes[i]?.type ?? "fact" })) }
+    : { subtasks: lines.map((title) => ({ title, description: before.find((s) => s.title === title)?.description })) };
+  await saved(() => api(`/orgs/${orgId}/approvals/${approvalId}/decide`, "POST", { decision, ...change, ...text }));
 }
 
 /** Brings the board and who is working up to date with the database, including other people's changes. */

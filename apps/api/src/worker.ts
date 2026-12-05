@@ -125,7 +125,15 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
         }
         if (round === MAX_LOOKUP_ROUNDS - 1) context.push("You cannot read anything more. Answer now.");
       }
-      const { text } = answer;
+      let { text } = answer;
+      // Real models sometimes only ask, and leave the task itself unanswered.
+      if (!problem && !text && proposals.length && proposals.every((p) => p.tool.extra)) {
+        const again = await model.generate({ ...input, prompt: [input.prompt, ...context, "Your request was passed to your team. Now do the task and write your full answer."].join("\n\n") });
+        text = again.text;
+        inputTokens += again.inputTokens;
+        outputTokens += again.outputTokens;
+        cost = runCost(run.model, inputTokens, outputTokens);
+      }
       // A refused proposal fails the run, so that its text cannot pass for the whole answer.
       if (problem) throw new Error(problem);
       if (!text && !proposals.length) throw new Error("The model returned nothing usable");

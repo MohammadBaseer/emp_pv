@@ -71,11 +71,46 @@ describe("memories", () => {
     await vi.waitFor(() => expect(generate).toHaveBeenCalled());
     expect(generate.mock.calls[0][0].prompt).toContain("- Write in simple English\n- We use pnpm, not npm");
 
+    // The employee may ask to remember something; nothing is saved until a person approves.
+    const ask = async (title: string, notes: unknown[]) => {
+      generate.mockResolvedValueOnce({ text: "", toolCalls: [{ name: "propose_memory", args: { notes } }], inputTokens: 1, outputTokens: 1 });
+      generate.mockResolvedValueOnce({ text: `Answer for ${title}`, inputTokens: 1, outputTokens: 1 });
+      const next = (await alice.post(`${org}/projects/${project}/tasks`).send({ title, assigneeEmployeeId: employee.id })).body;
+      await alice.post(`${org}/tasks/${next.id}/runs`).expect(202);
+      await vi.waitFor(async () => expect((await alice.get(`${org}/tasks/${next.id}`)).body.status).toBe("waiting_approval"));
+      const rows = (await alice.get(`${org}/projects/${project}/approvals?status=pending`)).body.data;
+      return rows[0];
+    };
+    const contents = async () => (await alice.get(list)).body.data.map((m: { content: string }) => m.content);
+
+    const request1 = await ask("Learn", [{ content: "Releases are on\nFridays", type: "nonsense" }, { content: "write in SIMPLE english" }, { content: "  " }]);
+    // What is remembered already is not asked for again.
+    expect(request1.payload.memories).toEqual([{ content: "Releases are on Fridays", type: "fact" }]);
+    // The model only asked, so it was called again for the answer to the task.
+    expect(generate.mock.calls.at(-1)![0].prompt).toContain("Now do the task");
+    expect(generate.mock.calls.at(-1)![0].tools).toBeUndefined();
+    expect((await alice.get(`${org}/tasks/${request1.taskId}/runs`)).body.data[0]).toMatchObject({ resultMd: "Answer for Learn", inputTokens: 2 });
+    expect(await contents()).toHaveLength(2);
+    const decide = `${org}/approvals/${request1.id}/decide`;
+    await eve.post(`${other}/approvals/${request1.id}/decide`).send({ decision: "approve" }).expect(404);
+    await alice.post(decide).send({ decision: "approve", subtasks: [{ title: "x" }] }).expect(400);
+    await alice.post(decide).send({ decision: "approve" }).expect(200);
+    expect(await contents()).toEqual(["Write in simple English", "Releases are on Fridays", "We use pnpm, not npm"]);
+
+    const request2 = await ask("Learn more", [{ content: "Never deploy" }]);
+    await alice.post(`${org}/approvals/${request2.id}/decide`).send({ decision: "reject" }).expect(200);
+    expect(await contents()).toHaveLength(3);
+    const request3 = await ask("Learn again", [{ content: "Use tabs" }]);
+    await alice.post(`${org}/approvals/${request3.id}/decide`).send({ decision: "approve", memories: [{ content: "Use spaces", type: "preference" }] }).expect(200);
+    expect(await contents()).toContain("Use spaces");
+
     await alice.delete(`${org}/memories/${first.id}`).expect(204);
     await alice.delete(`${org}/memories/${first.id}`).expect(404);
-    expect((await alice.get(list)).body.data).toHaveLength(1);
+    expect((await alice.get(list)).body.data).toHaveLength(3);
 
-    for (let i = 1; i < 50; i++) await alice.post(list).send({ content: `Note ${i}` }).expect(201);
+    for (let i = 3; i < 50; i++) await alice.post(list).send({ content: `Note ${i}` }).expect(201);
     expect((await alice.post(list).send({ content: "One too many" })).status).toBe(409);
+    const request4 = await ask("Learn when full", [{ content: "No room for this" }]);
+    expect((await alice.post(`${org}/approvals/${request4.id}/decide`).send({ decision: "approve" })).status).toBe(409);
   });
 });

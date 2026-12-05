@@ -320,6 +320,7 @@ export const taskRuns = pgTable(
 export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "edited_approved", "rejected"]);
 type Proposal = {
   subtasks?: { title: string; description?: string }[];
+  memories?: { content: string; type: "preference" | "fact" | "procedure" | "event" }[];
   issue?: { repo: string; title: string; body: string };
   pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] };
 };

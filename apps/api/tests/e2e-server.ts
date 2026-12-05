@@ -60,6 +60,9 @@ createApp({
     // Slow enough for the browser test to see the employee working.
     await new Promise((resolve) => setTimeout(resolve, 6000));
     if (prompt.includes("Carry on with what is left")) return { text: "Carried on after the approval.", inputTokens: 1, outputTokens: 1 };
+    if (prompt.startsWith("Task: Learn our style")) {
+      return { text: "", toolCalls: [{ name: "propose_memory", args: { notes: [{ content: "The team likes short answers", type: "preference" }] } }], inputTokens: 1, outputTokens: 1 };
+    }
     if (prompt.startsWith("Task: Split the launch")) {
       return { text: "", toolCalls: [{ name: "propose_subtasks", args: { subtasks: [{ title: "Draft the announcement" }] } }], inputTokens: 1, outputTokens: 1 };
     }
