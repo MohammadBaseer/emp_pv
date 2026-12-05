@@ -120,6 +120,8 @@ Built: `GET` and `POST /orgs/:orgId/employees/:id/memories`, `PATCH` and `DELETE
 | GET / POST | `/tasks/:taskId/deliverables` | Artifacts | V / M |
 
 ## 8. Approvals & activity
+Built so far: GET `/orgs/:orgId/projects/:projectId/activity?employeeId=&before=&limit=` (viewer) returns `{data, next}`, newest first; pass `next` as `before` for older entries. Rollback is not built.
+
 Built so far (under `/orgs/:orgId`): list approvals, and decide with `{decision: approve|reject, subtasks?, note?}`, where `subtasks` replaces the proposal. Actions: adding subtasks, and creating a GitHub issue (`issue: {title, body}` replaces the draft). Subtasks are decided by members and above; GitHub issues by admins and owners only (the list returns `canDecide`). A project has one GitHub connection: GET `/projects/:projectId/github` (viewer). Admin and above: DELETE it, POST `.../github/authorize`, POST `.../github/check`, GET `.../github/available`, PUT `.../github/repositories` `{repositories: [{id, branch?}]}`, GET `.../github/repositories/:id/branches`, and PUT `.../github/employees/:employeeId` `{level: none|read|write, repo?}`. Platform admin: POST `/api/v1/admin/github-app` `{organization?, projectId?}` returns the form to post to GitHub, DELETE forgets the app. GitHub returns to GET `/api/v1/github/app-created` and GET `/api/v1/github/callback`.
 
 | Method | Path | Role |

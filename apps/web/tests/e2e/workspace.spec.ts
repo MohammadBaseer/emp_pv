@@ -123,6 +123,12 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("button", { name: "Delete task" }).click();
   await expect(page.getByTestId("task-1")).toHaveCount(0);
 
+  // The feed keeps what happened; a deleted task has left it.
+  await page.goto(`${base}/activity`);
+  await expect(page.getByTestId("activity-row").filter({ hasText: "was hired" }).first()).toBeVisible();
+  await expect(page.getByText("Ship the beta")).toHaveCount(0);
+  await page.goto(`${base}/kanban`);
+
   // An employee asks for subtasks; they exist only after a person approves.
   await page.getByRole("button", { name: "New task" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Split the launch");
@@ -214,6 +220,15 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.goto(`${base}/kanban`);
   await page.getByText("Report the bug").click();
   await expect(page.getByRole("dialog")).toContainText("Carried on after the approval.", { timeout: 30_000 });
+
+  // The feed names who did what, filters by employee and links to the task.
+  await page.goto(`${base}/activity`);
+  await expect(page.getByTestId("activity-row").filter({ hasText: "approved a request on" }).first()).toContainText("Report the bug");
+  await page.getByLabel("Filter by employee").selectOption({ label: "Robin" });
+  await page.getByTestId("activity-row").filter({ hasText: "asked for approval on" }).first().getByRole("link", { name: /Report the bug/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Carried on after the approval.");
+  await page.goto(base);
+  await expect(page.getByTestId("activity-row")).toHaveCount(5);
 
   // Code access: the file is read, the change is shown against it, and a refusal stays on the card.
   await page.goto(`${base}/tools`);
