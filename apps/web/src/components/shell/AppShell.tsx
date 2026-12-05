@@ -11,6 +11,7 @@ import {
 import { ConversationPanel } from "@/features/conversation/ConversationPanel";
 import { api, type Me } from "@/lib/api";
 import { signOut } from "@/lib/auth";
+import { ConfirmEmail } from "./ConfirmEmail";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { isDemo } from "@/lib/workspace";
 import { routes } from "@/lib/routes";
@@ -143,6 +144,7 @@ export function AppShell({ projectId, children }: { projectId: string; children:
               <button className="btn btn-sm btn-secondary" style={{ marginLeft: "auto" }} onClick={() => actions.setKillSwitch(false)}>Turn off</button>
             </div>
           )}
+          {!isDemo(state.project.id) && <ConfirmEmail />}
           {children}
         </main>
         {conversationId && <ConversationPanel key={conversationId} conversationId={conversationId} projectId={projectId} />}

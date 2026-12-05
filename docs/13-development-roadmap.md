@@ -18,7 +18,8 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (โ
 | Platform dashboard: overview, organization details, projects, invitations, search and pages, settings | Merged to `main` |
 | Customer dashboard: organization overview, rename, history | Merged to `main` |
 | Production email service, plans, terms | Planned ([docs/17 ยง8](17-admin-controls-and-access.md)); invitations can already go through Gmail |
-| Email verification, password reset, Google sign-in, 2FA | Planned |
+| Password reset and email verification | Built on `feat/password-reset`, not merged: needs email to be set up; confirming is offered, not required. Not yet tried with a real email account |
+| Required email verification, Google sign-in, 2FA | Planned |
 | Organizations, roles and projects API | Merged to `main` ([PR #4](https://github.com/MohammadBaseer/emp_pv/pull/4)) |
 | Employees API (create, edit, lifecycle) | Merged to `main` ([PR #5](https://github.com/MohammadBaseer/emp_pv/pull/5)) |
 | Job descriptions API (versions and approval) | Merged to `main` ([PR #8](https://github.com/MohammadBaseer/emp_pv/pull/8)); web pages connected on `main` |

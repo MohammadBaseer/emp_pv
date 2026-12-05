@@ -89,7 +89,8 @@ export function createApp({
 
   // Public: lets the web app show or hide its sign-up page.
   app.get("/api/v1/auth-config", (_req, res) => {
-    res.json({ signupMode });
+    // `email`: whether password reset and confirmation emails can be sent.
+    res.json({ signupMode, email: !!auth?.options.emailAndPassword && "sendResetPassword" in auth.options.emailAndPassword });
   });
 
   if (auth && db) {
@@ -99,9 +100,9 @@ export function createApp({
     const api = express.Router();
     api.use(checkOrigin(allowedOrigins), requireUser(auth));
     api.get("/me", async (_req, res) => {
-      const { id, email, name } = res.locals.user;
+      const { id, email, name, emailVerified } = res.locals.user;
       const platformRole = await platform.roleOf({ id, email });
-      res.json({ id, email, name, isPlatformAdmin: !!platformRole, platformRole: platformRole ?? null, organizations: await listMemberships(db, id) });
+      res.json({ id, email, name, emailVerified, isPlatformAdmin: !!platformRole, platformRole: platformRole ?? null, organizations: await listMemberships(db, id) });
     });
     api.use(organizationRoutes(db));
     api.use(memberRoutes(db));

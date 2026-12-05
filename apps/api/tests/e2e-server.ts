@@ -1,5 +1,6 @@
 // Throwaway API for the web end-to-end tests: in-memory database, one seeded user.
 import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { citext } from "@electric-sql/pglite/contrib/citext";
@@ -12,13 +13,18 @@ import { seedUser } from "../src/seed.js";
 const port = Number(process.env.PORT ?? 4100);
 const db = drizzle(new PGlite({ extensions: { citext } }));
 await migrate(db, { migrationsFolder: fileURLToPath(new URL("../../../packages/db/migrations", import.meta.url)) });
+// Account emails are kept here, so that the browser test can follow their links.
+const sent: { to: string; subject: string; text: string }[] = [];
 const auth = createAuth({
+  email: { send: async (message) => void sent.push(message), webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000" },
   db,
   secret: randomBytes(32).toString("hex"),
   baseUrl: `http://localhost:${port}`,
   trustedOrigins: [process.env.WEB_ORIGIN ?? "http://localhost:3000"],
 });
 await seedUser(auth);
+// Its own account, because a reset signs the account out everywhere.
+await seedUser(auth, { SEED_USER_NAME: "Rita", SEED_USER_EMAIL: "reset@example.test", SEED_USER_PASSWORD: randomBytes(12).toString("hex") });
 const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
 const repo = (id: number, name: string, isPrivate: boolean) => ({
@@ -47,7 +53,7 @@ function pretendGitHub(url: string, method?: string): unknown {
   if (at.endsWith("/issues")) return method === "POST" ? { html_url: "https://github.com/acme/web/issues/1" } : [];
   return {};
 }
-createApp({
+const app = createApp({
   auth,
   db,
   secret: randomBytes(32).toString("hex"),
@@ -80,4 +86,5 @@ createApp({
   allowedOrigins: [webOrigin],
   webOrigin,
   platformAdminEmails: (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(","),
-}).listen(port);
+});
+createServer((req, res) => (req.url === "/test/mail" ? res.end(JSON.stringify(sent)) : app(req, res))).listen(port);

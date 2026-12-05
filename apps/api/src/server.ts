@@ -23,7 +23,11 @@ if (rows[0]?.unsafe) {
 
 const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
 const baseUrl = process.env.BETTER_AUTH_URL ?? `http://localhost:${port}`;
+const { EMAIL_USER, EMAIL_PASS } = process.env;
+if (!EMAIL_USER !== !EMAIL_PASS) console.warn("WARNING: email is off; set both EMAIL_USER and EMAIL_PASS");
+const mailer = EMAIL_USER && EMAIL_PASS ? createGmailMailer(EMAIL_USER, EMAIL_PASS) : undefined;
 const auth = createAuth({
+  email: mailer && { send: mailer, webOrigin },
   db,
   secret: process.env.BETTER_AUTH_SECRET ?? "",
   baseUrl,
@@ -37,9 +41,6 @@ const platformAdminEmails = (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",")
 const dailyRunLimit = process.env.DAILY_RUN_LIMIT ? Number(process.env.DAILY_RUN_LIMIT) : undefined;
 if (dailyRunLimit !== undefined && !(Number.isInteger(dailyRunLimit) && dailyRunLimit >= 0)) throw new Error("DAILY_RUN_LIMIT must be a whole number, 0 or more");
 
-const { EMAIL_USER, EMAIL_PASS } = process.env;
-if (!EMAIL_USER !== !EMAIL_PASS) console.warn("WARNING: email is off; set both EMAIL_USER and EMAIL_PASS");
-const mailer = EMAIL_USER && EMAIL_PASS ? createGmailMailer(EMAIL_USER, EMAIL_PASS) : undefined;
 
 const app = createApp({ mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
 // Picks up runs that were waiting or interrupted when the API last stopped.
