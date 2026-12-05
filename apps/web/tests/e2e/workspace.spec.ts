@@ -102,6 +102,26 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.reload();
   await expect(page.getByRole("dialog")).toContainText("On track");
   await expect(page.getByTestId("column-in_progress")).toContainText("Ship the beta");
+  // A project document is written once and given to later runs.
+  const taskUrl = page.url();
+  await page.goto(`${base}/knowledge`);
+  await page.getByRole("button", { name: "New document" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Style guide");
+  await page.getByLabel("Text", { exact: true }).fill("We write in British English.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("document-row")).toContainText("28 characters");
+  await page.getByRole("button", { name: "Edit Style guide" }).click();
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("We write in British English.");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByLabel("Text file").setInputFiles({ name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# Notes") });
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("notes");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("document-row")).toHaveCount(2);
+  await page.getByRole("button", { name: "Delete notes" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByTestId("document-row")).toHaveCount(1);
+  await page.goto(taskUrl);
+
   // The employee (a fake model here) works on the task, and a person accepts the answer.
   // A second window follows along without reloading.
   const watcher = await page.context().newPage();
@@ -117,6 +137,7 @@ test("a real workspace is created and its employees are saved in the database", 
   await watcher.close();
   await expect(page.getByTestId("run").first()).toContainText("Here is the finished release plan.", { timeout: 15_000 });
   await expect(page.getByTestId("run").first()).toContainText("Nothing outside Uswah was changed");
+  await expect(page.getByTestId("run").first()).toContainText("Given the document Style guide");
   await page.getByRole("button", { name: "Accept" }).click();
   await expect(page.getByTestId("column-done")).toContainText("Ship the beta");
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();

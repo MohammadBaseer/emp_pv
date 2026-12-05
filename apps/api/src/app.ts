@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { activityRoutes } from "./activity.js";
 import type { Auth } from "./auth.js";
 import { approvalRoutes } from "./approvals.js";
+import { knowledgeRoutes } from "./knowledge.js";
 import { createGitHub, createVault, githubRoutes } from "./github.js";
 import { createState, githubAppRoutes, type GitHubAppConfig } from "./github-app.js";
 import { appProvider, githubSetupRoutes } from "./github-setup.js";
@@ -111,6 +112,7 @@ export function createApp({
     api.use(activityRoutes(db));
     api.use(employeeRoutes(db));
     api.use(memoryRoutes(db));
+    api.use(knowledgeRoutes(db));
     api.use(jobDescriptionRoutes(db));
     api.use(taskRoutes(db));
     const github = createGitHub(githubFetch);
