@@ -49,6 +49,8 @@ export interface AgentTool<Value = unknown> {
   edit: { field: keyof Payload; schema: z.ZodType };
   /** The lowest role that may approve or reject what this tool asks for. */
   approver: "member" | "admin";
+  /** The request is extra to the task, so a run that asks without answering is asked again for its answer. */
+  extra?: boolean;
   /** Whether this run gets the tool; undefined when it does not. */
   offer(tx: Tx, who: { orgId: string; employeeId: string }): Promise<{ settings: Settings; instruction: string } | undefined>;
   /** False when the settings give information only, so the model is not given the function. */

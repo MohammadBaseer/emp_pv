@@ -140,6 +140,23 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByTestId("task-2").click();
   await expect(page.getByTestId("subtasks")).toContainText("Draft the announcement");
 
+  // An employee asks to remember something; it is saved only after approval, as the person edited it.
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Learn our style");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Learn our style").click();
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 20_000 });
+  await expect(page.getByTestId("approval-card")).toContainText("Remember 1 note");
+  await page.getByLabel(/Notes Robin will get/).fill("The team likes very short answers");
+  await page.getByRole("button", { name: "Approve edited" }).click();
+  await expect(page.getByTestId("approval-card")).toHaveCount(0);
+  await page.goto(`${profile.split("?")[0]}?tab=memory`);
+  await expect(page.getByTestId("memory-list")).toContainText("The team likes very short answers");
+  await expect(page.getByTestId("memory-list")).toContainText("preference");
+
   // GitHub is set up and connected with buttons. github.com is replaced by pages that send the browser straight back.
   const bounce = (to: string) => ({ contentType: "text/html", body: `<script>location.replace(${JSON.stringify(to)})</script>` });
   await page.route("https://github.com/settings/apps/new**", (route) => {
@@ -227,7 +244,7 @@ test("a real workspace is created and its employees are saved in the database", 
   // The project's model can be chosen, and models are marked free or paid.
   await page.goto(`${base}/model`);
   await expect(page.getByTestId("model-gemini-3.8-flash")).toContainText("Free");
-  await expect(page.getByTestId("runs-today")).toHaveText("6 of 50 runs used today");
+  await expect(page.getByTestId("runs-today")).toHaveText("7 of 50 runs used today");
   await expect(page.getByTestId("model-gemini-4-neon")).toContainText("Paid");
   await page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" }).click();
   await expect(page.getByTestId("active-model")).toHaveText("Gemini 3.5 Flash-Lite");
