@@ -4,7 +4,7 @@ import { api, ApiError } from "./api";
 import { createSeed, jdMarkdown } from "./seed";
 import { actions, appStore, DEMO_PROJECT_ID, showDemo } from "./store";
 import type { HireInput, TaskInput } from "./store/actions";
-import type { AppState, Approval, Autonomy, Employee, ID, JDStatus, JobDescription, Priority, Task, TaskStatus } from "./types";
+import type { AppState, Approval, Autonomy, Employee, ID, JDStatus, JobDescription, Memory, MemoryType, Priority, Task, TaskStatus } from "./types";
 
 export interface Org { id: string; name: string; role: string }
 export interface ApiProject { id: string; name: string; key: string; archivedAt: string | null }
@@ -284,6 +284,42 @@ export const jobs = {
   async reject(jdId: ID) {
     if (!current) return actions.rejectJobDescription(jdId);
     await saved(() => decide(latestVersionId(jdId), "reject"));
+  },
+};
+
+interface ApiMemory { id: string; employeeId: string; type: MemoryType; content: string; pinned: boolean; createdAt: string; editedAt: string | null }
+
+const toMemory = (m: ApiMemory): Memory => ({
+  id: m.id, employeeId: m.employeeId, type: m.type, content: m.content, pinned: m.pinned, source: "manual",
+  createdAt: Date.parse(m.createdAt), editedAt: m.editedAt ? Date.parse(m.editedAt) : undefined,
+});
+
+/** Loaded when an employee's profile is opened; saved through the API for real workspaces. */
+export const memory = {
+  async load(employeeId: ID) {
+    if (!current) return;
+    const { data } = await api<{ data: ApiMemory[] }>(`/orgs/${current.orgId}/employees/${employeeId}/memories`);
+    appStore.mutate((s) => { s.memories = [...s.memories.filter((m) => m.employeeId !== employeeId), ...data.map(toMemory)]; });
+  },
+  async add(employeeId: ID, content: string, type: MemoryType) {
+    if (!current) return actions.addMemory(employeeId, content, type);
+    await api(`/orgs/${current.orgId}/employees/${employeeId}/memories`, "POST", { content, type });
+    await memory.load(employeeId);
+  },
+  async update(note: Memory, content: string) {
+    if (!current) return actions.updateMemory(note.id, content);
+    await api(`/orgs/${current.orgId}/memories/${note.id}`, "PATCH", { content });
+    await memory.load(note.employeeId);
+  },
+  async togglePin(note: Memory) {
+    if (!current) return actions.togglePinMemory(note.id);
+    await api(`/orgs/${current.orgId}/memories/${note.id}`, "PATCH", { pinned: !note.pinned });
+    await memory.load(note.employeeId);
+  },
+  async remove(note: Memory) {
+    if (!current) return actions.deleteMemory(note.id);
+    await api(`/orgs/${current.orgId}/memories/${note.id}`, "DELETE");
+    await memory.load(note.employeeId);
   },
 };
 

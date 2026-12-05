@@ -8,7 +8,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 |---|---|
 | Frontend on a local demo store (`apps/web`) | Merged to `main` ([PR #1](https://github.com/MohammadBaseer/emp_pv/pull/1)) |
 | API scaffold (`apps/api`) and database package | Merged to `main` ([PR #2](https://github.com/MohammadBaseer/emp_pv/pull/2)) |
-| Database, tenancy and row-level security (`packages/db`) | Merged to `main`; tables are listed in [09](09-database-schema.md). The API connects with the restricted `crew_app` account, so row-level security applies. All migrations through 0041 are applied to the server |
+| Database, tenancy and row-level security (`packages/db`) | Merged to `main`; tables are listed in [09](09-database-schema.md). The API connects with the restricted `crew_app` account, so row-level security applies. All migrations through 0043 are applied to the server |
 | Email and password login (Better Auth) | Merged to `main`, including web sign-in and sign-out ([PR #3](https://github.com/MohammadBaseer/emp_pv/pull/3)) |
 | Invite-only onboarding: sign-up switch, invitations, Members page, platform admin (create customers) | Merged to `main` ([PR #7](https://github.com/MohammadBaseer/emp_pv/pull/7), [docs/17](17-admin-controls-and-access.md) phase A) |
 | Platform admins in the database, admin audit log, first platform dashboard | Merged to `main` ([PR #13](https://github.com/MohammadBaseer/emp_pv/pull/13)) |
@@ -32,6 +32,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | First outside tool: GitHub issues | Merged to `main`: tool registry; GitHub App created from a button; one connection per project; read or write access per employee; admins and owners approve; direct API, not MCP yet. Tried against real GitHub on 5 December 2026: connection check and creating an approved issue worked. Reading an existing issue, rejecting, no access, another user connecting and a fresh setup are not yet tried |
 | Continue after approval | Merged to `main` ([PR #20](https://github.com/MohammadBaseer/emp_pv/pull/20)): opt-in when approving; later runs are told what was decided. Tried with the real model and GitHub on 5 December 2026 |
 | Kanban progress view | Merged to `main` ([PR #21](https://github.com/MohammadBaseer/emp_pv/pull/21)): stage timeline, overall progress, highlighted active column, subtask and running bars, completion feedback |
+| Employee memory | Built on `feat/employee-memory`, not merged: people add, edit, pin and delete notes; every run of the employee gets them. Migrations 0042 and 0043 are applied to the server |
 | GitHub code and pull requests | Merged to `main` ([PR #19](https://github.com/MohammadBaseer/emp_pv/pull/19)): code access level, reading files on the selected branch, pull requests after approval, with a line by line comparison and a list of the files read. On real GitHub (5 December 2026) a pull request was opened; reading real file content and the comparison are not yet tried there. Not built: reviewing pull requests, reading CI results, webhooks, approval expiry and notices |
 
 Tooling decisions: TypeScript everywhere; pnpm workspaces + Turborepo; no Docker. API tests use Vitest and Supertest; the web unit tests still use `node:test` via tsx; end-to-end tests use Playwright.

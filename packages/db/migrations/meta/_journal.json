@@ -295,6 +295,20 @@
       "when": 1796422396679,
       "tag": "0041_platform_admin_reads_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796502046323,
+      "tag": "0042_memories",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796502047811,
+      "tag": "0043_memories_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -51,6 +51,20 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("dialog").getByRole("button", { name: "Pause" }).click();
   await expect(page.getByTestId("employee-status-line")).toContainText("Paused");
 
+  // Memories are saved in the database too.
+  await page.getByRole("tab", { name: "Long-term memory" }).click();
+  await page.getByRole("button", { name: "Add memory" }).click();
+  await page.getByLabel("New memory").fill("Write in simple English");
+  await page.getByRole("button", { name: "Save memory" }).click();
+  await expect(page.getByTestId("memory-list")).toContainText("Write in simple English");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Edit memory").fill("Write short answers");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Pin" }).click();
+  await page.reload();
+  await expect(page.getByTestId("memory-list")).toContainText("Write short answers");
+  await expect(page.getByTestId("memory-list")).toContainText("Pinned");
+
   // A reload reads from the API, not from browser storage.
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Robin");

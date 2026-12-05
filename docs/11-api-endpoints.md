@@ -77,6 +77,8 @@ The tables below are the plan; paths of built routes can differ. Built routes ar
 | GET | `/employees/:id/compiled-prompt` | Preview compiled instructions | A |
 
 ## 5. Memory
+
+Built: `GET` and `POST /orgs/:orgId/employees/:id/memories`, `PATCH` and `DELETE /orgs/:orgId/memories/:memoryId` (content, type, pinned; at most 50 per employee). Filters, proposed memories and team memory below are planned.
 | Method | Path | Role |
 |---|---|---|
 | GET | `/employees/:id/memories?type=&status=&q=` | V |
