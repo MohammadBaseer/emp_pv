@@ -241,13 +241,28 @@ describe("approvals", () => {
     expect((await all()).filter((t: { parentTaskId: string }) => t.parentTaskId === task.id)).toMatchObject([{ title: "Only this", number: 2, status: "backlog" }]);
     expect((await agent.get(url)).body.status).toBe("needs_review");
 
+    // Continuing after an approval: asked for explicitly, and told what was decided.
+    expect((await agent.post(`${url}/runs`)).status).toBe(409);
+    expect((await agent.post(`${url}/runs`).send({ continue: "yes" })).status).toBe(400);
+    expect((await eve.agent.post(`${eve.org}/tasks/${task.id}/runs`).send({ continue: true })).status).toBe(404);
+    expect((await eve.agent.post(`${url}/runs`).send({ continue: true })).status).toBe(404);
+    model.mockImplementationOnce(async () => ({ text: "Carried on", inputTokens: 1, outputTokens: 1 }));
+    await agent.post(`${url}/runs`).send({ continue: true }).expect(202);
+    await vi.waitFor(async () => expect((await agent.get(url)).body.status).toBe("needs_review"));
+    expect(model.mock.calls[1][0].prompt).toContain("- Add 2 subtasks: approved and carried out");
+    expect(model.mock.calls[1][0].prompt).toContain("Carry on with what is left");
+    // The latest run asked for nothing, so there is nothing more to continue from.
+    expect((await agent.post(`${url}/runs`).send({ continue: true })).status).toBe(409);
+
     await agent.post(`${url}/review`).send({ decision: "changes" });
     await agent.post(`${url}/runs`).expect(202);
     await waits();
-    expect(model.mock.calls[1][0].prompt).toContain("Only this");
+    expect(model.mock.calls[2][0].prompt).toContain("Only this");
     const [second] = await pending();
     expect((await decide(second.id, { decision: "reject", note: "Not needed" })).body.status).toBe("rejected");
     expect(await all()).toHaveLength(2);
+    // A rejection is not something to continue from.
+    expect((await agent.post(`${url}/runs`).send({ continue: true })).status).toBe(409);
     expect((await agent.get(`${url}/comments`)).body.data.at(-1).bodyMd).toBe("Not needed");
   });
 });

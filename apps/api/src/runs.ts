@@ -17,6 +17,21 @@ const review = z.strictObject({ decision: z.enum(["accept", "changes"]), note: z
 
 /** The saved prompt stays on the server; which files were read does not. */
 const visible = (run: typeof taskRuns.$inferSelect) => ({ ...run, input: undefined, filesRead: run.input?.reads ?? [] });
+/** `continue`: carry on with a task whose request was approved, without sending it back for changes first. */
+const start = z.strictObject({ continue: z.boolean().optional() });
+const APPROVED = ["approved", "edited_approved"];
+
+/** What people decided, so that a later run builds on it and does not ask again. */
+function outcome(request: typeof schema.approvals.$inferSelect) {
+  const { issue, pull } = request.editedPayload ?? request.payload;
+  const title = (issue ?? pull)?.title;
+  const what = title ? `${request.summary} "${title}"` : request.summary;
+  if (!APPROVED.includes(request.status)) return `- ${what}: rejected`;
+  // Outside work leaves a link; without one it may not have happened.
+  if ((issue || pull) && !request.resultUrl) return `- ${what}: approved, but it is not confirmed that it happened`;
+  return `- ${what}: approved and carried out${request.resultUrl ? ` (${request.resultUrl})` : ""}${pull ? "; not merged yet, so the branch is unchanged" : ""}`;
+}
+
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
 const notFound = (res: Response) => sendError(res, 404, "not_found", "Task not found");
 const conflict = (res: Response, message: string) => () => sendError(res, 409, "conflict", message);
@@ -60,6 +75,8 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
 
   router.post("/orgs/:orgId/tasks/:taskId/runs", requireRole(db, "member"), async (req, res) => {
     const { orgId, taskId } = req.params as { orgId: string; taskId: string };
+    const options = parse(res, start, req.body ?? {});
+    if (!options) return;
     if (!isId(taskId)) return notFound(res);
     if (!llm) return sendError(res, 503, "llm_not_configured", "No AI model is configured. Set GEMINI_API_KEY for the API.");
     await withOrg(db, orgId, async (tx) => {
@@ -70,7 +87,13 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
       if (!task) return () => notFound(res);
       const [project] = await tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt }).from(projects).where(eq(projects.id, task.projectId));
       if (project?.archivedAt) return conflict(res, "This project is archived. Restore it first.");
-      if (task.status === "done" || task.status === "needs_review") return conflict(res, "Review or reopen the task first");
+      if (task.status === "done" || (task.status === "needs_review" && !options.continue)) return conflict(res, "Review or reopen the task first");
+      if (options.continue) {
+        const [latest] = await tx.select({ id: taskRuns.id }).from(taskRuns)
+          .where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.organizationId, orgId))).orderBy(desc(taskRuns.startedAt)).limit(1);
+        const asked = latest ? await tx.select({ status: approvals.status }).from(approvals).where(and(eq(approvals.runId, latest.id), eq(approvals.organizationId, orgId))) : [];
+        if (!asked.some((a) => APPROVED.includes(a.status))) return conflict(res, "There is no newly approved request to continue from");
+      }
       const [employee] = task.assigneeEmployeeId
         ? await tx.select().from(aiEmployees).where(and(eq(aiEmployees.id, task.assigneeEmployeeId), eq(aiEmployees.organizationId, orgId)))
         : [];
@@ -103,6 +126,8 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
         .where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.status, "succeeded"))).orderBy(desc(taskRuns.startedAt)).limit(1);
       const comments = await tx.select().from(taskComments).where(eq(taskComments.taskId, taskId)).orderBy(asc(taskComments.createdAt));
       const subtasks = await tx.select({ title: tasks.title }).from(tasks).where(eq(tasks.parentTaskId, taskId)).orderBy(asc(tasks.number));
+      const decided = await tx.select().from(approvals)
+        .where(and(eq(approvals.taskId, taskId), eq(approvals.organizationId, orgId))).orderBy(asc(approvals.createdAt));
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {
         const offer = await tool.offer(tx, { orgId, employeeId: employee.id });
@@ -125,6 +150,8 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
           task.descriptionMd,
           previous?.resultMd && `Your previous answer:\n${previous.resultMd}`,
           subtasks.length && `Subtasks that already exist:\n${subtasks.map((s) => `- ${s.title}`).join("\n")}`,
+          decided.length && `Requests already decided for this task (do not ask for the same thing again):\n${decided.map(outcome).join("\n")}`,
+          options.continue && "Your request was approved. Carry on with what is left of the task. If nothing is left, say so.",
           comments.length && `Comments from your team, oldest first:\n${comments.map((c) => `- ${c.bodyMd}`).join("\n")}`,
         ].filter(Boolean).join("\n\n"),
       };

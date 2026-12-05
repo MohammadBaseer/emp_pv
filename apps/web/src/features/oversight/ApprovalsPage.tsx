@@ -9,7 +9,7 @@ import { lineDiff } from "@/lib/diff";
 import { byId, taskKey } from "@/lib/selectors";
 import { useAppState } from "@/lib/store";
 import type { Approval } from "@/lib/types";
-import { decideApproval, isDemo, proposedSubtasks } from "@/lib/workspace";
+import { agent, decideApproval, isDemo, proposedSubtasks } from "@/lib/workspace";
 
 export function ApprovalsPage({ projectId }: { projectId: string }) {
   const state = useAppState();
@@ -75,6 +75,9 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const [payload, setPayload] = useState(a.payload);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  const [carryOn, setCarryOn] = useState(false);
+  // A task with another request waiting cannot start a run yet.
+  const canContinue = !isDemo(state.project.id) && !state.approvals.some((other) => other.id !== a.id && other.taskId === a.taskId && other.status === "pending");
   const [title, setTitle] = useState((a.issue ?? a.pull)?.title ?? "");
   // An issue or a pull request: both have a title and a text.
   const written = a.issue ?? a.pull;
@@ -90,6 +93,10 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
     try {
       await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload } : payload) : undefined, a.pull ? "pull" : "issue");
       toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
+      if (decision === "approve" && canContinue && carryOn) {
+        // The approval stands even if the next run cannot start, for example at the daily limit.
+        await agent.start(a.taskId, true).catch((error: Error) => toast(`Approved, but the work did not continue: ${error.message}`, "error"));
+      }
     } catch (error) {
       // Stays on the card: these messages are long and say what to do.
       setFailure((error as Error).message);
@@ -136,6 +143,12 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
         <p className="small muted">{mayDecide ? `This will be ${a.pull ? "opened" : "created"} by the Crew app on GitHub.` : "Only an admin or owner can decide this."}</p>
       )}
       {failure && <p className="error-text" role="alert">{failure}</p>}
+      {canContinue && mayDecide && (
+        <label className="row small" style={{ marginTop: 10 }}>
+          <input type="checkbox" checked={carryOn} onChange={(ev) => setCarryOn(ev.target.checked)} />
+          After approval, let {e?.name ?? "the employee"} continue the task (uses one run)
+        </label>
+      )}
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
         <button className="btn btn-ghost" disabled={busy || !mayDecide} onClick={() => decide("reject")}><LuX /> Reject</button>
         <button className="btn btn-primary" disabled={busy || empty || !mayDecide} onClick={() => decide("approve")}>
