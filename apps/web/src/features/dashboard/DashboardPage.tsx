@@ -7,6 +7,8 @@ import { money } from "@/lib/format";
 import { routes } from "@/lib/routes";
 import { activeTeammates, byId, pendingApprovals, recentActivities, taskKey } from "@/lib/selectors";
 import { useAppState } from "@/lib/store";
+import { RecentActivity } from "@/features/oversight/ActivityFeed";
+import { isDemo } from "@/lib/workspace";
 
 export function DashboardPage({ projectId }: { projectId: string }) {
   const state = useAppState();
@@ -69,7 +71,7 @@ export function DashboardPage({ projectId }: { projectId: string }) {
       </div>
       <section className="card card-pad">
         <div className="row"><div className="card-title">Recent activity</div><Link className="link-btn" style={{ marginLeft: "auto" }} href={routes.activity(projectId)}>View all</Link></div>
-        {recentActivities(state).slice(0, 5).map((a) => {
+        {!isDemo(projectId) ? <RecentActivity /> : recentActivities(state).slice(0, 5).map((a) => {
           const e = byId(state, a.employeeId);
           const i = state.integrations.find((x) => x.id === a.integrationId);
           return (

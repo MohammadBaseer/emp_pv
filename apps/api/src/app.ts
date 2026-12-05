@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler } from "express";
+import { activityRoutes } from "./activity.js";
 import type { Auth } from "./auth.js";
 import { approvalRoutes } from "./approvals.js";
 import { createGitHub, createVault, githubRoutes } from "./github.js";
@@ -107,6 +108,7 @@ export function createApp({
     api.use(organizationRoutes(db));
     api.use(memberRoutes(db));
     api.use(orgDashboardRoutes(db, dailyRunLimit));
+    api.use(activityRoutes(db));
     api.use(employeeRoutes(db));
     api.use(memoryRoutes(db));
     api.use(jobDescriptionRoutes(db));

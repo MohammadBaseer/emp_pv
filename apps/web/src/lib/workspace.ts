@@ -488,3 +488,15 @@ export async function syncLive() {
   // Loads the answer, and reloads employees so their spending is current.
   for (const taskId of finished) await agent.loadRuns(taskId);
 }
+
+export interface ActivityEntry {
+  id: string; type: string; at: string; employeeId: ID | null; taskId: ID | null; taskNumber: number | null;
+  taskTitle: string | null; actor: string | null; text: string | null; url: string | null;
+}
+
+/** The open project's activity feed, newest first. Pass the previous page's `next` for older entries. */
+export async function loadActivity({ employeeId, before, limit }: { employeeId?: ID; before?: string; limit?: number } = {}) {
+  if (!current) return { data: [] as ActivityEntry[], next: null };
+  const query = new URLSearchParams({ ...(employeeId ? { employeeId } : {}), ...(before ? { before } : {}), ...(limit ? { limit: String(limit) } : {}) });
+  return api<{ data: ActivityEntry[]; next: string | null }>(`/orgs/${current.orgId}/projects/${current.projectId}/activity?${query}`);
+}

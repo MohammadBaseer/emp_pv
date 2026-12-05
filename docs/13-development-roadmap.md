@@ -2,7 +2,7 @@
 
 Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â‰ˆ7 people). Phases **overlap**; weeks are calendar weeks from kickoff. MVP scope is defined in [15-mvp-scope.md](15-mvp-scope.md); voice calls and virtual computers land in **v1.1** after the MVP.
 
-## Current status (4 December 2026)
+## Current status (5 December 2026)
 
 | Item | State |
 |---|---|
@@ -28,6 +28,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | First real agent run, shown on the Kanban board | Merged to `main` with Google Gemini: one answer per run, human review, no tools |
 | Run limits and employee budgets | Merged to `main`; costs are estimates |
 | Live view (working indicator, board updates by polling) | Merged to `main`; streaming and Socket.IO not yet |
+| Project activity feed (Activity page and dashboard) | Merged to `main` ([PR #26](https://github.com/MohammadBaseer/emp_pv/pull/26)): runs, approvals, tasks, comments and hires. No rollback or organization-wide view |
 | Reliable runs (PostgreSQL queue, retries, cancel) | Merged to `main` ([PR #12](https://github.com/MohammadBaseer/emp_pv/pull/12)); replaces BullMQ for now |
 | Approvals and subtasks | Merged to `main`: an employee can ask to add subtasks, and a person approves, edits or rejects. The run does not continue after the decision |
 | First outside tool: GitHub issues | Merged to `main`: tool registry; GitHub App created from a button; one connection per project; read or write access per employee; admins and owners approve; direct API, not MCP yet. Tried against real GitHub on 5 December 2026: connection check and creating an approved issue worked. Reading an existing issue, rejecting, no access, another user connecting and a fresh setup are not yet tried |

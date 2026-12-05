@@ -6,8 +6,15 @@ import { AppTile, ConfirmDialog, EmptyState, PageHeader, TimeAgo, toast } from "
 import { formatDateTime } from "@/lib/format";
 import { byId, recentActivities } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
+import { isDemo } from "@/lib/workspace";
+import { ActivityFeed } from "./ActivityFeed";
 
 export function ActivityPage() {
+  const projectId = useAppState().project.id;
+  return isDemo(projectId) ? <DemoActivity /> : <ActivityFeed />;
+}
+
+function DemoActivity() {
   const state = useAppState();
   const [employee, setEmployee] = useState("");
   const [rollbackId, setRollbackId] = useState<string | null>(null);
