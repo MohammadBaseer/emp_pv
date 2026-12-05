@@ -6,6 +6,7 @@ import { LuChevronRight, LuCircleHelp, LuGitBranch, LuMessageSquare, LuPhone, Lu
 import { Avatar, EmptyState, Markdown, Modal, PageHeader, StatusLabel } from "@/components/ui";
 import { plural } from "@/lib/format";
 import { openConversationWith } from "@/lib/open-conversation";
+import { isDemo } from "@/lib/workspace";
 import { routes } from "@/lib/routes";
 import { orgRoots, reportsOf, subagentsOf } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
@@ -129,9 +130,11 @@ function OrgNode({ employee, projectId }: { employee: Employee; projectId: strin
       <div className="name">{employee.name}</div>
       <div className="title">{employee.title}</div>
       <div className="node-actions">
-        <button className="btn btn-soft" disabled={!canTalk} onClick={() => openConversationWith(employee.id, "call")} aria-label={`Call ${employee.name}`}>
-          <LuPhone /> Call
-        </button>
+        {isDemo(projectId) && (
+          <button className="btn btn-soft" disabled={!canTalk} onClick={() => openConversationWith(employee.id, "call")} aria-label={`Call ${employee.name}`}>
+            <LuPhone /> Call
+          </button>
+        )}
         <button className="btn btn-ghost" disabled={!canTalk} onClick={() => openConversationWith(employee.id, "chat")} aria-label={`Chat with ${employee.name}`}>
           <LuMessageSquare />
         </button>

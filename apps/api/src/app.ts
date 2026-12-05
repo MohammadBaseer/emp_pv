@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { activityRoutes } from "./activity.js";
 import type { Auth } from "./auth.js";
 import { approvalRoutes } from "./approvals.js";
+import { chatRoutes } from "./chat.js";
 import { knowledgeRoutes } from "./knowledge.js";
 import { createGitHub, createVault, githubRoutes } from "./github.js";
 import { createState, githubAppRoutes, type GitHubAppConfig } from "./github-app.js";
@@ -125,6 +126,7 @@ export function createApp({
     const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs });
     app.locals.worker = worker;
     api.use(runRoutes(db, tools, llm, dailyRunLimit, worker));
+    api.use(chatRoutes(db, llm, dailyRunLimit));
     api.use(githubRoutes(db, provider));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
     api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));

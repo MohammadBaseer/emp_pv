@@ -323,6 +323,20 @@
       "when": 1796508532873,
       "tag": "0045_knowledge_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796511038356,
+      "tag": "0046_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796511039880,
+      "tag": "0047_chat_rls",
+      "breakpoints": true
     }
   ]
 }

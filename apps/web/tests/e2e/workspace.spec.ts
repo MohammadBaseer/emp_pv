@@ -144,6 +144,22 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("button", { name: "Delete task" }).click();
   await expect(page.getByTestId("task-1")).toHaveCount(0);
 
+  // A private chat with an employee is answered and survives a reload.
+  await page.goto(`${base}/team`);
+  await expect(page.getByRole("button", { name: /^Call / })).toHaveCount(0);
+  await page.getByRole("button", { name: "Chat with Robin" }).click();
+  const panel = page.getByRole("complementary", { name: "Conversation" });
+  await panel.getByLabel("Message", { exact: true }).fill("Are you there?");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByTestId("transcript")).toContainText("Here is the finished release plan.", { timeout: 20_000 });
+  await page.reload();
+  await page.getByRole("button", { name: "Chat with Robin" }).click();
+  await expect(page.getByTestId("transcript")).toContainText("Are you there?");
+  await page.getByRole("button", { name: "Clear chat" }).click();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(page.getByTestId("transcript")).toContainText("Ask Robin a question.");
+  await page.getByRole("button", { name: "Close panel" }).click();
+
   // The feed keeps what happened; a deleted task has left it.
   await page.goto(`${base}/activity`);
   await expect(page.getByTestId("activity-row").filter({ hasText: "was hired" }).first()).toBeVisible();
@@ -280,7 +296,7 @@ test("a real workspace is created and its employees are saved in the database", 
   // The project's model can be chosen, and models are marked free or paid.
   await page.goto(`${base}/model`);
   await expect(page.getByTestId("model-gemini-3.8-flash")).toContainText("Free");
-  await expect(page.getByTestId("runs-today")).toHaveText("7 of 50 runs used today");
+  await expect(page.getByTestId("runs-today")).toHaveText("8 of 50 runs used today");
   await expect(page.getByTestId("model-gemini-4-neon")).toContainText("Paid");
   await page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" }).click();
   await expect(page.getByTestId("active-model")).toHaveText("Gemini 3.5 Flash-Lite");

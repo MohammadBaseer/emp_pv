@@ -75,7 +75,7 @@ export function EmployeeProfile({ projectId, employeeId, initialTab }: { project
           {isActive && e.callable && (
             <>
               <button className="btn btn-secondary" onClick={() => openConversationWith(e.id, "chat")}><LuMessageSquare /> Chat</button>
-              <button className="btn btn-primary" onClick={() => openConversationWith(e.id, "call")}><LuPhone /> Call</button>
+              {isDemo(projectId) && <button className="btn btn-primary" onClick={() => openConversationWith(e.id, "call")}><LuPhone /> Call</button>}
             </>
           )}
           {isActive && <button className="btn btn-ghost" onClick={() => setDialog("pause")}><LuPause /> Pause</button>}
@@ -90,7 +90,10 @@ export function EmployeeProfile({ projectId, employeeId, initialTab }: { project
       {current === "memory" && <MemoryTab e={e} state={state} />}
       {current === "job" && <JobDescriptionEditor key={e.jobDescriptionId} jdId={e.jobDescriptionId} writeFor={e} usedBy={state.employees.filter((x) => x.jobDescriptionId === e.jobDescriptionId).map((x) => x.id)} />}
       {current === "tools" && <ToolsTab e={e} state={state} projectId={projectId} />}
-      {current === "chats" && <ChatsTab e={e} state={state} />}
+      {current === "chats" && (isDemo(projectId) ? <ChatsTab e={e} state={state} /> : (
+        <div className="card"><EmptyState icon={<LuMessageSquare />} title={`Your chat with ${e.name}`} body="One private chat per person. It opens beside the page."
+          action={<button className="btn btn-secondary" onClick={() => openConversationWith(e.id, "chat")}>Open chat</button>} /></div>
+      ))}
       {current === "computer" && showComputer && <ComputerTab e={e} state={state} />}
       {current === "tasks" && <TasksTab e={e} state={state} projectId={projectId} />}
       {current === "settings" && <SettingsTab e={e} state={state} />}

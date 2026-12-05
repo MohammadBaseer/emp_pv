@@ -121,6 +121,8 @@ Built: `GET` and `POST /orgs/:orgId/employees/:id/memories`, `PATCH` and `DELETE
 
 Knowledge, built so far (under `/orgs/:orgId`): GET and POST `/projects/:projectId/documents` `{title, content}` (viewer to read, member to write), and GET, PATCH, DELETE `/documents/:documentId`. Limits: 20 documents per project, 20,000 characters each, 50,000 together. Every run of the project is given all of them.
 
+Chat, built so far (under `/orgs/:orgId`): GET (viewer), POST `{message}` and DELETE (member) `/employees/:employeeId/chat`. Each person sees only their own messages. POST waits for the answer and returns both messages; it counts towards the daily run limit and the employee's budget. No streaming.
+
 ## 8. Approvals & activity
 Built so far: GET `/orgs/:orgId/projects/:projectId/activity?employeeId=&before=&limit=` (viewer) returns `{data, next}`, newest first; pass `next` as `before` for older entries. Rollback is not built.
 
