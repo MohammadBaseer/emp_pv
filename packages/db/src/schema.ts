@@ -191,6 +191,31 @@ export const aiEmployees = pgTable(
   ],
 );
 
+export const memoryType = pgEnum("memory_type", ["preference", "fact", "procedure", "event"]);
+
+// Notes an employee is given on every run. Proposed memories and search (embeddings) from docs/09 come later.
+export const memories = pgTable(
+  "memories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    employeeId: uuid("employee_id").notNull(),
+    type: memoryType("type").notNull().default("fact"),
+    content: text("content").notNull(),
+    pinned: boolean("pinned").notNull().default(false),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    editedAt: timestamptz("edited_at"),
+  },
+  (t) => [
+    // Together these keep a memory, its employee and its project in one organization.
+    foreignKey({ name: "memories_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    foreignKey({ name: "memories_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
+    index().on(t.employeeId),
+  ],
+);
+
 // Invitations into an organization. Only a SHA-256 hash of the link token is stored.
 export const invitations = pgTable(
   "invitations",

@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LuArchive, LuArrowLeft, LuBrain, LuChevronDown, LuChevronRight, LuMessageSquare, LuMonitor, LuPause, LuPencil, LuPhone,
   LuPin, LuPlay, LuPlug, LuPlus, LuPower, LuTrash2, LuUserCheck, LuUserX,
@@ -19,7 +19,7 @@ import { ui } from "@/lib/ui-store";
 import { GitHubAccess } from "@/features/tools/GitHubAccess";
 import { useGitHub } from "@/features/tools/useGitHub";
 import type { ApprovalRule, AppState, Autonomy, Employee, MemoryType } from "@/lib/types";
-import { team, isDemo } from "@/lib/workspace";
+import { team, isDemo, memory } from "@/lib/workspace";
 import { AUTONOMY_HELP, AUTONOMY_LABEL, OPEN } from "./shared";
 
 /** Toasts success only once the change is saved, or the reason it was not. */
@@ -159,6 +159,21 @@ function MemoryTab({ e, state }: { e: Employee; state: AppState }) {
   const [editText, setEditText] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const demo = isDemo(state.project.id);
+  useEffect(() => {
+    memory.load(e.id).catch((error: Error) => toast(error.message, "error"));
+  }, [e.id]);
+  /** Runs a change and shows why if it fails; the text stays in the form then. */
+  const save = async (change: Promise<unknown>, done?: string) => {
+    try {
+      await change;
+      if (done) toast(done);
+      return true;
+    } catch (error) {
+      toast((error as Error).message, "error");
+      return false;
+    }
+  };
   const shown = memories.filter((m) => !q || m.content.toLowerCase().includes(q.toLowerCase()));
 
   return (
@@ -166,7 +181,7 @@ function MemoryTab({ e, state }: { e: Employee; state: AppState }) {
       <div className="section-head">
         <div>
           <h2><LuBrain /> What {e.name} remembers</h2>
-          <p>Preferences learned from working with you. Review, edit or remove any note.</p>
+          <p>{demo ? "Preferences learned from working with you. Review, edit or remove any note." : `${e.name} is given these notes on every task. Do not put passwords or keys here.`}</p>
         </div>
         <div className="actions">
           {memories.length > 3 && <input className="input" style={{ width: 200 }} placeholder="Search memories" aria-label="Search memories" value={q} onChange={(ev) => setQ(ev.target.value)} />}
@@ -185,12 +200,12 @@ function MemoryTab({ e, state }: { e: Employee; state: AppState }) {
             </select>
             <div className="spacer" />
             <button className="btn btn-ghost" onClick={() => { setAdding(false); setText(""); }}>Cancel</button>
-            <button className="btn btn-primary" disabled={!text.trim()} onClick={() => { actions.addMemory(e.id, text, type); setText(""); setAdding(false); toast("Memory added"); }}>Save memory</button>
+            <button className="btn btn-primary" disabled={!text.trim()} onClick={async () => { if (await save(memory.add(e.id, text.trim(), type), "Memory added")) { setText(""); setAdding(false); } }}>Save memory</button>
           </div>
         </div>
       )}
       {shown.length === 0 ? (
-        <div className="card"><EmptyState icon={<LuBrain />} title={q ? "No memories match" : "Nothing remembered yet"} body={q ? undefined : `${e.name} will propose memories as you work together. You can also add one yourself.`} /></div>
+        <div className="card"><EmptyState icon={<LuBrain />} title={q ? "No memories match" : "Nothing remembered yet"} body={q ? undefined : demo ? `${e.name} will propose memories as you work together. You can also add one yourself.` : `Add a note, for example how you like answers to be written.`} /></div>
       ) : (
         <div className="timeline" data-testid="memory-list">
           {shown.map((m) => (
@@ -200,7 +215,7 @@ function MemoryTab({ e, state }: { e: Employee; state: AppState }) {
                   <span suppressHydrationWarning>{formatDateTime(m.createdAt)}</span>
                   {m.editedAt && <span className="faint" suppressHydrationWarning>Edited {formatDateTime(m.editedAt)}</span>}
                   <span className="badge">{m.type}</span>
-                  <span className="badge">{m.source === "manual" ? "Added by you" : m.source === "system" ? "System" : `Learned from ${m.source}`}</span>
+                  <span className="badge">{m.source === "manual" ? (demo ? "Added by you" : "Added by your team") : m.source === "system" ? "System" : `Learned from ${m.source}`}</span>
                   {m.pinned && <span className="badge warning">Pinned</span>}
                 </div>
                 {editing === m.id ? (
@@ -208,14 +223,14 @@ function MemoryTab({ e, state }: { e: Employee; state: AppState }) {
                     <textarea aria-label="Edit memory" className="textarea" value={editText} onChange={(ev) => setEditText(ev.target.value)} />
                     <div className="row" style={{ justifyContent: "flex-end", marginTop: 10 }}>
                       <button className="btn btn-ghost btn-sm" onClick={() => setEditing(null)}>Cancel</button>
-                      <button className="btn btn-primary btn-sm" disabled={!editText.trim()} onClick={() => { actions.updateMemory(m.id, editText); setEditing(null); toast("Memory updated"); }}>Save</button>
+                      <button className="btn btn-primary btn-sm" disabled={!editText.trim()} onClick={async () => { if (await save(memory.update(m, editText.trim()), "Memory updated")) setEditing(null); }}>Save</button>
                     </div>
                   </>
                 ) : (
                   <>
                     <p style={{ margin: 0, fontSize: 16, color: "var(--text-strong)" }}>{m.content}</p>
                     <div className="row" style={{ justifyContent: "flex-end", gap: 22, marginTop: 14 }}>
-                      <button className="link-btn" onClick={() => actions.togglePinMemory(m.id)}><LuPin size={16} /> {m.pinned ? "Unpin" : "Pin"}</button>
+                      <button className="link-btn" onClick={() => save(memory.togglePin(m))}><LuPin size={16} /> {m.pinned ? "Unpin" : "Pin"}</button>
                       <button className="link-btn" onClick={() => { setEditing(m.id); setEditText(m.content); }}><LuPencil size={16} /> Edit</button>
                       <button className="link-btn danger" onClick={() => setDeleting(m.id)}><LuTrash2 size={16} /> Delete</button>
                     </div>
@@ -228,7 +243,7 @@ function MemoryTab({ e, state }: { e: Employee; state: AppState }) {
       )}
       {deleting && (
         <ConfirmDialog title="Delete this memory?" body={`${e.name} will no longer use it. This can't be undone.`} confirmLabel="Delete" danger onCancel={() => setDeleting(null)}
-          onConfirm={() => { actions.deleteMemory(deleting); setDeleting(null); toast("Memory deleted"); }} />
+          onConfirm={() => { const note = memories.find((m) => m.id === deleting); if (note) save(memory.remove(note), "Memory deleted"); setDeleting(null); }} />
       )}
     </section>
   );

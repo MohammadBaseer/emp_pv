@@ -31,6 +31,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - API: organizations, projects, employees, job descriptions (versions and approval), tasks (board, assignment, comments)
 - Web connected to the API: organizations, projects, employees, job descriptions, Kanban
 - Kanban progress view (`features/kanban/BoardProgress.tsx`): stage timeline, overall progress, completion feedback. Bars show only real numbers (finished subtasks) or that a run is working.
+- Employee memory: notes per employee (`apps/api/src/memories.ts`, table `memories`, migrations 0042 and 0043, applied to the server). Every run gets all of them, pinned first; at most 50 notes of 1,000 characters. Employees cannot propose memories yet. Tried with the real model on 5 December 2026: a run followed a saved note.
 - First agent run is on `main` (`apps/api/src/runs.ts`, provider in `llm.ts`, Google Gemini via `GEMINI_API_KEY`). Tests use a fake model.
 - Daily run limit per organization (`DAILY_RUN_LIMIT`) and monthly employee budgets: `apps/api/src/usage.ts`.
 - Runs are queued in PostgreSQL (`run_jobs`, `apps/api/src/worker.ts`): retries, cancel, resume after restart.
@@ -48,7 +49,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 ## Not done yet
 
 - Next for runs: more outside tools, evals.
-- Activity, tools and integrations, chat, memory, knowledge
+- Activity, tools and integrations, chat, knowledge, memories proposed by employees and search over them
 - Production email service, email verification, password reset, Google sign-in, 2FA
 - Admin phases B to G (`docs/17-admin-controls-and-access.md`)
 - Production deployment and billing

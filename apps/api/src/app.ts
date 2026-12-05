@@ -17,6 +17,7 @@ import { subtasksTool } from "./tools/subtasks.js";
 import { DEFAULT_DAILY_RUN_LIMIT, usageRoutes } from "./usage.js";
 import { modelRoutes } from "./models.js";
 import { employeeRoutes } from "./employees.js";
+import { memoryRoutes } from "./memories.js";
 import { checkOrigin, requireUser, sendError } from "./http.js";
 import { jobDescriptionRoutes } from "./job-descriptions.js";
 import type { Mailer } from "./mailer.js";
@@ -105,6 +106,7 @@ export function createApp({
     api.use(memberRoutes(db));
     api.use(orgDashboardRoutes(db, dailyRunLimit));
     api.use(employeeRoutes(db));
+    api.use(memoryRoutes(db));
     api.use(jobDescriptionRoutes(db));
     api.use(taskRoutes(db));
     const github = createGitHub(githubFetch);

@@ -10,7 +10,8 @@ The rest of this document is the target design. Today:
 - Runs are queued in PostgreSQL with retries, cancel and resume after restart, a daily limit per organization and monthly budgets per employee.
 - Tools are modules behind one `AgentTool` interface (`apps/api/src/tools/`): propose subtasks and propose a GitHub issue. Nothing changes until a person approves. The run itself ends; the approver may start a follow-up run, which is told what was decided.
 - GitHub access is per employee (none, read, write or code); read adds open issues to the prompt. Code also lets the model list and read files during a run (at most 6 rounds) and draft a pull request, opened only after approval. An existing file must be read before it can be replaced, and approval is refused if it changed since.
-- Not built: MCP, a multi-step agent loop, autonomy levels, memory, knowledge, delegation, chat, evals.
+- Memory, first step: people write notes per employee, and every run gets all of them, pinned first. Proposing, extraction and similarity search are not built.
+- Not built: MCP, a multi-step agent loop, autonomy levels, knowledge, delegation, chat, evals.
 
 ## 1. Anatomy of an AI employee
 

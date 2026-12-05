@@ -11,7 +11,7 @@ import type { ToolRegistry } from "./tools/registry.js";
 import { MICRO_PER_CENT, runsToday, spentThisMonth } from "./usage.js";
 import type { Worker } from "./worker.js";
 
-const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJobs, taskComments, taskRuns, tasks, usageRecords } = schema;
+const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJobs, taskComments, taskRuns, tasks, usageRecords, memories } = schema;
 
 const review = z.strictObject({ decision: z.enum(["accept", "changes"]), note: z.string().trim().max(10_000).optional() });
 
@@ -128,6 +128,9 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
       const subtasks = await tx.select({ title: tasks.title }).from(tasks).where(eq(tasks.parentTaskId, taskId)).orderBy(asc(tasks.number));
       const decided = await tx.select().from(approvals)
         .where(and(eq(approvals.taskId, taskId), eq(approvals.organizationId, orgId))).orderBy(asc(approvals.createdAt));
+      const notes = await tx.select({ content: memories.content }).from(memories)
+        .where(and(eq(memories.employeeId, employee.id), eq(memories.organizationId, orgId)))
+        .orderBy(desc(memories.pinned), desc(memories.createdAt));
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {
         const offer = await tool.offer(tx, { orgId, employeeId: employee.id });
@@ -148,6 +151,7 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
         prompt: [
           `Task: ${task.title}`,
           task.descriptionMd,
+          notes.length && `What you remember (notes from your team; follow them where they apply to this task):\n${notes.map((n) => `- ${n.content}`).join("\n")}`,
           previous?.resultMd && `Your previous answer:\n${previous.resultMd}`,
           subtasks.length && `Subtasks that already exist:\n${subtasks.map((s) => `- ${s.title}`).join("\n")}`,
           decided.length && `Requests already decided for this task (do not ask for the same thing again):\n${decided.map(outcome).join("\n")}`,
