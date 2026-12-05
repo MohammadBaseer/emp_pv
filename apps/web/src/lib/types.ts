@@ -161,6 +161,8 @@ export interface Approval {
   payload: string;
   /** Set on requests to create a GitHub issue; `payload` is then its body. */
   issue?: { repo: string; title: string };
+  /** Set on requests to open a pull request; `payload` is then its description. */
+  pull?: { repo: string; base: string; title: string; files: { path: string; content: string; before?: string | null }[] };
   /** False when this person's role may not decide. */
   canDecide?: boolean;
   /** Link to what was created. */

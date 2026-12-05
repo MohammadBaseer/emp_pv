@@ -9,7 +9,7 @@ The rest of this document is the target design. Today:
 - One model provider (Google Gemini); a run produces one answer that a person reviews.
 - Runs are queued in PostgreSQL with retries, cancel and resume after restart, a daily limit per organization and monthly budgets per employee.
 - Tools are modules behind one `AgentTool` interface (`apps/api/src/tools/`): propose subtasks and propose a GitHub issue. Nothing changes until a person approves; the run does not continue afterwards.
-- GitHub access is per employee (none, read or write); read adds open issues to the prompt.
+- GitHub access is per employee (none, read, write or code); read adds open issues to the prompt. Code also lets the model list and read files during a run (at most 6 rounds) and draft a pull request, opened only after approval. An existing file must be read before it can be replaced, and approval is refused if it changed since.
 - Not built: MCP, a multi-step agent loop, autonomy levels, memory, knowledge, delegation, chat, evals.
 
 ## 1. Anatomy of an AI employee

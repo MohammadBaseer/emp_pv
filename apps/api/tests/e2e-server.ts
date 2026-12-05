@@ -25,8 +25,17 @@ const repo = (id: number, name: string, isPrivate: boolean) => ({
   id, name, full_name: `acme/${name}`, owner: { login: "acme" }, private: isPrivate, description: `The ${name} code`, default_branch: "main", has_issues: true,
 });
 const repos = { repositories: [repo(1, "web", true), repo(2, "docs", false)] };
+let pullAttempts = 0;
 function pretendGitHub(url: string, method?: string): unknown {
   const at = url.replace(/\?.*$/, "");
+  if (at.endsWith("/contents/README.md")) return { type: "file", encoding: "base64", content: Buffer.from("# Old title\nKeep this line\n").toString("base64") };
+  if (at.includes("/git/ref/")) return { object: { sha: "base" } };
+  if (at.includes("/git/commits")) return { sha: "commit", tree: { sha: "tree" } };
+  if (at.endsWith("/git/trees") || at.endsWith("/git/refs")) return { sha: "made" };
+  // Refused once, so that the browser test sees how a refusal is shown.
+  if (at.endsWith("/pulls")) {
+    return pullAttempts++ ? { html_url: "https://github.com/acme/web/pull/2" } : new Response(JSON.stringify({ message: "Not allowed yet." }), { status: 422 });
+  }
   if (at.endsWith("/conversions")) {
     return { id: 1, slug: "crew-test", client_id: "test-client", client_secret: "not-a-secret", pem: privateKey };
   }
@@ -43,7 +52,10 @@ createApp({
   db,
   secret: randomBytes(32).toString("hex"),
   // A pretend GitHub: no request leaves the machine. The browser test sets up the app itself.
-  githubFetch: async (url, init) => new Response(JSON.stringify(pretendGitHub(String(url), init?.method))),
+  githubFetch: async (url, init) => {
+    const answer = pretendGitHub(String(url), init?.method);
+    return answer instanceof Response ? answer : new Response(JSON.stringify(answer));
+  },
   llm: { model: "fake", generate: async ({ prompt }) => {
     // Slow enough for the browser test to see the employee working.
     await new Promise((resolve) => setTimeout(resolve, 6000));
@@ -52,6 +64,12 @@ createApp({
     }
     if (prompt.startsWith("Task: Report the bug")) {
       return { text: "", toolCalls: [{ name: "propose_github_issue", args: { title: "Login button does nothing", body: "Steps to reproduce" } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Update the readme")) {
+      const call = prompt.includes("Result of github_read_file")
+        ? { name: "propose_pull_request", args: { title: "New title", body: "Why", files: [{ path: "README.md", content: "# New title\nKeep this line\n" }] } }
+        : { name: "github_read_file", args: { path: "README.md" } };
+      return { text: "", toolCalls: [call], inputTokens: 1, outputTokens: 1 };
     }
     return { text: "Here is the finished release plan.", inputTokens: 1, outputTokens: 1 };
   } },

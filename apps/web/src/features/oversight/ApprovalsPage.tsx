@@ -5,6 +5,7 @@ import { useState } from "react";
 import { LuCheck, LuShieldCheck, LuX } from "react-icons/lu";
 import { AppTile, Avatar, EmptyState, PageHeader, TimeAgo, toast } from "@/components/ui";
 import { routes } from "@/lib/routes";
+import { lineDiff } from "@/lib/diff";
 import { byId, taskKey } from "@/lib/selectors";
 import { useAppState } from "@/lib/store";
 import type { Approval } from "@/lib/types";
@@ -18,7 +19,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
     <>
       <PageHeader crumb={`${state.project.name} / Approvals`} title="Approvals" subtitle="Your employees ask before risky actions. Review what they want to do, edit it if needed, then decide." />
       {pending.length === 0 ? (
-        <div className="card"><EmptyState icon={<LuShieldCheck />} title="Nothing to approve" body={isDemo(state.project.id) ? "When an employee wants to write to one of your apps, the request appears here." : "When an employee asks to add subtasks or create a GitHub issue, the request appears here."} /></div>
+        <div className="card"><EmptyState icon={<LuShieldCheck />} title="Nothing to approve" body={isDemo(state.project.id) ? "When an employee wants to write to one of your apps, the request appears here." : "When an employee asks to add subtasks, create a GitHub issue or open a pull request, the request appears here."} /></div>
       ) : (
         <div className="stack">{pending.map((a) => <ApprovalCard key={a.id} a={a} projectId={projectId} />)}</div>
       )}
@@ -40,6 +41,32 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
   );
 }
 
+const LINE = {
+  added: { mark: "+", label: "added", background: "rgba(34,160,90,.16)" },
+  removed: { mark: "-", label: "removed", background: "rgba(220,60,60,.16)" },
+  same: { mark: " ", label: undefined, background: undefined },
+};
+
+/** What a pull request does to one file. `before` is null for a new file, and missing on old requests. */
+function FileChange({ before, after }: { before?: string | null; after: string }) {
+  const lines = lineDiff(before ?? "", after);
+  const count = (kind: "added" | "removed") => lines.filter((l) => l.kind === kind).length;
+  const summary = before === undefined ? "The earlier content was not recorded, so every line is shown as added."
+    : before === null ? "New file."
+    : before === "" ? `The file is empty now. ${count("added")} lines added.`
+    : `${count("added")} lines added, ${count("removed")} removed.`;
+  return (
+    <>
+      <p className="small muted" style={{ margin: "6px 0" }}>{summary}</p>
+      <pre className="mono small" style={{ maxHeight: 320, overflow: "auto", whiteSpace: "pre-wrap" }}>
+        {lines.map((l, i) => (
+          <div key={i} data-change={LINE[l.kind].label} style={{ background: LINE[l.kind].background }}>{LINE[l.kind].mark} {l.text}</div>
+        ))}
+      </pre>
+    </>
+  );
+}
+
 function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const state = useAppState();
   const e = byId(state, a.employeeId);
@@ -47,20 +74,25 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const integ = state.integrations.find((i) => i.id === a.integrationId);
   const [payload, setPayload] = useState(a.payload);
   const [busy, setBusy] = useState(false);
-  const [title, setTitle] = useState(a.issue?.title ?? "");
-  const subtasks = !isDemo(state.project.id) && !a.issue;
-  const edited = payload !== a.payload || (!!a.issue && title !== a.issue.title);
-  const empty = a.issue ? !title.trim() : !payload.trim();
+  const [failure, setFailure] = useState("");
+  const [title, setTitle] = useState((a.issue ?? a.pull)?.title ?? "");
+  // An issue or a pull request: both have a title and a text.
+  const written = a.issue ?? a.pull;
+  const subtasks = !isDemo(state.project.id) && !written;
+  const edited = payload !== a.payload || (!!written && title !== written.title);
+  const empty = written ? !title.trim() : !payload.trim();
   // The demo has no roles: everything can be decided there.
   const mayDecide = a.canDecide !== false;
   const details = subtasks ? proposedSubtasks(a.id).filter((s) => s.description) : [];
   const decide = async (decision: "approve" | "reject") => {
     setBusy(true);
+    setFailure("");
     try {
-      await decideApproval(a.id, decision, decision === "approve" && edited ? (a.issue ? { title, body: payload } : payload) : undefined);
+      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload } : payload) : undefined, a.pull ? "pull" : "issue");
       toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
     } catch (error) {
-      toast((error as Error).message, "error");
+      // Stays on the card: these messages are long and say what to do.
+      setFailure((error as Error).message);
     }
     setBusy(false);
   };
@@ -76,22 +108,34 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
         </div>
         {integ && <span className="row small muted"><AppTile integration={integ} size="sm" /> {integ.name} · {a.toolName}</span>}
       </div>
-      {a.issue && (
+      {written && (
         <div className="field" style={{ marginBottom: 10 }}>
-          <label htmlFor={`title-${a.id}`}>Issue title for {a.issue.repo}</label>
+          <label htmlFor={`title-${a.id}`}>{a.pull ? "Pull request" : "Issue"} title for {written.repo}</label>
           <input id={`title-${a.id}`} className="input" value={title} readOnly={!mayDecide} onChange={(ev) => setTitle(ev.target.value)} />
         </div>
       )}
       <div className="field">
-        <label htmlFor={`payload-${a.id}`}>{subtasks ? "Subtasks to add, one per line (you can edit them)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : "Content to send (you can edit it)"}</label>
+        <label htmlFor={`payload-${a.id}`}>{subtasks ? "Subtasks to add, one per line (you can edit them)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
         <textarea id={`payload-${a.id}`} className="textarea mono" value={payload} readOnly={!mayDecide} onChange={(ev) => setPayload(ev.target.value)} />
       </div>
+      {a.pull && (
+        <div className="stack" style={{ marginTop: 10 }}>
+          <p className="small muted" style={{ margin: 0 }}>Into branch <strong>{a.pull.base}</strong>. Green lines are added and red lines are removed. Nobody has run or tested it.</p>
+          {a.pull.files.map((f) => (
+            <details key={f.path} open={a.pull!.files.length === 1}>
+              <summary className="mono small">{f.path}</summary>
+              <FileChange before={f.before} after={f.content} />
+            </details>
+          ))}
+        </div>
+      )}
       {details.length > 0 && (
         <ul className="small muted">{details.map((s, i) => <li key={i}><strong>{s.title}</strong>: {s.description}</li>)}</ul>
       )}
-      {a.issue && (
-        <p className="small muted">{mayDecide ? "This will be created by the Crew app on GitHub." : "Only an admin or owner can decide this."}</p>
+      {written && (
+        <p className="small muted">{mayDecide ? `This will be ${a.pull ? "opened" : "created"} by the Crew app on GitHub.` : "Only an admin or owner can decide this."}</p>
       )}
+      {failure && <p className="error-text" role="alert">{failure}</p>}
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
         <button className="btn btn-ghost" disabled={busy || !mayDecide} onClick={() => decide("reject")}><LuX /> Reject</button>
         <button className="btn btn-primary" disabled={busy || empty || !mayDecide} onClick={() => decide("approve")}>

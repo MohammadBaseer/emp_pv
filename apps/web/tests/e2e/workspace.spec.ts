@@ -179,12 +179,37 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByTestId("approval-card")).toContainText("created by the Crew app");
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByRole("link", { name: "Open on GitHub" })).toBeVisible();
+
+  // Code access: the file is read, the change is shown against it, and a refusal stays on the card.
+  await page.goto(`${base}/tools`);
+  await page.getByLabel("GitHub access for Robin").selectOption("code");
+  await expect(page.getByTestId("github-access-Robin")).toContainText("Reads code, drafts issues and pull requests");
+  await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "GitHub: code and pull requests" })).toBeVisible();
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Update the readme");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Update the readme").click();
+  await page.getByRole("button", { name: "Start work" }).click();
+  await expect(page.getByTestId("run")).toContainText("Read README.md (27 characters)", { timeout: 30_000 });
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 20_000 });
+  const card = page.getByTestId("approval-card");
+  await expect(card).toContainText("1 lines added, 1 removed.");
+  await expect(card.locator('[data-change="removed"]')).toHaveText("- # Old title");
+  await expect(card.locator('[data-change="added"]')).toHaveText("+ # New title");
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(card.getByRole("alert")).toContainText("Not allowed yet");
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open on GitHub" })).toHaveCount(2);
   await page.goto(profile);
 
   // The project's model can be chosen, and models are marked free or paid.
   await page.goto(`${base}/model`);
   await expect(page.getByTestId("model-gemini-3.8-flash")).toContainText("Free");
-  await expect(page.getByTestId("runs-today")).toHaveText("4 of 50 runs used today");
+  await expect(page.getByTestId("runs-today")).toHaveText("5 of 50 runs used today");
   await expect(page.getByTestId("model-gemini-4-neon")).toContainText("Paid");
   await page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" }).click();
   await expect(page.getByTestId("active-model")).toHaveText("Gemini 3.5 Flash-Lite");

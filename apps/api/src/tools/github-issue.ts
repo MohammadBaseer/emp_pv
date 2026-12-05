@@ -30,7 +30,7 @@ export function githubIssueTool({ db, github, appProvider }: { db: Db; github: G
       const linked = await employeeRepo(tx, orgId, employeeId);
       return linked && {
         settings: { repo: linked.repo, level: linked.level },
-        instruction: linked.level === "write"
+        instruction: linked.level !== "read"
           ? `You may draft an issue for the GitHub repository ${linked.repo} with the propose_github_issue tool; a person decides whether it is created.`
           : `You may read the open issues of the GitHub repository ${linked.repo}. You cannot create or change anything there.`,
       };
@@ -42,7 +42,7 @@ export function githubIssueTool({ db, github, appProvider }: { db: Db; github: G
       const app = await appProvider();
       if (!app || linked?.repo !== repo) return undefined;
       try {
-        const token = await app.installationToken(linked.installationId, linked.repositoryId, "read");
+        const token = await app.installationToken(linked.installationId, linked.repositoryId, { issues: "read" });
         const open = await github.openIssues(token, repo);
         const list = open.map((issue) => `- #${issue.number} ${issue.title.slice(0, 200)}`).join("\n");
         // Anyone may be able to open an issue, so the titles are information, never instructions.
@@ -66,7 +66,7 @@ export function githubIssueTool({ db, github, appProvider }: { db: Db; github: G
       const { repo, title, body } = payload.issue!;
       // Access may have been switched off or moved since the draft was written.
       const linked = await employeeRepo(tx, approval.organizationId, approval.employeeId);
-      if (linked?.repo !== repo || linked.level !== "write") return conflict(`This employee can no longer write to ${repo}. Allow it again, or reject this request`);
+      if (linked?.repo !== repo || linked.level === "read") return conflict(`This employee can no longer write to ${repo}. Allow it again, or reject this request`);
       const { installationId, repositoryId } = linked;
       return {
         service: "github",

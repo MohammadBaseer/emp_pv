@@ -1,6 +1,6 @@
 # Crew: project notes for Claude Code
 
-Status as of 4 December 2026. Update this file when work lands.
+Status as of 5 December 2026. Update this file when work lands.
 This repository is public: never add passwords, keys, server addresses or personal data here.
 
 Read first: `README.md`, `docs/13-development-roadmap.md` (status table), `docs/15-mvp-scope.md`.
@@ -34,8 +34,9 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - Daily run limit per organization (`DAILY_RUN_LIMIT`) and monthly employee budgets: `apps/api/src/usage.ts`.
 - Runs are queued in PostgreSQL (`run_jobs`, `apps/api/src/worker.ts`): retries, cancel, resume after restart.
 - Tool registry (`apps/api/src/tools/`): each tool is one module implementing `AgentTool` (`types.ts`) and is listed once in `app.ts`; runs, the worker and approvals know only that interface.
-- Approvals (`apps/api/src/approvals.ts`): tools `propose_subtasks` and `propose_github_issue` change nothing until a person approves; outside actions need an admin or owner. Autonomy levels are not applied yet; it always asks.
-- GitHub: a platform admin creates the server's GitHub App with a button (`github-setup.ts`, manifest flow, keys encrypted in the database, no env variables). An admin connects each project once (`github-app.ts`) and gives each employee read (open issues are added to the prompt) or write (may also draft issues) access (`github.ts`). Not yet tried against real GitHub.
+- Approvals (`apps/api/src/approvals.ts`): tools `propose_subtasks`, `propose_github_issue` and `propose_pull_request` change nothing until a person approves; outside actions need an admin or owner. Autonomy levels are not applied yet; it always asks.
+- GitHub: a platform admin creates the server's GitHub App with a button (`github-setup.ts`, manifest flow, keys encrypted in the database, no env variables). An admin connects each project once (`github-app.ts`) and gives each employee read (open issues are added to the prompt) or write (may also draft issues) access (`github.ts`). Tried against real GitHub on 5 December 2026: the connection check passed, and a drafted issue was created after approval. Not yet tried there: reading an existing issue, rejecting a draft, an employee with no access, another user connecting, and app setup and connecting from a fresh start.
+- On branch `feat/github-developer`, not merged: a fourth access level, code (`tools/github-code.ts`). The employee lists and reads files on the selected branch during a run (a tool's `lookups`, at most 6 rounds) and may draft a pull request of up to 10 whole files; `.github/` is never written and secret-like files are never read. A file that exists can be replaced only after it was read; the Approvals page shows the changes line by line, approval is refused if a file changed since the draft, and each run lists the files it read. Tried against real GitHub on 5 December 2026: listing files and opening an approved pull request worked, on a repository whose only file was empty, so reading real content is not yet confirmed there. An app created before this needs Contents and Pull requests set to read and write on GitHub.
 - Invitation email is sent through Gmail when `EMAIL_USER` and `EMAIL_PASS` are set (`apps/api/src/mailer.ts`); the link is still shown. Not yet tried with a real account.
 - Platform admins: `platform_admins` table plus `PLATFORM_ADMIN_EMAILS` (always super admins), and an append-only `admin_audit_log` (`apps/api/src/platform.ts`; `/admin` has tabs for customers, platform admins and the log). Disabling accounts and suspending organizations (`apps/api/src/suspension.ts`; a suspended organization is read-only and runs nothing).
 - Invitations to start a new organization (`platform_invitations`, `/admin` > Invitations).
@@ -56,7 +57,7 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 ## Known gaps
 
 - Approvals have no expiry or email notice.
-- A repository's selected branch is saved and shown, but nothing reads it yet (issues have no branch).
+- A repository's selected branch is read only by code access; issues have no branch. A pull request replaces whole files and cannot delete or rename them.
 - GitHub webhooks are not received, so removed access is noticed at the next check or approval.
 - Tasks created from chat or feedback in a real project are not saved.
 - No drag reordering within a Kanban column (the API supports it).

@@ -75,7 +75,7 @@ export function githubSetupRoutes(db: Db, options: {
         callback_urls: [`${web}/api/v1/github/callback`],
         request_oauth_on_install: true,
         public: true,
-        default_permissions: { issues: "write", metadata: "read", contents: "read" },
+        default_permissions: { issues: "write", metadata: "read", contents: "write", pull_requests: "write" },
       }),
     });
   });
