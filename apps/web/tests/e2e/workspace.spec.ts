@@ -342,4 +342,21 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.goto("/p/northstar/team");
   await expect(page.getByText("Nadia").first()).toBeVisible();
   expect(errors).toEqual([]);
+
+  // A task is written from a chat message and lands on the board.
+  await page.goto(`${base}/team`);
+  await page.getByRole("button", { name: "Chat with Robin" }).click();
+  const chatPanel = page.getByRole("complementary", { name: "Conversation" });
+  await chatPanel.getByLabel("Message", { exact: true }).fill("Write the release notes");
+  await chatPanel.getByRole("button", { name: "Send", exact: true }).click();
+  await chatPanel.getByRole("button", { name: "Create task" }).first().click({ timeout: 20_000 });
+  const taskForm = page.getByRole("dialog", { name: "Create a task" });
+  await expect(taskForm.getByLabel("Title", { exact: true })).toHaveValue("Write the release notes");
+  await taskForm.getByLabel("Title", { exact: true }).fill("Follow up from chat");
+  await taskForm.getByRole("button", { name: "Create task" }).click();
+  await expect(chatPanel.getByRole("status")).toContainText("Task created");
+  await expect(chatPanel.getByRole("status")).toBeInViewport();
+  await chatPanel.getByRole("status").getByRole("link").click();
+  await expect(page).toHaveURL(/kanban\?task=/);
+  await expect(page.getByLabel("Task title")).toHaveValue("Follow up from chat");
 });
