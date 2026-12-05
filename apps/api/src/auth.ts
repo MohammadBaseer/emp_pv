@@ -38,8 +38,8 @@ export function createAuth({ db, secret, baseUrl, trustedOrigins = [], email }: 
         resetPasswordTokenExpiresIn: RESET_SECONDS,
         revokeSessionsOnPasswordReset: true,
         sendResetPassword: async ({ user, token }: { user: { email: string }; token: string }) => {
-          send(user.email, "Reset your Crew password", [
-            "Someone asked to reset the password of your Crew account.",
+          send(user.email, "Reset your Uswah password", [
+            "Someone asked to reset the password of your Uswah account.",
             `Choose a new password: ${email.webOrigin}/reset-password?token=${encodeURIComponent(token)}`,
             "The link works once, for one hour. If you did not ask for it, ignore this email: your password stays the same.",
           ]);
@@ -55,10 +55,10 @@ export function createAuth({ db, secret, baseUrl, trustedOrigins = [], email }: 
       emailVerification: {
         sendOnSignUp: true,
         sendVerificationEmail: async ({ user, token }: { user: { email: string }; token: string }) => {
-          send(user.email, "Confirm your email for Crew", [
+          send(user.email, "Confirm your email for Uswah", [
             "Confirm that this address is yours.",
             `${email.webOrigin}/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${encodeURIComponent(`${email.webOrigin}/start`)}`,
-            "If you do not have a Crew account, ignore this email.",
+            "If you do not have a Uswah account, ignore this email.",
           ]);
         },
       },

@@ -69,7 +69,7 @@ export function githubSetupRoutes(db: Db, options: {
       action: `https://github.com/${account}settings/apps/new?state=${encodeURIComponent(signed)}`,
       manifest: JSON.stringify({
         // App names are unique across all of GitHub.
-        name: `Crew ${randomBytes(3).toString("hex")}`,
+        name: `Uswah ${randomBytes(3).toString("hex")}`,
         url: web,
         redirect_url: `${web}/api/v1/github/app-created`,
         callback_urls: [`${web}/api/v1/github/callback`],

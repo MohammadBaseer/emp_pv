@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Crew — AI employee platform",
+  title: "Uswah — AI employee platform",
   description: "Create, manage and talk to a team of AI employees.",
 };
 

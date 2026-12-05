@@ -18,7 +18,7 @@ export interface Refusal {
   message: string;
 }
 
-/** Work outside Crew. It runs after the decision is saved, because it cannot be rolled back. */
+/** Work outside Uswah. It runs after the decision is saved, because it cannot be rolled back. */
 export interface ExternalAction {
   /** Starts the error codes: `<service>_failed` and `<service>_unsure`. */
   service: string;

@@ -1,4 +1,4 @@
-// Inside Crew: an employee asks to remember a note. A saved note goes into every later run,
+// Inside Uswah: an employee asks to remember a note. A saved note goes into every later run,
 // so nothing is saved until a person approves it.
 import { schema } from "@crew/db";
 import { and, eq } from "drizzle-orm";

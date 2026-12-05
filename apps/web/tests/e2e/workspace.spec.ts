@@ -116,7 +116,7 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(watcher.getByTestId("working")).toHaveCount(0);
   await watcher.close();
   await expect(page.getByTestId("run").first()).toContainText("Here is the finished release plan.", { timeout: 15_000 });
-  await expect(page.getByTestId("run").first()).toContainText("Nothing outside Crew was changed");
+  await expect(page.getByTestId("run").first()).toContainText("Nothing outside Uswah was changed");
   await page.getByRole("button", { name: "Accept" }).click();
   await expect(page.getByTestId("column-done")).toContainText("Ship the beta");
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
@@ -207,7 +207,7 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("button", { name: "Start work" }).click();
   await page.getByRole("link", { name: "Review approval" }).click({ timeout: 20_000 });
   await expect(page.getByLabel("Issue title for acme/web")).toHaveValue("Login button does nothing");
-  await expect(page.getByTestId("approval-card")).toContainText("created by the Crew app");
+  await expect(page.getByTestId("approval-card")).toContainText("created by the Uswah app");
   await page.getByLabel(/let Robin continue the task/).check();
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByRole("link", { name: "Open on GitHub" })).toBeVisible();

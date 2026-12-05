@@ -1,4 +1,4 @@
-# Crew: project notes for Claude Code
+# Uswah: project notes for Claude Code
 
 Status as of 5 December 2026. Update this file when work lands.
 This repository is public: never add passwords, keys, server addresses or personal data here.

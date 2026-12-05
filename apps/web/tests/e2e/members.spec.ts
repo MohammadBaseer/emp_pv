@@ -5,7 +5,7 @@ const nav = (page: Page, name: string) => page.getByRole("navigation").getByRole
 
 test("roles change, members are removed, and projects are renamed, archived and restored", async ({ page, browser }) => {
   const suffix = randomBytes(4).toString("hex");
-  const orgName = `Crew ${suffix}`;
+  const orgName = `Uswah ${suffix}`;
   const email = `mate-${suffix}@example.test`;
 
   // An owner with their own organization and one project.

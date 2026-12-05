@@ -1,4 +1,4 @@
-// Outside Crew: the code in the project's GitHub. With "code" access an employee reads files on the
+// Outside Uswah: the code in the project's GitHub. With "code" access an employee reads files on the
 // selected branch and may draft a pull request, which is opened only after an admin or owner approves.
 import { randomBytes } from "node:crypto";
 import { withOrg } from "@crew/db";
@@ -149,7 +149,7 @@ export function githubCodeTool({ db, github, appProvider }: { db: Db; github: Gi
             if (now !== before) throw new ActionError(`${path} changed on ${pull.base} after this draft. Reject it and run the task again`);
           }
           // A new name each time, so that trying again does not collide with a half-finished attempt.
-          return github.openPullRequest(token, pull.repo, { ...pull, head: `crew/${approval.id.slice(0, 8)}-${randomBytes(3).toString("hex")}` });
+          return github.openPullRequest(token, pull.repo, { ...pull, head: `uswah/${approval.id.slice(0, 8)}-${randomBytes(3).toString("hex")}` });
         },
       };
     },

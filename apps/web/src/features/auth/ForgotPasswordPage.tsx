@@ -26,7 +26,7 @@ export function ForgotPasswordPage() {
   return (
     <AuthCard title="Reset your password">
       {!canSend ? (
-        <p style={{ margin: 0 }}>This server cannot send email yet, so passwords cannot be reset here. Contact the people who run Crew.</p>
+        <p style={{ margin: 0 }}>This server cannot send email yet, so passwords cannot be reset here. Contact the people who run Uswah.</p>
       ) : sent ? (
         <p style={{ margin: 0 }} role="status">If {email} has an account, a link to choose a new password is on its way. It works for one hour.</p>
       ) : (

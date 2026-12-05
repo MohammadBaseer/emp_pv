@@ -1,4 +1,4 @@
-// Outside Crew: the project's GitHub. With "read" an employee sees open issues; with "write" it may also
+// Outside Uswah: the project's GitHub. With "read" an employee sees open issues; with "write" it may also
 // draft one, which is created only after an admin or owner approves.
 import { withOrg } from "@crew/db";
 import { z } from "zod";

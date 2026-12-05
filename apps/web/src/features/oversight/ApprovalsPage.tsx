@@ -141,7 +141,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
         <ul className="small muted">{details.map((s, i) => <li key={i}><strong>{s.title}</strong>: {s.description}</li>)}</ul>
       )}
       {written && (
-        <p className="small muted">{mayDecide ? `This will be ${a.pull ? "opened" : "created"} by the Crew app on GitHub.` : "Only an admin or owner can decide this."}</p>
+        <p className="small muted">{mayDecide ? `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
       )}
       {failure && <p className="error-text" role="alert">{failure}</p>}
       {canContinue && mayDecide && (

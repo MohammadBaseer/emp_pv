@@ -1,4 +1,4 @@
-# Crew — AI Employee Platform
+# Uswah — AI Employee Platform
 
 A SaaS platform where you create, configure, manage, talk to and delegate real work to a team of AI employees.
 

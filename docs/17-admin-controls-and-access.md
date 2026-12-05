@@ -10,7 +10,7 @@ Status legend: ✅ built · 🟡 next · ⬜ later.
 
 | Level | Who | Controls | Where |
 |---|---|---|---|
-| **Platform admin** | You (the company running Crew) | All customers, all users, plans and limits, terms, AI and integration policies, platform settings | `/admin` |
+| **Platform admin** | You (the company running Uswah) | All customers, all users, plans and limits, terms, AI and integration policies, platform settings | `/admin` |
 | **Organization admin** | Each customer's owners and admins | Their own members, projects, AI employees, tools, budgets, security settings | Members page and organization settings inside the app |
 
 Platform admins **do not** become members of customer organizations and do not see customer work by default (see §6.4, support access).
