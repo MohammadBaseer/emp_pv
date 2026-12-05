@@ -30,6 +30,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - Email and password login, invite-only onboarding, invitations, Members page, platform admin
 - API: organizations, projects, employees, job descriptions (versions and approval), tasks (board, assignment, comments)
 - Web connected to the API: organizations, projects, employees, job descriptions, Kanban
+- Kanban progress view (`features/kanban/BoardProgress.tsx`): stage timeline, overall progress, completion feedback. Bars show only real numbers (finished subtasks) or that a run is working.
 - First agent run is on `main` (`apps/api/src/runs.ts`, provider in `llm.ts`, Google Gemini via `GEMINI_API_KEY`). Tests use a fake model.
 - Daily run limit per organization (`DAILY_RUN_LIMIT`) and monthly employee budgets: `apps/api/src/usage.ts`.
 - Runs are queued in PostgreSQL (`run_jobs`, `apps/api/src/worker.ts`): retries, cancel, resume after restart.

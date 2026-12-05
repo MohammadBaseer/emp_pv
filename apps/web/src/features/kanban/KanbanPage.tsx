@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  LuCircleAlert, LuCircleCheck, LuGitBranch, LuListChecks, LuPlay, LuPlus, LuSearch, LuShieldCheck, LuSquare, LuTrash2, LuWrench, LuX,
+  LuChevronDown, LuCircleAlert, LuCircleCheck, LuGitBranch, LuListChecks, LuPlay, LuPlus, LuSearch, LuShieldCheck, LuSquare, LuTrash2, LuWrench, LuX,
 } from "react-icons/lu";
 import { Avatar, ConfirmDialog, Modal, PageHeader, TimeAgo, toast, useEscape, Waveform } from "@/components/ui";
 import { formatDate, formatDateTime, money } from "@/lib/format";
@@ -13,8 +13,11 @@ import { routes } from "@/lib/routes";
 import { activeRun, byId, STATUS_LABEL, TASK_COLUMNS, taskKey } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
 import { agent, board, isDemo } from "@/lib/workspace";
+import { activeStage, CardProgress, Celebration, OverallProgress, StageTimeline } from "./BoardProgress";
 import type { AppState, Priority, RunStep, Task, TaskStatus } from "@/lib/types";
 
+/** Cards a column shows before the rest are folded away. */
+const SHOWN = 3;
 const PRIORITIES: Priority[] = ["none", "low", "medium", "high", "urgent"];
 /** Only agent runs set these, so people cannot choose them in a real workspace. */
 const RUN_STATUSES: TaskStatus[] = ["waiting_approval", "failed"];
@@ -41,6 +44,9 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
   const [over, setOver] = useState<TaskStatus | null>(null);
   const [q, setQ] = useState("");
   const [assignee, setAssignee] = useState("");
+  const [expanded, setExpanded] = useState<TaskStatus[]>([]);
+  // A card someone just added or dropped must not disappear into the folded part.
+  const unfold = (status: TaskStatus) => setExpanded((all) => (all.includes(status) ? all : [...all, status]));
 
   const open = (id?: string) => {
     setOpenId(id);
@@ -56,12 +62,17 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
   }));
   const assignees = state.employees.filter((e) => e.status !== "fired");
   const openTask = state.tasks.find((t) => t.id === openId);
+  // From all tasks: searching or filtering does not change how far the project is.
+  const active = activeStage(state.tasks);
 
   const drop = (status: TaskStatus) => {
     if (dragId) {
       const t = state.tasks.find((x) => x.id === dragId);
       if (!demo && RUN_STATUSES.includes(status)) toast("Only an agent run can put a task there", "error");
-      else attempt(board.move(dragId, status));
+      else {
+        attempt(board.move(dragId, status));
+        if (t?.status !== status) unfold(status);
+      }
       if (demo && t && status === "in_progress" && !t.assigneeId) toast("Assign the task so an employee can work on it", "error");
     }
     setDragId(null);
@@ -77,6 +88,8 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
         actions={<button className="btn btn-primary" onClick={() => setCreating("todo")}><LuPlus /> New task</button>}
       />
       <div className="row" style={{ marginBottom: 16, flexWrap: "wrap" }}>
+        <OverallProgress tasks={state.tasks} />
+        <span className="spacer" />
         <div className="search" style={{ width: 260 }}><LuSearch /><input className="input" aria-label="Search tasks" placeholder="Search tasks" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <select className="select" aria-label="Filter by assignee" style={{ width: 220 }} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
           <option value="">All assignees</option>
@@ -84,11 +97,13 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
           {assignees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select>
       </div>
+      <div className="board-scroll">
+      <StageTimeline counts={columns.map((c) => c.tasks.length)} active={active} />
       <div className="board" data-testid="board">
         {columns.map((col) => (
           <section
             key={col.status}
-            className={clsx("column", over === col.status && "drop")}
+            className={clsx("column", active === col.status && "active", col.status === "done" && "finished", over === col.status && "drop")}
             aria-label={col.label}
             data-testid={`column-${col.status}`}
             onDragOver={(e) => { e.preventDefault(); setOver(col.status); }}
@@ -99,12 +114,20 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
               {col.label}<span className="badge">{col.tasks.length}</span>
               {(demo || !RUN_STATUSES.includes(col.status)) && <button className="btn btn-ghost btn-sm" style={{ marginLeft: "auto", padding: 4 }} aria-label={`Add task to ${col.label}`} onClick={() => setCreating(col.status)}><LuPlus /></button>}
             </div>
-            {col.tasks.map((t) => <TaskCard key={t.id} t={t} state={state} onOpen={() => open(t.id)} onDragStart={() => setDragId(t.id)} />)}
+            {col.tasks.slice(0, expanded.includes(col.status) ? undefined : SHOWN).map((t) => <TaskCard key={t.id} t={t} state={state} onOpen={() => open(t.id)} onDragStart={() => setDragId(t.id)} />)}
+            {col.tasks.length > SHOWN && (
+              <button className="more-tasks" aria-expanded={expanded.includes(col.status)} onClick={() => setExpanded((all) => (all.includes(col.status) ? all.filter((s) => s !== col.status) : [...all, col.status]))}>
+                {expanded.includes(col.status) ? "Show less" : <><span className="badge primary">+{col.tasks.length - SHOWN}</span> more {col.tasks.length - SHOWN === 1 ? "task" : "tasks"}</>}
+                <LuChevronDown aria-hidden />
+              </button>
+            )}
             {col.tasks.length === 0 && <p className="small faint" style={{ textAlign: "center", padding: "24px 0" }}>Drop tasks here</p>}
+            {col.status === "done" && <Celebration tasks={state.tasks} />}
           </section>
         ))}
       </div>
-      {creating && <NewTaskDialog state={state} initialStatus={creating} onClose={() => setCreating(null)} />}
+      </div>
+      {creating && <NewTaskDialog state={state} initialStatus={creating} onCreated={unfold} onClose={() => setCreating(null)} />}
       {openTask && <TaskDrawer task={openTask} state={state} projectId={projectId} onClose={() => open(undefined)} />}
     </>
   );
@@ -127,11 +150,12 @@ function TaskCard({ t, state, onOpen, onDragStart }: { t: Task; state: AppState;
         <span className="spacer" />
         {run?.status === "running" ? <span className="row small" data-testid="working">Working <Waveform seed={t.id} mode="live" count={10} /></span> : t.dueAt ? <span suppressHydrationWarning>Due {formatDate(t.dueAt)}</span> : null}
       </div>
+      <CardProgress task={t} subtasks={state.tasks.filter((s) => s.parentId === t.id)} running={run?.status === "running"} />
     </button>
   );
 }
 
-function NewTaskDialog({ state, initialStatus, onClose }: { state: AppState; initialStatus: TaskStatus; onClose: () => void }) {
+function NewTaskDialog({ state, initialStatus, onCreated, onClose }: { state: AppState; initialStatus: TaskStatus; onCreated: (status: TaskStatus) => void; onClose: () => void }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
@@ -154,6 +178,7 @@ function NewTaskDialog({ state, initialStatus, onClose }: { state: AppState; ini
       const r = actions.startRun(id);
       if (r.error) toast(r.error, "error");
     }
+    onCreated(initialStatus);
     toast("Task created");
     onClose();
   };
