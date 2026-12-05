@@ -40,6 +40,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - GitHub: a platform admin creates the server's GitHub App with a button (`github-setup.ts`, manifest flow, keys encrypted in the database, no env variables). An admin connects each project once (`github-app.ts`) and gives each employee read (open issues are added to the prompt) or write (may also draft issues) access (`github.ts`). Tried against real GitHub on 5 December 2026: the connection check passed, and a drafted issue was created after approval. Not yet tried there: reading an existing issue, rejecting a draft, an employee with no access, another user connecting, and app setup and connecting from a fresh start.
 - A fourth GitHub access level, code (`tools/github-code.ts`). The employee lists and reads files on the selected branch during a run (a tool's `lookups`, at most 6 rounds) and may draft a pull request of up to 10 whole files; `.github/` is never written and secret-like files are never read. A file that exists can be replaced only after it was read; the Approvals page shows the changes line by line, approval is refused if a file changed since the draft, and each run lists the files it read. Tried against real GitHub on 5 December 2026: listing files and opening an approved pull request worked, on a repository whose only file was empty, so reading real content is not yet confirmed there. An app created before this needs Contents and Pull requests set to read and write on GitHub.
 - Invitation email is sent through Gmail when `EMAIL_USER` and `EMAIL_PASS` are set (`apps/api/src/mailer.ts`); the link is still shown. Not yet tried with a real account.
+- Password reset by email (`/forgot-password`, link works once for one hour, signs out everywhere) and email confirmation with a reminder banner, not required for sign-in. Both need `EMAIL_USER` and `EMAIL_PASS` (`apps/api/src/auth.ts`). Links use `WEB_ORIGIN`. Not yet tried with a real email account.
 - Platform admins: `platform_admins` table plus `PLATFORM_ADMIN_EMAILS` (always super admins), and an append-only `admin_audit_log` (`apps/api/src/platform.ts`; `/admin` has tabs for customers, platform admins and the log). Disabling accounts and suspending organizations (`apps/api/src/suspension.ts`; a suspended organization is read-only and runs nothing).
 - Invitations to start a new organization (`platform_invitations`, `/admin` > Invitations).
 - Organization page (`/p/<id>/organization`, `apps/api/src/org-dashboard.ts`): overview, rename, history.
@@ -50,7 +51,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 
 - Next for runs: more outside tools, evals.
 - Activity, tools and integrations, chat, knowledge, search over memories
-- Production email service, email verification, password reset, Google sign-in, 2FA
+- Production email service, required email verification, Google sign-in, 2FA
 - Admin phases B to G (`docs/17-admin-controls-and-access.md`)
 - Production deployment and billing
 

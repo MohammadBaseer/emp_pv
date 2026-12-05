@@ -58,14 +58,14 @@ describe("sign-up mode", () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe("signup_closed");
     expect((await request(app).post("/api/auth/sign-up/email/").set("origin", origin).send(body)).status).toBe(403);
-    expect((await request(app).get("/api/v1/auth-config")).body).toEqual({ signupMode: "invite_only" });
+    expect((await request(app).get("/api/v1/auth-config")).body).toEqual({ signupMode: "invite_only", email: false });
   });
 
   it("allows public sign-up in open mode", async () => {
     const open = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open" });
     const res = await request(open).post("/api/auth/sign-up/email").set("origin", origin).send({ name: "Fay", email: "fay@example.test", password: password() });
     expect(res.status).toBe(200);
-    expect((await request(open).get("/api/v1/auth-config")).body).toEqual({ signupMode: "open" });
+    expect((await request(open).get("/api/v1/auth-config")).body).toEqual({ signupMode: "open", email: false });
   });
 });
 

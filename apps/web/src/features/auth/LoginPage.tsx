@@ -42,6 +42,7 @@ export function LoginPage({ next }: { next?: string } = {}) {
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
           <div className="field"><label htmlFor="email">Email</label><input id="email" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
           <div className="field"><label htmlFor="password">Password</label><input id="password" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+          <Link className="link-btn small" href="/forgot-password">Forgot your password?</Link>
           {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
           <button className="btn btn-primary" type="submit" disabled={busy}>Sign in</button>
           <p className="small muted" style={{ margin: 0, textAlign: "center" }}>
