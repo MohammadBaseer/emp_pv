@@ -235,6 +235,28 @@ export const knowledgeDocuments = pgTable(
   ],
 );
 
+export const chatSender = pgEnum("chat_sender", ["user", "employee"]);
+
+// One private text chat between a person and an employee. Calls and group chats from docs/09 come later.
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    employeeId: uuid("employee_id").notNull(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    sender: chatSender("sender").notNull(),
+    content: text("content").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "chat_messages_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    foreignKey({ name: "chat_messages_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
+    index().on(t.employeeId, t.userId, t.createdAt),
+  ],
+);
+
 // Invitations into an organization. Only a SHA-256 hash of the link token is stored.
 export const invitations = pgTable(
   "invitations",

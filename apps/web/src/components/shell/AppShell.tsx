@@ -8,6 +8,8 @@ import {
   LuActivity, LuBell, LuBookOpen, LuCalendarDays, LuColumns3, LuFileText, LuFolders, LuInbox, LuLayoutDashboard, LuLogOut,
   LuNetwork, LuOctagonX, LuUserCog, LuBuilding2, LuPanelLeftClose, LuPanelLeftOpen, LuPlug, LuRotateCcw, LuShieldCheck, LuSparkles, LuUsers,
 } from "react-icons/lu";
+import { LiveChat } from "@/features/conversation/LiveChat";
+import { LIVE_CHAT } from "@/lib/open-conversation";
 import { ConversationPanel } from "@/features/conversation/ConversationPanel";
 import { api, type Me } from "@/lib/api";
 import { signOut } from "@/lib/auth";
@@ -147,7 +149,9 @@ export function AppShell({ projectId, children }: { projectId: string; children:
           {!isDemo(state.project.id) && <ConfirmEmail />}
           {children}
         </main>
-        {conversationId && <ConversationPanel key={conversationId} conversationId={conversationId} projectId={projectId} />}
+        {conversationId && (conversationId.startsWith(LIVE_CHAT)
+          ? <LiveChat key={conversationId} employeeId={conversationId.slice(LIVE_CHAT.length)} />
+          : <ConversationPanel key={conversationId} conversationId={conversationId} projectId={projectId} />)}
       </div>
       {confirmReset && (
         <ConfirmDialog

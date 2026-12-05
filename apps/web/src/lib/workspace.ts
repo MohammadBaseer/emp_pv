@@ -518,3 +518,13 @@ export const documents = {
       : api(`/orgs/${current!.orgId}/projects/${current!.projectId}/documents`, "POST", document),
   remove: (id: ID) => api(`/orgs/${current!.orgId}/documents/${id}`, "DELETE"),
 };
+
+export interface ChatMessage { id: ID; sender: "user" | "employee"; content: string; createdAt: string }
+
+/** The person's own chat with an employee, in a real project. */
+export const chat = {
+  load: async (employeeId: ID) => (await api<{ data: ChatMessage[] }>(`/orgs/${current!.orgId}/employees/${employeeId}/chat`)).data,
+  /** Returns the saved message and its answer. */
+  send: async (employeeId: ID, message: string) => (await api<{ data: ChatMessage[] }>(`/orgs/${current!.orgId}/employees/${employeeId}/chat`, "POST", { message })).data,
+  clear: (employeeId: ID) => api(`/orgs/${current!.orgId}/employees/${employeeId}/chat`, "DELETE"),
+};

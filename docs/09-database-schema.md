@@ -345,6 +345,8 @@ CREATE TABLE activities (                                   -- user-facing activ
 
 ### 3.5 Conversations & messages
 
+Built so far: only `chat_messages` (one private text chat per person and employee). The design below is the later target.
+
 ```sql
 CREATE TABLE conversations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL,
