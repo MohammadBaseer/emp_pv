@@ -106,9 +106,9 @@ export function invitationRoutes(db: Db, { webOrigin, platform, mailer }: Invita
     }
   };
   const sendMember = (to: string, organization: string, role: Role, url: string) =>
-    send(to, `You are invited to ${organization} on Crew`, `You have been invited to join ${organization} on Crew with the role "${role}".`, url);
+    send(to, `You are invited to ${organization} on Uswah`, `You have been invited to join ${organization} on Uswah with the role "${role}".`, url);
   const sendSignup = (to: string, url: string) =>
-    send(to, "You are invited to Crew", "You have been invited to Crew. You will name your own organization and be its owner.", url);
+    send(to, "You are invited to Uswah", "You have been invited to Uswah. You will name your own organization and be its owner.", url);
 
   router.get("/orgs/:orgId/members", requireRole(db, "viewer"), async (req, res) => {
     const orgId = req.params.orgId as string;

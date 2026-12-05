@@ -121,7 +121,7 @@ export function GitHubTool() {
         {connection?.appAvailable && !connected && (canChange ? (
           <>
             <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => visitGitHub("url")}><SiGithub aria-hidden /> Connect GitHub</button>
-            <p className="small faint" style={{ margin: 0 }}>You sign in and choose what to share on github.com. Crew never sees your password.</p>
+            <p className="small faint" style={{ margin: 0 }}>You sign in and choose what to share on github.com. Uswah never sees your password.</p>
           </>
         ) : <p className="small muted" style={{ margin: 0 }}>An admin or owner can connect GitHub.</p>)}
 
@@ -173,7 +173,7 @@ export function GitHubTool() {
         )}
         {confirm && (
           <ConfirmDialog title="Disconnect GitHub?" confirmLabel="Disconnect" danger onCancel={() => setConfirm(false)} onConfirm={disconnect}
-            body="Crew forgets the connection and removes it from every employee. Issues already created stay on GitHub. To remove the app itself, uninstall it in your GitHub settings." />
+            body="Uswah forgets the connection and removes it from every employee. Issues already created stay on GitHub. To remove the app itself, uninstall it in your GitHub settings." />
         )}
       </div>
 

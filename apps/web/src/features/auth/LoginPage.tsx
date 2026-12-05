@@ -35,7 +35,7 @@ export function LoginPage({ next }: { next?: string } = {}) {
       <div className="card card-pad auth-card" style={{ padding: 36 }}>
         <div className="row" style={{ marginBottom: 22 }}>
           <span className="brand-logo"><LuSparkles size={20} /></span>
-          <span className="brand-name">Crew</span>
+          <span className="brand-name">Uswah</span>
         </div>
         <h1 style={{ margin: "0 0 6px", fontSize: 26, color: "var(--text-strong)" }}>Sign in</h1>
         <p className="muted" style={{ marginTop: 0 }}>Manage your AI team.</p>

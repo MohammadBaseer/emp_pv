@@ -168,7 +168,7 @@ test.describe("signed out", () => {
 
   test("sign-up is invitation-only", async ({ page }) => {
     await page.goto("/signup");
-    await expect(page.getByText("Crew is invitation-only right now.")).toBeVisible();
+    await expect(page.getByText("Uswah is invitation-only right now.")).toBeVisible();
     await page.goto("/login");
     await expect(page.getByText("Got an invitation? Open the link you received.")).toBeVisible();
     const res = await page.request.post("/api/auth/sign-up/email", {

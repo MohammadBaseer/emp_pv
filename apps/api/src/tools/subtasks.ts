@@ -1,4 +1,4 @@
-// Inside Crew: an employee asks for a task to be split into subtasks.
+// Inside Uswah: an employee asks for a task to be split into subtasks.
 import { schema } from "@crew/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";

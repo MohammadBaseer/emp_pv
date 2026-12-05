@@ -50,14 +50,14 @@ export function SignupPage() {
       <div className="card card-pad auth-card" style={{ padding: 36 }}>
         <div className="row" style={{ marginBottom: 22 }}>
           <span className="brand-logo"><LuSparkles size={20} /></span>
-          <span className="brand-name">Crew</span>
+          <span className="brand-name">Uswah</span>
         </div>
         <h1 style={{ margin: "0 0 6px", fontSize: 26, color: "var(--text-strong)" }}>Create your account</h1>
         {mode === "loading" && <p className="muted">Loading…</p>}
         {mode === "unavailable" && <p className="error-text" role="alert">Cannot reach the server. Try again later.</p>}
         {mode === "invite_only" && (
           <div className="stack">
-            <p className="muted" style={{ margin: 0 }}>Crew is invitation-only right now. Ask your organization&apos;s admin to invite you, or contact us for access.</p>
+            <p className="muted" style={{ margin: 0 }}>Uswah is invitation-only right now. Ask your organization&apos;s admin to invite you, or contact us for access.</p>
             <Link className="btn btn-secondary" href={routes.login()}>I already have an account</Link>
           </div>
         )}

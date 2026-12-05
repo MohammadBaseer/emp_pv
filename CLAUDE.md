@@ -1,4 +1,4 @@
-# Crew: project notes for Claude Code
+# Uswah: project notes for Claude Code
 
 Status as of 5 December 2026. Update this file when work lands.
 This repository is public: never add passwords, keys, server addresses or personal data here.
@@ -26,6 +26,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 
 ## Done and merged to `main`
 
+- The app is named Uswah (PR #25). Internal names (`@crew/*`, `crew_app`, storage keys and encryption labels) keep `crew`: do not rename the labels, or saved GitHub keys cannot be read. A GitHub App created earlier keeps its old name.
 - Frontend with a local demo project (`/p/northstar`, simulated agents)
 - Email and password login, invite-only onboarding, invitations, Members page, platform admin
 - API: organizations, projects, employees, job descriptions (versions and approval), tasks (board, assignment, comments)

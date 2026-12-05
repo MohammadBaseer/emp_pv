@@ -283,7 +283,7 @@ describe("GitHub", () => {
     const opened = await answerPull({ decision: "approve", pull: { title: "Better title", body: "Edited" } });
     expect(opened.body).toMatchObject({ resultUrl: "https://github.com/acme/site/pull/10" });
     const [head] = github.state.calls.filter((c) => c.url.endsWith("/git/refs")).map((c) => JSON.parse(c.body!).ref as string);
-    expect(head.startsWith("refs/heads/crew/")).toBe(true);
+    expect(head.startsWith("refs/heads/uswah/")).toBe(true);
     expect(JSON.parse(github.state.calls.at(-1)!.body!)).toEqual({ title: "Better title", body: "Edited", head: head.slice("refs/heads/".length), base: "develop" });
 
     // An existing file cannot be replaced unread: the model is told, and may read it and try again.

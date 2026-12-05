@@ -328,7 +328,7 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
               <span suppressHydrationWarning>{formatDateTime(r.startedAt)}</span>
               {r.costCents > 0 && <span>{money(r.costCents)}</span>}
             </div>
-            {!demo && r.status === "succeeded" && <p className="small faint" style={{ margin: "0 0 8px" }}>Written by AI. Nothing outside Crew was changed. Check it before you accept.</p>}
+            {!demo && r.status === "succeeded" && <p className="small faint" style={{ margin: "0 0 8px" }}>Written by AI. Nothing outside Uswah was changed. Check it before you accept.</p>}
             <ul className="steps">
               {r.steps.map((s) => (
                 <li key={s.id}>

@@ -46,7 +46,7 @@ export function ToolsPage() {
   if (!isDemo(state.project.id)) {
     return (
       <>
-        <PageHeader crumb={`${state.project.name} / Tools`} title="Tools" subtitle="Connect apps once, then choose what each employee may do. Nothing changes outside Crew without approval." />
+        <PageHeader crumb={`${state.project.name} / Tools`} title="Tools" subtitle="Connect apps once, then choose what each employee may do. Nothing changes outside Uswah without approval." />
         <GitHubTool />
       </>
     );

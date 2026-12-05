@@ -15,6 +15,6 @@ export function createGmailMailer(user: string, pass: string): Mailer {
     socketTimeout: 20_000,
   });
   return async (message) => {
-    await transport.sendMail({ from: { name: "Crew", address: user }, ...message });
+    await transport.sendMail({ from: { name: "Uswah", address: user }, ...message });
   };
 }

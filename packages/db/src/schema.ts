@@ -339,7 +339,7 @@ export const approvals = pgTable(
     summary: text("summary").notNull(),
     payload: jsonb("payload").$type<Proposal>().notNull(),
     editedPayload: jsonb("edited_payload").$type<Proposal>(),
-    /** Link to what was created outside Crew. */
+    /** Link to what was created outside Uswah. */
     resultUrl: text("result_url"),
     status: approvalStatus("status").notNull().default("pending"),
     decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),

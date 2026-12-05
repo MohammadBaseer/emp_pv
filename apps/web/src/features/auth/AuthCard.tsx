@@ -10,7 +10,7 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
       <div className="card card-pad auth-card" style={{ padding: 36 }}>
         <div className="row" style={{ marginBottom: 22 }}>
           <span className="brand-logo"><LuSparkles size={20} /></span>
-          <span className="brand-name">Crew</span>
+          <span className="brand-name">Uswah</span>
         </div>
         <h1 style={{ margin: "0 0 14px", fontSize: 26, color: "var(--text-strong)" }}>{title}</h1>
         <div className="stack">

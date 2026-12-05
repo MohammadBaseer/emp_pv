@@ -82,7 +82,7 @@ export function InvitePage({ token }: { token: string }) {
       <div className="card card-pad auth-card" style={{ padding: 36 }}>
         <div className="row" style={{ marginBottom: 22 }}>
           <span className="brand-logo"><LuSparkles size={20} /></span>
-          <span className="brand-name">Crew</span>
+          <span className="brand-name">Uswah</span>
         </div>
         {state.kind === "loading" && <p className="muted">Checking your invitation…</p>}
         {state.kind === "error" && (
