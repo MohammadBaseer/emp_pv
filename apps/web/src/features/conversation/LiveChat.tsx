@@ -2,13 +2,15 @@
 
 // The chat panel of a real project. The demo project has ConversationPanel, with simulated replies.
 import clsx from "clsx";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { LuSend, LuTrash2, LuX } from "react-icons/lu";
-import { Avatar, ConfirmDialog, Markdown } from "@/components/ui";
-import { byId } from "@/lib/selectors";
+import { LuListPlus, LuSend, LuTrash2, LuX } from "react-icons/lu";
+import { Avatar, ConfirmDialog, Markdown, Modal } from "@/components/ui";
+import { routes } from "@/lib/routes";
+import { byId, taskKey } from "@/lib/selectors";
 import { useAppState } from "@/lib/store";
 import { ui } from "@/lib/ui-store";
-import { chat, type ChatMessage } from "@/lib/workspace";
+import { board, chat, type ChatMessage } from "@/lib/workspace";
 
 export function LiveChat({ employeeId }: { employeeId: string }) {
   const state = useAppState();
@@ -19,6 +21,9 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
+  /** The message a task is being written from. */
+  const [taskFrom, setTaskFrom] = useState<string>();
+  const [createdId, setCreatedId] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -32,11 +37,12 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages?.length, pending]);
+  }, [messages?.length, pending, createdId]);
 
   // The open project changed, so this employee is not in it.
   if (!employee) return null;
   const available = employee.status === "active";
+  const created = state.tasks.find((t) => t.id === createdId);
 
   async function send() {
     const message = text.trim();
@@ -90,6 +96,7 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
           <div key={m.id} className={clsx("bubble", m.sender === "user" && "me")} style={{ overflowWrap: "anywhere" }}>
             <div className="who">{m.sender === "user" ? "You" : employee.name}</div>
             {m.sender === "user" ? <div style={{ whiteSpace: "pre-wrap" }}>{m.content}</div> : <Markdown source={m.content} />}
+            <button type="button" className="link-btn small" style={{ marginTop: 6 }} onClick={() => setTaskFrom(m.content)}><LuListPlus /> Create task</button>
           </div>
         ))}
         {pending && (
@@ -97,6 +104,11 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
             <div className="bubble me" style={{ overflowWrap: "anywhere" }}><div className="who">You</div><div style={{ whiteSpace: "pre-wrap" }}>{pending}</div></div>
             <p className="muted small" role="status">{employee.name} is writing…</p>
           </>
+        )}
+        {created && (
+          <span className="action-chip" role="status">
+            Task created: <Link className="link-btn" href={`${routes.kanban(state.project.id)}?task=${created.id}`}>{taskKey(state, created)}</Link>
+          </span>
         )}
         {error && <p role="alert" className="small" style={{ color: "var(--danger)" }}>{error}</p>}
         <div ref={endRef} />
@@ -108,10 +120,65 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
       </form>
       <p className="demo-note">Written by AI. Only you can see this chat. It changes nothing: create a task for work to be done.</p>
 
+      {taskFrom !== undefined && (
+        <TaskFromChat message={taskFrom} employeeId={available ? employeeId : ""} onClose={() => setTaskFrom(undefined)}
+          onCreated={(id) => { setCreatedId(id); setTaskFrom(undefined); }} />
+      )}
       {confirmClear && (
         <ConfirmDialog title="Clear chat" body={`Your messages with ${employee.name} are deleted. This cannot be undone.`} confirmLabel="Clear" danger
           onCancel={() => setConfirmClear(false)} onConfirm={() => void clear()} />
       )}
     </aside>
+  );
+}
+
+/** A first title: the first line of the message without Markdown marks. */
+const titleFrom = (message: string) => (message.split("\n").map((line) => line.replace(/^\s*(?:(?:[#>*-]+|\d+\.)\s+)*/, "").replace(/[*`]/g, "").trim()).find(Boolean) ?? "").slice(0, 120);
+
+/** The task is only written down; work starts when someone starts it. */
+function TaskFromChat({ message, employeeId, onClose, onCreated }: { message: string; employeeId: string; onClose: () => void; onCreated: (id: string) => void }) {
+  const state = useAppState();
+  const [title, setTitle] = useState(() => titleFrom(message));
+  const [description, setDescription] = useState(message);
+  const [assigneeId, setAssigneeId] = useState(employeeId);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function create() {
+    setSaving(true);
+    setError("");
+    try {
+      onCreated(await board.create({ title, description, assigneeId: assigneeId || undefined, priority: "medium" }));
+    } catch (e) {
+      setError((e as Error).message);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal title="Create a task" onClose={onClose}
+      footer={<>
+        <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button className="btn btn-primary" disabled={!title.trim() || saving} onClick={() => void create()}>Create task</button>
+      </>}>
+      <div className="stack">
+        <div className="field">
+          <label htmlFor="chat-task-title">Title</label>
+          <input id="chat-task-title" className="input" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="chat-task-description">Description</label>
+          <textarea id="chat-task-description" className="input" style={{ minHeight: 140, resize: "vertical" }} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="chat-task-assignee">Assignee</label>
+          <select id="chat-task-assignee" className="select" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
+            {state.employees.filter((e) => e.status === "active").map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            <option value="">Unassigned</option>
+          </select>
+        </div>
+        {error && <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>{error}</p>}
+      </div>
+    </Modal>
   );
 }
