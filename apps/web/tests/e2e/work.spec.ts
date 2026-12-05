@@ -158,3 +158,30 @@ test("dashboard surfaces items that need attention", async ({ page }) => {
   await page.getByRole("link", { name: "Open" }).first().click();
   await expect(page.getByRole("dialog", { name: "Task NS-3" })).toBeVisible();
 });
+
+test("the board shows overall progress and where the work is", async ({ page }) => {
+  await page.goto("/p/northstar/kanban");
+  await expect(page.getByTestId("overall-progress")).toContainText(/\d+ of \d+ tasks done/);
+  await expect(page.getByRole("list", { name: "Workflow stages" }).locator("[aria-current=step]")).toHaveCount(1);
+  await page.getByTestId("task-2").click();
+  await page.getByLabel("Status", { exact: true }).selectOption("done");
+  await page.getByRole("button", { name: "Close task" }).click();
+  await expect(page.getByTestId("column-done").getByTestId("task-2")).toContainText("Completed");
+  await expect(page.getByTestId("celebration")).toHaveClass(/burst/);
+});
+
+test("a long column shows three cards and folds the rest", async ({ page }) => {
+  await page.goto("/p/northstar/kanban");
+  const column = page.getByTestId("column-backlog");
+  for (const title of ["Fourth card", "Fifth card"]) {
+    await column.getByRole("button", { name: "Add task to Backlog" }).click();
+    await page.getByLabel("Title", { exact: true }).fill(title);
+    await page.getByRole("button", { name: "Create task" }).click();
+  }
+  // Adding a card opens the column, so the new card is seen.
+  await expect(column.locator(".task-card")).toHaveCount(4);
+  await column.getByRole("button", { name: "Show less" }).click();
+  await expect(column.locator(".task-card")).toHaveCount(3);
+  await column.getByRole("button", { name: "+1 more task" }).click();
+  await expect(column.getByText("Fifth card")).toBeVisible();
+});

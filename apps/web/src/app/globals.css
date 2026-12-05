@@ -254,15 +254,63 @@ button { cursor: pointer; }
 .add-node:hover { border-color: var(--primary); color: var(--primary); }
 
 /* ---------- Kanban ---------- */
-.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: 16px; overflow-x: auto; padding-bottom: 12px; align-items: start; }
+/* The timeline and the columns share one grid and one scroll, so each node stays above its column. */
+.board-scroll { overflow-x: auto; padding-bottom: 28px; }
+.board, .stages { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, 1fr); gap: 12px; }
+.board { align-items: start; }
+.overall { display: flex; align-items: center; gap: 14px; padding: 10px 18px 10px 12px; }
+.overall strong { color: var(--text-strong); }
+.ring { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; }
+.ring span { width: 46px; height: 46px; border-radius: 50%; background: var(--bg-surface); display: grid; place-items: center; font-size: 13.5px; font-weight: 700; color: var(--text-strong); }
+.stages { list-style: none; margin: 0; padding: 8px 0 22px; }
+.stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+/* The line from this node to the next one. */
+.stage:not(:last-child)::after { content: ""; position: absolute; top: 19px; left: 50%; width: calc(100% + 12px); height: 3px; background: var(--border); }
+.stage.passed::after { background: var(--success); }
+.stage.active::after { background: linear-gradient(90deg, var(--primary), var(--border) 70%); }
+.stage-node { position: relative; z-index: 1; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-muted); color: var(--text-muted); border: 2px solid var(--border); margin-bottom: 6px; }
+.stage-node svg { width: 19px; height: 19px; }
+.stage.passed .stage-node { background: var(--success); border-color: var(--success); color: #fff; }
+.stage.active .stage-node { background: var(--primary); border-color: var(--primary-200); color: #fff; animation: stage-pulse 1.8s ease-out infinite; }
+.stage-name { font-weight: 600; font-size: 14px; color: var(--text-strong); }
+.stage-count { font-size: 12.5px; color: var(--text-faint); }
+.stage.active .stage-count { color: var(--primary-600); font-weight: 600; }
+.stage.active::before { content: ""; position: absolute; left: calc(50% - 1px); bottom: -22px; height: 22px; width: 2px; background: var(--primary); }
+@keyframes stage-pulse { from { box-shadow: 0 0 0 0 rgba(124, 92, 250, .45); } to { box-shadow: 0 0 0 12px rgba(124, 92, 250, 0); } }
 .column { background: var(--bg-muted); border-radius: var(--radius-lg); padding: 12px; min-height: 360px; transition: background .15s, box-shadow .15s; }
+.column.active { background: var(--primary-50); box-shadow: inset 0 0 0 2px var(--primary), 0 10px 30px rgba(124, 92, 250, .18); }
+.column.finished:not(.active) { background: var(--success-50); }
+.card-done { display: flex; align-items: center; gap: 5px; margin-top: 7px; font-size: 11.5px; font-weight: 600; color: #1f7a4e; }
+.card-progress { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 11px; color: var(--text-muted); }
+.bar { flex: 1; height: 5px; border-radius: 999px; background: var(--primary-100); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 999px; background: var(--primary); transition: width .3s; }
+.bar.moving i { width: 40%; animation: bar-slide 1.4s ease-in-out infinite; }
+@keyframes bar-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.celebration { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 8px; color: var(--text-strong); }
+.celebration > svg { width: 30px; height: 30px; color: var(--warning); }
+.celebration.burst > svg { animation: trophy-pop .6s ease-out; }
+.confetti i { position: absolute; top: -8px; width: 6px; height: 10px; border-radius: 2px; background: var(--primary); opacity: 0; animation: confetti-fall 1.6s ease-in forwards; }
+.confetti i:nth-child(3n) { background: var(--success); }
+.confetti i:nth-child(3n + 1) { background: var(--warning); }
+@keyframes confetti-fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 0; transform: translateY(110px) rotate(320deg); } }
+@keyframes trophy-pop { 50% { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) {
+  .stage.active .stage-node, .celebration.burst > svg { animation: none; }
+  .bar.moving i { animation: none; width: 100%; opacity: .5; }
+  .confetti { display: none; }
+}
+.more-tasks { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; padding: 9px; border: 1px dashed var(--primary-200); border-radius: 12px; background: var(--bg-surface); color: var(--primary-600); font-size: 12px; font-weight: 600; }
+.more-tasks:hover { background: var(--primary-50); border-color: var(--primary); }
+.more-tasks svg { transition: transform .2s; }
+.more-tasks[aria-expanded="true"] svg { transform: rotate(180deg); }
 .column.drop { background: var(--primary-50); box-shadow: inset 0 0 0 2px var(--primary-200); }
-.column-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 12px; font-weight: 600; color: var(--text-strong); }
-.task-card { display: block; width: 100%; text-align: left; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; box-shadow: var(--shadow-card); cursor: grab; }
+.column-head { font-size: 13.5px; display: flex; align-items: center; gap: 8px; padding: 4px 6px 12px; font-weight: 600; color: var(--text-strong); }
+.task-card { display: block; width: 100%; text-align: left; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 12px; padding: 9px 11px; margin-bottom: 8px; box-shadow: var(--shadow-card); cursor: grab; }
 .task-card:hover { border-color: var(--primary-200); }
 .task-card.failed { border-color: #f3b9bb; }
-.task-card .t-title { font-weight: 600; color: var(--text-strong); margin: 4px 0 10px; }
-.task-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-muted); }
+.task-card .t-title { font-size: 13px; line-height: 1.35; font-weight: 600; color: var(--text-strong); margin: 3px 0 7px; }
+.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-muted); }
+.task-card .prio, .task-card .badge { font-size: 10.5px; padding: 1px 7px; }
 .prio { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
 .prio.urgent { background: var(--danger-50); color: #b42328; }
 .prio.high { background: var(--warning-50); color: #8f5d0d; }
