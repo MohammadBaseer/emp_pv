@@ -8,7 +8,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 |---|---|
 | Frontend on a local demo store (`apps/web`) | Merged to `main` ([PR #1](https://github.com/MohammadBaseer/emp_pv/pull/1)) |
 | API scaffold (`apps/api`) and database package | Merged to `main` ([PR #2](https://github.com/MohammadBaseer/emp_pv/pull/2)) |
-| Database, tenancy and row-level security (`packages/db`) | Merged to `main`; tables are listed in [09](09-database-schema.md). The API connects with the restricted `crew_app` account, so row-level security applies. All migrations through 0043 are applied to the server |
+| Database, tenancy and row-level security (`packages/db`) | Merged to `main`; tables are listed in [09](09-database-schema.md). The API connects with the restricted `crew_app` account, so row-level security applies. All migrations through 0045 are applied to the server |
 | Email and password login (Better Auth) | Merged to `main`, including web sign-in and sign-out ([PR #3](https://github.com/MohammadBaseer/emp_pv/pull/3)) |
 | Invite-only onboarding: sign-up switch, invitations, Members page, platform admin (create customers) | Merged to `main` ([PR #7](https://github.com/MohammadBaseer/emp_pv/pull/7), [docs/17](17-admin-controls-and-access.md) phase A) |
 | Platform admins in the database, admin audit log, first platform dashboard | Merged to `main` ([PR #13](https://github.com/MohammadBaseer/emp_pv/pull/13)) |
@@ -29,6 +29,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | Run limits and employee budgets | Merged to `main`; costs are estimates |
 | Live view (working indicator, board updates by polling) | Merged to `main`; streaming and Socket.IO not yet |
 | Project activity feed (Activity page and dashboard) | Merged to `main` ([PR #26](https://github.com/MohammadBaseer/emp_pv/pull/26)): runs, approvals, tasks, comments and hires. No rollback or organization-wide view |
+| Knowledge: project text documents given to runs | Built on `feat/knowledge`, not merged; migrations 0044 and 0045 applied to the server. No PDF, web pages or search |
 | Reliable runs (PostgreSQL queue, retries, cancel) | Merged to `main` ([PR #12](https://github.com/MohammadBaseer/emp_pv/pull/12)); replaces BullMQ for now |
 | Approvals and subtasks | Merged to `main`: an employee can ask to add subtasks, and a person approves, edits or rejects. The run does not continue after the decision |
 | First outside tool: GitHub issues | Merged to `main`: tool registry; GitHub App created from a button; one connection per project; read or write access per employee; admins and owners approve; direct API, not MCP yet. Tried against real GitHub on 5 December 2026: connection check and creating an approved issue worked. Reading an existing issue, rejecting, no access, another user connecting and a fresh setup are not yet tried |

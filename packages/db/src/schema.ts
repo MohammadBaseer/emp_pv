@@ -216,6 +216,25 @@ export const memories = pgTable(
   ],
 );
 
+// A project's documents. Every run in the project is given all of them; search comes later.
+export const knowledgeDocuments = pgTable(
+  "knowledge_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    title: text("title").notNull(),
+    content: text("content").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({ name: "knowledge_documents_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId),
+  ],
+);
+
 // Invitations into an organization. Only a SHA-256 hash of the link token is stored.
 export const invitations = pgTable(
   "invitations",
@@ -302,7 +321,7 @@ export const taskRuns = pgTable(
     model: text("model").notNull(),
     // What the model is asked, saved so that an interrupted run can be repeated exactly.
     /** `tools`: what was offered, with each tool's settings. `githubRepo` is only on runs queued before that. */
-    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; reads?: { path: string; chars: number }[] }>(),
+    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; reads?: { path: string; chars: number }[]; documents?: string[] }>(),
     resultMd: text("result_md"),
     error: text("error"),
     inputTokens: integer("input_tokens").notNull().default(0),

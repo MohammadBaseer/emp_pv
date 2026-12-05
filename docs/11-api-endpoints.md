@@ -119,6 +119,8 @@ Built: `GET` and `POST /orgs/:orgId/employees/:id/memories`, `PATCH` and `DELETE
 | POST | `/tasks/:taskId/review` `{decision: accept\|changes\|reject, note}` | Review | M |
 | GET / POST | `/tasks/:taskId/deliverables` | Artifacts | V / M |
 
+Knowledge, built so far (under `/orgs/:orgId`): GET and POST `/projects/:projectId/documents` `{title, content}` (viewer to read, member to write), and GET, PATCH, DELETE `/documents/:documentId`. Limits: 20 documents per project, 20,000 characters each, 50,000 together. Every run of the project is given all of them.
+
 ## 8. Approvals & activity
 Built so far: GET `/orgs/:orgId/projects/:projectId/activity?employeeId=&before=&limit=` (viewer) returns `{data, next}`, newest first; pass `next` as `before` for older entries. Rollback is not built.
 

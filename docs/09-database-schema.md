@@ -378,6 +378,8 @@ CREATE INDEX ON messages (conversation_id, created_at);
 
 ### 3.6 Memory & knowledge (pgvector)
 
+Built so far: `memories` (without embeddings), and a simpler `knowledge_documents` (title and text per project, no sources or chunks yet). The design below is the later target.
+
 ```sql
 CREATE TABLE memories (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL,

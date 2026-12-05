@@ -395,7 +395,7 @@ export const board = {
   },
 };
 
-interface ApiRun { id: string; status: "running" | "succeeded" | "failed" | "cancelled"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null; filesRead: { path: string; chars: number }[] }
+interface ApiRun { id: string; status: "running" | "succeeded" | "failed" | "cancelled"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null; filesRead: { path: string; chars: number }[]; documents: string[] }
 
 export const agent = {
   /** Reloads a task's runs and, once none is running, the tasks themselves. */
@@ -404,7 +404,9 @@ export const agent = {
     const { data } = await api<{ data: ApiRun[] }>(`${taskUrl(taskId)}/runs`);
     const runs = data.map((r) => ({
       id: r.id, status: r.status, costCents: 0, startedAt: Date.parse(r.startedAt), finishedAt: r.finishedAt ? Date.parse(r.finishedAt) : undefined,
-      steps: r.status === "running" && !r.error ? [] : [...r.filesRead.map((f) => ({
+      steps: r.status === "running" && !r.error ? [] : [...r.documents.map((title, i) => ({
+        id: `${r.id}:document:${i}`, at: Date.parse(r.startedAt), type: "tool_call" as const, label: `Given the document ${title}`,
+      })), ...r.filesRead.map((f) => ({
         id: `${r.id}:${f.path}`, at: Date.parse(r.startedAt), type: "tool_call" as const,
         label: `Read ${f.path} (${f.chars ? `${f.chars} characters` : "empty"})`,
       })), {
@@ -500,3 +502,19 @@ export async function loadActivity({ employeeId, before, limit }: { employeeId?:
   const query = new URLSearchParams({ ...(employeeId ? { employeeId } : {}), ...(before ? { before } : {}), ...(limit ? { limit: String(limit) } : {}) });
   return api<{ data: ActivityEntry[]; next: string | null }>(`/orgs/${current.orgId}/projects/${current.projectId}/activity?${query}`);
 }
+
+export interface DocumentSummary { id: ID; title: string; chars: number; updatedAt: string }
+export interface DocumentLimits { documents: number; documentChars: number; projectChars: number }
+
+/** The open project's documents. Only real projects; the demo has its own knowledge list. */
+export const documents = {
+  async list() {
+    if (!current) throw new Error("No project is open");
+    return api<{ data: DocumentSummary[]; limits: DocumentLimits }>(`/orgs/${current.orgId}/projects/${current.projectId}/documents`);
+  },
+  get: (id: ID) => api<{ title: string; content: string }>(`/orgs/${current!.orgId}/documents/${id}`),
+  save: (id: ID | undefined, document: { title: string; content: string }) =>
+    id ? api(`/orgs/${current!.orgId}/documents/${id}`, "PATCH", document)
+      : api(`/orgs/${current!.orgId}/projects/${current!.projectId}/documents`, "POST", document),
+  remove: (id: ID) => api(`/orgs/${current!.orgId}/documents/${id}`, "DELETE"),
+};

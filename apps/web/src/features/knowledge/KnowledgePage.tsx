@@ -4,8 +4,15 @@ import { useRef, useState } from "react";
 import { LuBookOpen, LuLink, LuTrash2, LuUpload } from "react-icons/lu";
 import { EmptyState, PageHeader, TimeAgo, toast } from "@/components/ui";
 import { actions, useAppState } from "@/lib/store";
+import { isDemo } from "@/lib/workspace";
+import { ProjectDocuments } from "./ProjectDocuments";
 
 export function KnowledgePage() {
+  const projectId = useAppState().project.id;
+  return isDemo(projectId) ? <DemoKnowledge /> : <ProjectDocuments />;
+}
+
+function DemoKnowledge() {
   const state = useAppState();
   const fileRef = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState("");
