@@ -92,7 +92,7 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                         {shown.slice(0, 4).map((i) => <AppTile key={i.id} integration={i} size="sm" />)}
                         {shown.length > 4 && <span className="small muted">+{shown.length - 4}</span>}
                         {level && (
-                          <span role="img" aria-label={level === "write" ? "GitHub: read and write" : "GitHub: read"} title={level === "write" ? "GitHub: read and write" : "GitHub: read"}>
+                          <span role="img" aria-label={level === "code" ? "GitHub: code and pull requests" : level === "write" ? "GitHub: read and write" : "GitHub: read"} title={level === "code" ? "GitHub: code and pull requests" : level === "write" ? "GitHub: read and write" : "GitHub: read"}>
                             <SiGithub size={20} aria-hidden />
                           </span>
                         )}

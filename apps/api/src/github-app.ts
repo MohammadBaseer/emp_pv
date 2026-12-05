@@ -41,9 +41,9 @@ export function createGitHubApp(config: GitHubAppConfig, github: GitHub, fetcher
   };
 
   /** A token for one installation, valid for about an hour. Never stored or sent to the browser. */
-  async function installationToken(installationId: number, repositoryId?: number, issues: "read" | "write" = "write") {
+  async function installationToken(installationId: number, repositoryId?: number, permissions: Record<string, "read" | "write"> = { issues: "write" }) {
     const made = await github.request<{ token: string }>(appJwt(), `/app/installations/${installationId}/access_tokens`,
-      repositoryId ? { repository_ids: [repositoryId], permissions: { issues, metadata: "read" } } : {});
+      repositoryId ? { repository_ids: [repositoryId], permissions: { ...permissions, metadata: "read" } } : {});
     return made.token;
   }
 

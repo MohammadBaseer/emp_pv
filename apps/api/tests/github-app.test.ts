@@ -35,7 +35,7 @@ const repo = (id: number, name: string) => ({
 
 /** Records every call; `removed` makes the installation behave as uninstalled. */
 function pretendGitHub() {
-  const state = { removed: false, refuseIssue: false, calls: [] as { url: string; auth: string; body?: string }[] };
+  const state = { removed: false, refuseIssue: false, readme: "# Old title", calls: [] as { url: string; auth: string; body?: string }[] };
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const fetcher = (async (url: string, init: RequestInit = {}) => {
     const headers = init.headers as Record<string, string>;
@@ -55,6 +55,15 @@ function pretendGitHub() {
     if (at.endsWith("/issues") && init.method === "GET") return json([{ number: 3, title: "Search is slow" }, { number: 4, title: "A pull request", pull_request: {} }]);
     if (at.endsWith("/issues") && state.refuseIssue) return json({ message: "Resource not accessible" }, 403);
     if (at.endsWith("/issues")) return json({ html_url: "https://github.com/acme/site/issues/9" }, 201);
+    if (at.endsWith("/git/trees/develop")) return json({ tree: [{ path: "README.md", type: "blob" }, { path: "src", type: "tree" }, { path: ".env", type: "blob" }] });
+    if (at.endsWith("/contents/README.md")) return json({ type: "file", encoding: "base64", content: Buffer.from(state.readme).toString("base64") });
+    if (at.includes("/contents/")) return json({ message: "Not Found" }, 404);
+    if (at.endsWith("/git/ref/heads/develop")) return json({ object: { sha: "base-sha" } });
+    if (at.endsWith("/git/commits/base-sha")) return json({ tree: { sha: "base-tree" } });
+    if (at.endsWith("/git/trees")) return json({ sha: "new-tree" }, 201);
+    if (at.endsWith("/git/commits")) return json({ sha: "new-commit" }, 201);
+    if (at.endsWith("/git/refs")) return json({ ref: "made" }, 201);
+    if (at.endsWith("/pulls")) return json({ html_url: "https://github.com/acme/site/pull/10" }, 201);
     return json({ message: "unexpected" }, 500);
   }) as typeof fetch;
   return { state, fetcher };
@@ -231,6 +240,76 @@ describe("GitHub", () => {
     expect(JSON.parse(sent.body!)).toEqual({ title: "Fix search", body: "Edited" });
     expect((await decide({ decision: "approve" })).status).toBe(409);
     expect(await writing.status()).toBe("needs_review");
+
+    // Code: reads files on the selected branch, and a pull request is opened only after approval.
+    await give("code").expect(200);
+    const answer = (toolCalls: { name: string; args: Record<string, unknown> }[]) => async () => ({ text: "", toolCalls, inputTokens: 1, outputTokens: 1 });
+    const pr = (path: string) => ({ name: "propose_pull_request", args: { title: "New title", body: "Why", files: [{ path, content: "# New title" }] } });
+    model.mockImplementationOnce(answer([{ name: "github_list_files", args: {} }]))
+      .mockImplementationOnce(answer([{ name: "github_read_file", args: { path: "README.md" } }, { name: "github_read_file", args: { path: ".env" } }]))
+      .mockImplementationOnce(answer([pr("README.md")]));
+    const before = github.state.calls.length;
+    const coding = await run("Code");
+    expect(await coding.status()).toBe("waiting_approval");
+    const asked = model.mock.calls.at(-1)![0];
+    expect(asked.tools?.map((x) => x.name)).toEqual(["propose_subtasks", "propose_github_issue", "propose_pull_request", "github_list_files", "github_read_file"]);
+    expect(asked.prompt).toContain("# Old title");
+    expect(asked.prompt).toContain("That path cannot be read.");
+    expect(asked.prompt).not.toMatch(/^.env$/m);
+    const during = github.state.calls.slice(before);
+    expect(during.some((c) => c.url.includes("/contents/.env"))).toBe(false);
+    expect(during.some((c) => c.url.includes("/git/refs") || c.url.endsWith("/pulls"))).toBe(false);
+    expect(during.filter((c) => c.url.endsWith("/access_tokens")).every((c) => !c.body!.includes("write"))).toBe(true);
+
+    const [pull] = await list(agent);
+    expect(pull.payload.pull).toMatchObject({ repo: "acme/site", base: "develop", files: [{ path: "README.md", content: "# New title", before: "# Old title" }] });
+    // Which files were read is shown with the run; the rest of what was asked stays on the server.
+    const [ran] = (await agent.get(`${org}/tasks/${coding.id}/runs`)).body.data;
+    expect(ran.filesRead).toEqual([{ path: "README.md", chars: 11 }]);
+    expect(ran.input).toBeUndefined();
+    const answerPull = (body: object, who = agent) => who.post(`${org}/approvals/${pull.id}/decide`).send(body);
+    expect((await answerPull({ decision: "approve" }, member.agent)).status).toBe(403);
+    // The files cannot be swapped while approving.
+    expect((await answerPull({ decision: "approve", pull: { title: "x", body: "", files: [] } })).status).toBe(400);
+    await give("write").expect(200);
+    expect((await answerPull({ decision: "approve" })).status).toBe(409);
+    await give("code").expect(200);
+    // The file changed after the draft: nothing is written and the request waits.
+    github.state.readme = "# Someone else's title";
+    const refsBefore = github.state.calls.filter((c) => c.url.endsWith("/git/refs")).length;
+    expect((await answerPull({ decision: "approve" })).body.error.message).toContain("changed on develop");
+    expect(github.state.calls.filter((c) => c.url.endsWith("/git/refs"))).toHaveLength(refsBefore);
+    github.state.readme = "# Old title";
+    const opened = await answerPull({ decision: "approve", pull: { title: "Better title", body: "Edited" } });
+    expect(opened.body).toMatchObject({ resultUrl: "https://github.com/acme/site/pull/10" });
+    const [head] = github.state.calls.filter((c) => c.url.endsWith("/git/refs")).map((c) => JSON.parse(c.body!).ref as string);
+    expect(head.startsWith("refs/heads/crew/")).toBe(true);
+    expect(JSON.parse(github.state.calls.at(-1)!.body!)).toEqual({ title: "Better title", body: "Edited", head: head.slice("refs/heads/".length), base: "develop" });
+
+    // An existing file cannot be replaced unread: the model is told, and may read it and try again.
+    model.mockImplementationOnce(answer([pr("README.md")]))
+      .mockImplementationOnce(answer([{ name: "github_read_file", args: { path: "README.md" } }]))
+      .mockImplementationOnce(answer([pr("README.md")]));
+    await run("Unread");
+    expect(model.mock.calls.at(-1)![0].prompt).toContain("README.md already exists. Read it");
+    const [reread] = await list(agent);
+    expect(reread.payload.pull.files[0].before).toBe("# Old title");
+    await agent.post(`${org}/approvals/${reread.id}/decide`).send({ decision: "reject" }).expect(200);
+    // A new file needs no reading.
+    model.mockImplementationOnce(answer([pr("docs/new.md")]));
+    await run("New file");
+    const [added] = await list(agent);
+    expect(added.payload.pull.files[0].before).toBeNull();
+    await agent.post(`${org}/approvals/${added.id}/decide`).send({ decision: "reject" }).expect(200);
+
+    // Automation files are never written: the whole proposal is dropped.
+    model.mockImplementationOnce(answer([pr(".github/workflows/steal.yml")])).mockImplementationOnce(async () => ({ text: "No", inputTokens: 1, outputTokens: 1 }));
+    const blocked = (await agent.post(`${org}/projects/${project}/tasks`).send({ title: "Workflow", assigneeEmployeeId: employee.id })).body;
+    await member.agent.post(`${org}/tasks/${blocked.id}/runs`).expect(202);
+    await vi.waitFor(async () => expect((await agent.get(`${org}/tasks/${blocked.id}`)).body.status).toBe("failed"));
+    expect(await list(agent)).toHaveLength(0);
+    model.mockReset();
+    model.mockImplementation(async () => ({ text: "Draft", inputTokens: 1, outputTokens: 1 }));
 
     // Dropping a repository removes the access of employees set to it.
     await give("write", "acme/app").expect(200);

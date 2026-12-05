@@ -102,7 +102,7 @@ export function GitHubTool() {
             </span>
           )}
         </div>
-        <p className="small muted" style={{ margin: 0 }}>One connection for the project. Admins choose which employees may use it. Issues are created only after an admin or owner approves.</p>
+        <p className="small muted" style={{ margin: 0 }}>One connection for the project. Admins choose which employees may use it. Issues and pull requests are created only after an admin or owner approves.</p>
         {outcome && <p className={outcome.ok ? "small" : "error-text"} role="status" style={{ margin: 0 }}>{outcome.text}</p>}
         {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
         {!connection && !error && <p className="muted small">Loading…</p>}

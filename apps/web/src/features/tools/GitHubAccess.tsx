@@ -32,13 +32,14 @@ export function GitHubAccess({ employee, github }: { employee: Employee; github:
       <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 160px" }}>
           <div className="tool-name">{employee.name}</div>
-          <div className="small muted">{!granted ? "No access" : granted.level === "write" ? `Reads and drafts issues in ${target}` : `Reads open issues in ${target}`}</div>
+          <div className="small muted">{!granted ? "No access" : granted.level === "code" ? `Reads code, drafts issues and pull requests in ${target}` : granted.level === "write" ? `Reads and drafts issues in ${target}` : `Reads open issues in ${target}`}</div>
         </div>
         <select className="select" style={{ width: "auto" }} aria-label={`GitHub access for ${employee.name}`} value={granted?.level ?? "none"} disabled={disabled}
           onChange={(e) => void save(e.target.value as Level, granted?.repo ?? null, `GitHub access saved for ${employee.name}`)}>
           <option value="none">No access</option>
           <option value="read">Read</option>
-          <option value="write">Read and write</option>
+          <option value="write">Read and write issues</option>
+          <option value="code">Code and pull requests</option>
         </select>
       </div>
       {granted && canChange && connection!.repositories.length > 1 && (

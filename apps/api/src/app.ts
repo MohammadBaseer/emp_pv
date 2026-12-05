@@ -10,6 +10,7 @@ import { taskRoutes } from "./tasks.js";
 import type { Llm } from "./llm.js";
 import { runRoutes } from "./runs.js";
 import { createWorker, type Worker } from "./worker.js";
+import { githubCodeTool } from "./tools/github-code.js";
 import { githubIssueTool } from "./tools/github-issue.js";
 import { createToolRegistry } from "./tools/registry.js";
 import { subtasksTool } from "./tools/subtasks.js";
@@ -111,7 +112,7 @@ export function createApp({
     const provider = appProvider(db, vault, github, githubFetch, secret ? githubApp : undefined);
     const state = secret ? createState(secret) : undefined;
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
-    const tools = createToolRegistry([subtasksTool, githubIssueTool({ db, github, appProvider: provider })]);
+    const tools = createToolRegistry([subtasksTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider })]);
     // The server calls start() on this; without that it only works when woken by a new run.
     const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs });
     app.locals.worker = worker;

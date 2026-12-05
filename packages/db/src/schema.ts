@@ -277,7 +277,7 @@ export const taskRuns = pgTable(
     model: text("model").notNull(),
     // What the model is asked, saved so that an interrupted run can be repeated exactly.
     /** `tools`: what was offered, with each tool's settings. `githubRepo` is only on runs queued before that. */
-    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string }>(),
+    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; reads?: { path: string; chars: number }[] }>(),
     resultMd: text("result_md"),
     error: text("error"),
     inputTokens: integer("input_tokens").notNull().default(0),
@@ -293,7 +293,11 @@ export const taskRuns = pgTable(
 );
 
 export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "edited_approved", "rejected"]);
-type Proposal = { subtasks?: { title: string; description?: string }[]; issue?: { repo: string; title: string; body: string } };
+type Proposal = {
+  subtasks?: { title: string; description?: string }[];
+  issue?: { repo: string; title: string; body: string };
+  pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] };
+};
 
 // Something an employee asks to do. Steps, risk and expiry from docs/09 come with outside tools.
 export const approvals = pgTable(
@@ -388,8 +392,8 @@ export const githubAccess = pgTable(
     employeeId: uuid("employee_id").primaryKey(),
     organizationId: uuid("organization_id").notNull(),
     projectId: uuid("project_id").notNull(),
-    /** "read": sees open issues. "write": may also draft new ones. */
-    level: text("level", { enum: ["read", "write"] }).notNull(),
+    /** "read": sees open issues. "write": may also draft new ones. "code": also reads files and drafts pull requests. */
+    level: text("level", { enum: ["read", "write", "code"] }).notNull(),
     /** Used instead of the main repository. */
     repo: text("repo"),
     createdAt: createdAt(),

@@ -5,10 +5,10 @@ import { api, ROLE_RANK, type Me } from "@/lib/api";
 import { useAppState } from "@/lib/store";
 
 export interface SelectedRepo { id: number; fullName: string; private: boolean; description: string | null; defaultBranch: string; branch: string; url: string }
-export type Level = "none" | "read" | "write";
+export type Level = "none" | "read" | "write" | "code";
 export interface Connection {
   connected: boolean; repo: string | null; connectedAt: string | null;
-  access: { employeeId: string; level: "read" | "write"; repo: string | null }[];
+  access: { employeeId: string; level: Exclude<Level, "none">; repo: string | null }[];
   /** Whether the server has a GitHub App. */
   appAvailable: boolean; status: "connected" | "revoked" | null; lastSyncedAt: string | null;
   accounts: { login: string; avatarUrl: string }[]; repositories: SelectedRepo[];

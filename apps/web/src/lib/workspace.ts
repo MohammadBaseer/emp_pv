@@ -77,7 +77,7 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
 }
 
 interface Subtask { title: string; description?: string }
-interface Proposal { subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string } }
+interface Proposal { subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] } }
 interface ApiApproval {
   id: string; taskId: string; runId: string; employeeId: string; action: string; summary: string;
   payload: Proposal; editedPayload: Proposal | null; resultUrl: string | null;
@@ -91,13 +91,14 @@ const proposed = new Map<ID, Subtask[]>();
 async function fetchApprovals(orgId: string, projectId: string): Promise<Approval[]> {
   const { data } = await api<{ data: ApiApproval[] }>(`/orgs/${orgId}/projects/${projectId}/approvals`);
   return data.map((a) => {
-    const { subtasks = [], issue } = a.editedPayload ?? a.payload;
+    const { subtasks = [], issue, pull } = a.editedPayload ?? a.payload;
     proposed.set(a.id, subtasks);
     return {
       id: a.id, taskId: a.taskId, runId: a.runId, employeeId: a.employeeId, integrationId: "", toolName: a.action, summary: a.summary,
       // One title per line; this is what the person can edit.
-      payload: issue ? issue.body : subtasks.map((s) => s.title).join("\n"),
-      issue: issue && { repo: issue.repo, title: issue.title }, resultUrl: a.resultUrl ?? undefined,
+      payload: issue ? issue.body : pull ? pull.body : subtasks.map((s) => s.title).join("\n"),
+      issue: issue && { repo: issue.repo, title: issue.title },
+      pull: pull && { repo: pull.repo, base: pull.base, title: pull.title, files: pull.files }, resultUrl: a.resultUrl ?? undefined,
       canDecide: a.canDecide,
       status: a.status === "edited_approved" ? "approved" : a.status,
       createdAt: Date.parse(a.createdAt), decidedAt: a.decidedAt ? Date.parse(a.decidedAt) : undefined,
@@ -354,7 +355,7 @@ export const board = {
   },
 };
 
-interface ApiRun { id: string; status: "running" | "succeeded" | "failed" | "cancelled"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null }
+interface ApiRun { id: string; status: "running" | "succeeded" | "failed" | "cancelled"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null; filesRead: { path: string; chars: number }[] }
 
 export const agent = {
   /** Reloads a task's runs and, once none is running, the tasks themselves. */
@@ -363,7 +364,10 @@ export const agent = {
     const { data } = await api<{ data: ApiRun[] }>(`${taskUrl(taskId)}/runs`);
     const runs = data.map((r) => ({
       id: r.id, status: r.status, costCents: 0, startedAt: Date.parse(r.startedAt), finishedAt: r.finishedAt ? Date.parse(r.finishedAt) : undefined,
-      steps: r.status === "running" && !r.error ? [] : [{
+      steps: r.status === "running" && !r.error ? [] : [...r.filesRead.map((f) => ({
+        id: `${r.id}:${f.path}`, at: Date.parse(r.startedAt), type: "tool_call" as const,
+        label: `Read ${f.path} (${f.chars ? `${f.chars} characters` : "empty"})`,
+      })), {
         id: r.id, at: Date.parse(r.finishedAt ?? r.startedAt),
         ...(r.status === "succeeded"
           ? { type: "result" as const, label: "Answer", detail: r.resultMd ?? "" }
@@ -395,14 +399,14 @@ export const agent = {
 };
 
 /** Decisions on what employees ask to do. A string edit is one subtask title per line. */
-export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string }) {
+export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string }, kind: "issue" | "pull" = "issue") {
   if (!current) return actions.decideApproval(approvalId, decision === "approve" ? "approved" : "rejected", edited as string | undefined);
   const { orgId } = current;
   const before = proposedSubtasks(approvalId);
-  const issue = typeof edited === "object" ? edited : undefined;
+  const text = typeof edited === "object" ? { [kind]: edited } : {};
   const subtasks = typeof edited !== "string" ? undefined : edited.split("\n").map((line) => line.trim()).filter(Boolean)
     .map((title) => ({ title, description: before.find((s) => s.title === title)?.description }));
-  await saved(() => api(`/orgs/${orgId}/approvals/${approvalId}/decide`, "POST", { decision, subtasks, issue }));
+  await saved(() => api(`/orgs/${orgId}/approvals/${approvalId}/decide`, "POST", { decision, subtasks, ...text }));
 }
 
 /** Brings the board and who is working up to date with the database, including other people's changes. */

@@ -15,8 +15,8 @@ const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJ
 
 const review = z.strictObject({ decision: z.enum(["accept", "changes"]), note: z.string().trim().max(10_000).optional() });
 
-/** The saved prompt stays on the server. */
-const visible = (run: typeof taskRuns.$inferSelect) => ({ ...run, input: undefined });
+/** The saved prompt stays on the server; which files were read does not. */
+const visible = (run: typeof taskRuns.$inferSelect) => ({ ...run, input: undefined, filesRead: run.input?.reads ?? [] });
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
 const notFound = (res: Response) => sendError(res, 404, "not_found", "Task not found");
 const conflict = (res: Response, message: string) => () => sendError(res, 409, "conflict", message);

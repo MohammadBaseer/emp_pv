@@ -55,6 +55,14 @@ export interface AgentTool<Value = unknown> {
   callable?(settings: Settings): boolean;
   /** Information for the prompt, fetched just before the model is called. */
   context?(settings: Settings, who: { orgId: string; employeeId: string }): Promise<string | undefined>;
+  /** Functions that only read. Their answers go back to the model during the same run. */
+  lookups?: {
+    definitions: Tool[];
+    /** Puts each file it hands to the model into `seen`, by path. */
+    run(call: ToolCall, settings: Settings, who: { orgId: string; employeeId: string }, seen: Map<string, string>): Promise<string>;
+  };
+  /** Checks a proposal against what was read, before it is stored. A `problem` goes back to the model. */
+  prepare?(value: Value, settings: Settings, who: { orgId: string; employeeId: string }, seen: Map<string, string>): Promise<{ value: Value } | { problem: string }>;
   /** Reads the model's calls. Its output is not trusted. */
   read(calls: ToolCall[]): Value | undefined;
   /** The request to store for a person to decide. */
