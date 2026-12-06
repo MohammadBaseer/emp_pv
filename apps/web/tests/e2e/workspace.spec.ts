@@ -393,4 +393,12 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByTestId("subtasks")).toContainText("Draft the announcement", { timeout: 30_000 });
   await page.goto(`${base}/approvals`);
   await expect(page.getByText("saved without asking")).toBeVisible();
+
+  // Each person chooses whether to be emailed about waiting requests.
+  const emails = page.getByRole("checkbox", { name: /Email me when a request is waiting/ });
+  await expect(emails).toBeChecked();
+  await emails.click();
+  await expect(page.getByText("Emails turned off")).toBeVisible();
+  await page.reload();
+  await expect(emails).not.toBeChecked();
 });

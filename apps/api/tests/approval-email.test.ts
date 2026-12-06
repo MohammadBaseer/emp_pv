@@ -91,6 +91,23 @@ describe("approval email", () => {
     await emailApprovers(db, registry, { send, webOrigin: "http://web.test" }, orgId, runId);
     expect(recipients()).toEqual(["admin@example.test", "owner@example.test"]);
 
+    // Each person turns their own emails off, and only their own.
+    const choice = `${org}/me/notifications`;
+    const member = request.agent(app);
+    const joined = await signedIn("quiet");
+    expect((await owner.get(choice).expect(200)).body).toEqual({ approvalEmails: true, emailSetUp: true, canDecide: true });
+    await owner.put(choice).send({ approvalEmails: "no" }).expect(400);
+    await owner.put(choice).send({ approvalEmails: false, userId: "x" }).expect(400);
+    // Not a member, so neither readable nor changeable.
+    await joined.get(choice).expect(404);
+    await joined.put(choice).send({ approvalEmails: false }).expect(404);
+    await member.get(choice).expect(401);
+    await owner.put(choice).send({ approvalEmails: false }).expect(200);
+    expect((await owner.get(choice)).body.approvalEmails).toBe(false);
+    send.mockClear();
+    await emailApprovers(db, registry, { send, webOrigin: "http://web.test" }, orgId, runId);
+    expect(recipients()).toEqual(["admin@example.test"]);
+
     // Nothing is found from another organization.
     const eve = await signedIn("eve2");
     const other = (await eve.post("/api/v1/orgs").send({ name: "E", slug: "e" })).body.id;
