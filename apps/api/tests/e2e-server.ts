@@ -108,6 +108,21 @@ const app = createApp({
     if (path.startsWith("blocks/")) return answer({ results: [{ type: "paragraph", paragraph: { rich_text: [{ plain_text: "Refunds take 5 days." }] } }] });
     return answer({ results: [] });
   },
+  // Google sign-in is set up with made-up values, and a pretend Google (one Gmail account) answers: no request leaves the machine.
+  google: { clientId: "e2e-client.apps.test", clientSecret: "e2e-client-secret" },
+  googleFetch: async (input) => {
+    const url = new URL(String(input));
+    const answer = (data: object) => new Response(JSON.stringify(data));
+    const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
+    if (url.pathname === "/token") {
+      return answer({ refresh_token: "1//e2e-refresh", access_token: "ya29.e2e", scope: "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send" });
+    }
+    if (url.pathname === "/revoke") return answer({});
+    if (url.pathname.endsWith("/profile")) return answer({ emailAddress: "ops@acme.test" });
+    if (url.pathname.endsWith("/messages/send")) return answer({ id: "m9", threadId: "t9" });
+    if (url.pathname.endsWith("/messages")) return answer({ messages: [{ id: "m1" }] });
+    return answer({ internalDate: "1700000000000", payload: { headers: [{ name: "From", value: "Sam <sam@client.test>" }, { name: "Subject", value: "Refund question" }], parts: [{ mimeType: "text/plain", body: { data: b64("When will my refund arrive?") } }] } });
+  },
   llm: { model: "fake", generate: async ({ prompt }) => {
     // Slow enough for the browser test to see the employee working.
     await new Promise((resolve) => setTimeout(resolve, 6000));
@@ -129,6 +144,9 @@ const app = createApp({
     }
     if (prompt.startsWith("Task: Draft the onboarding guide")) {
       return { text: "", toolCalls: [{ name: "propose_notion_page", args: { parent: "11111111-1111-4111-8111-111111111111", title: "Onboarding guide", text: "Welcome to the team." } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Answer the client")) {
+      return { text: "", toolCalls: [{ name: "propose_email", args: { to: "sam@client.test", subject: "Your refund", body: "It is on its way." } }], inputTokens: 1, outputTokens: 1 };
     }
     if (prompt.startsWith("Task: Update the readme")) {
       const call = prompt.includes("Result of github_read_file")

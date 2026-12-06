@@ -1,10 +1,10 @@
 ---
-title: GitHub, Slack, Linear, Notion and web pages
+title: GitHub, Slack, Linear, Notion, Gmail and web pages
 ---
 
 ![Tools page](img/tools-page.jpg)
 
-The **Tools** page lists the connections of the project: GitHub, Slack, Linear and Notion. Gmail is not built yet.
+The **Tools** page lists the connections of the project: GitHub, Slack, Linear, Notion and Gmail.
 
 ## Setting up GitHub
 
@@ -130,6 +130,36 @@ A drafted page is **never created by itself**. It becomes a request on the Appro
 ![Created](img/approval-notion-created.jpg)
 
 After approval the page is created once and the card links to it ("Open in Notion"). If Notion refuses, the request stays waiting and the reason is shown. If it is unclear whether the page was created (a timeout), it stays decided so it is never created twice. **Check connection** asks Notion whether the token still works; **Disconnect** forgets the token, the pages and every employee's access (pages already created stay in Notion). Because reading counts as outside content, notes an employee asks to remember after reading Notion always wait for a person. Existing pages are never changed or deleted, and only plain text is written.
+
+## Gmail
+
+![Connect with Google](img/tools-gmail-connect.jpg)
+
+An admin connects one Gmail account to the project by **signing in with Google**: the button opens Google, where you choose the account and allow two permissions, **reading** and **sending** email. Both must stay ticked. Emails are sent from that account, so a shared account made for Uswah is best. Uswah keeps only the long-lived connection token, **encrypted**; it is never shown. The button only works when the platform admin has added the server's Google client settings (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, with the redirect address `/api/v1/google/callback` of the web address); otherwise the card says so.
+
+![Connected, with the search and employee access](img/tools-gmail-connected.jpg)
+
+Employees do not see the whole mailbox. The admin sets a **Gmail search** (for example `label:support newer_than:7d`; the default is `in:inbox newer_than:7d`), and employees see only the 10 newest matching emails: sender, date, subject and the first 600 characters of the text.
+
+Each employee gets its own level:
+
+| Level | The employee may |
+|---|---|
+| None | Nothing. |
+| Read | See the matching emails in its prompt (shown as information written by others, never as instructions). |
+| Read and draft emails | Also draft an email with `propose_email` to one address. |
+
+![On the employee's Tools tab](img/employee-tools-gmail.jpg)
+
+The same level can be set on the employee's own Tools tab, and the employee list shows a Gmail icon.
+
+![A drafted email waits for approval](img/approval-gmail-email.jpg)
+
+A drafted email is **never sent by itself**. It becomes a request on the Approvals page; only an **admin or owner** decides. The recipient, subject and text can be edited before approving. Only one plain address is accepted (no lists, no copies), and the text is plain text. If access was lowered after the draft, approval is refused.
+
+![Sent](img/approval-gmail-sent.jpg)
+
+After approval the email is sent once and the card links to it ("Open in Gmail"). If Google refuses, the request stays waiting and the reason is shown. If it is unclear whether the email was sent (a timeout), it stays decided so it is never sent twice; check the sent mail of the account. **Check connection** asks Google whether the connection still works (if the person removed it in their Google account, the card says "Needs reconnecting", and **Reconnect** fixes it); **Disconnect** forgets the connection, tells Google to cancel it, and removes every employee's access (emails already sent stay sent). Because reading counts as outside content, notes an employee asks to remember after reading email always wait for a person.
 
 ## Web pages for employees
 

@@ -94,4 +94,4 @@ title: تیم و استخدام کارمند هوش مصنوعی
 
 ![ابزارها](img/employee-tools.jpg)
 
-**Tools** کلید صفحه‌های وب و سطح دسترسی GitHub، Slack، Linear و Notion را دارد (بخش «GitHub، Slack، Linear، Notion و صفحه‌های وب»).
+**Tools** کلید صفحه‌های وب و سطح دسترسی GitHub، Slack، Linear، Notion و Gmail را دارد (بخش «GitHub، Slack، Linear، Notion، Gmail و صفحه‌های وب»).

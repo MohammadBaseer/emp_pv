@@ -16,9 +16,10 @@ Each card shows the task, what is proposed, when it expires and its status: pend
 | Memory notes | member or above | Notes are saved to the employee (max 3 per run). |
 | GitHub issue | admin or owner | An issue is created in the connected repository. |
 | Pull request | admin or owner | A branch and pull request are created. |
-| Slack message | admin or owner | The message is posted in an allowed channel (see "GitHub, Slack, Linear, Notion and web pages"). |
-| Linear issue | admin or owner | The issue is created in an allowed team, as the owner of the key (see "GitHub, Slack, Linear, Notion and web pages"). |
-| Notion page | admin or owner | The page is created under an allowed page or database (see "GitHub, Slack, Linear, Notion and web pages"). |
+| Slack message | admin or owner | The message is posted in an allowed channel (see "GitHub, Slack, Linear, Notion, Gmail and web pages"). |
+| Linear issue | admin or owner | The issue is created in an allowed team, as the owner of the key (see "GitHub, Slack, Linear, Notion, Gmail and web pages"). |
+| Notion page | admin or owner | The page is created under an allowed page or database (see "GitHub, Slack, Linear, Notion, Gmail and web pages"). |
+| Email | admin or owner | The email is sent to one address from the project's Gmail account (see "GitHub, Slack, Linear, Notion, Gmail and web pages"). |
 
 ![Subtasks request](img/approval-subtasks.jpg)
 

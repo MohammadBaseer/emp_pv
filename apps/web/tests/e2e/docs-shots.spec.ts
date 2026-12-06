@@ -476,6 +476,40 @@ test("pictures for the manual", async ({ page, browser }) => {
   await shot(owner, "approval-notion-created");
   await owner.waitForTimeout(1000);
 
+  // ---------- Gmail: sign in with Google, limit what is read, give access, and approve a drafted email ----------
+  await owner.goto(`${base}/tools`);
+  const gmailCard = owner.getByTestId("gmail-tool");
+  await gmailCard.scrollIntoViewIfNeeded();
+  await shot(owner, "tools-gmail-connect");
+  await owner.route("https://accounts.google.com/**", (route) => {
+    const sent = new URL(route.request().url());
+    const back = `${sent.searchParams.get("redirect_uri")}?code=good&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
+    return route.fulfill({ status: 302, headers: { location: back } });
+  });
+  await gmailCard.getByRole("button", { name: "Connect with Google" }).click();
+  await expect(gmailCard).toContainText("ops@acme.test", { timeout: 15_000 });
+  await gmailCard.getByLabel(/Emails employees may read/).fill("label:support newer_than:7d");
+  await gmailCard.getByRole("button", { name: "Save search" }).click();
+  await expect(owner.getByText("Search saved")).toBeVisible();
+  await owner.getByLabel("Gmail access for Robin").selectOption("send");
+  await expect(owner.getByTestId("gmail-access-Robin")).toContainText("drafts emails");
+  await owner.getByTestId("gmail-tool").scrollIntoViewIfNeeded();
+  await shot(owner, "tools-gmail-connected");
+  await owner.goto(`${profile}?tab=tools`);
+  await shot(owner, "employee-tools-gmail");
+  await owner.goto(`${base}/kanban`);
+  await newTask(owner, "Answer the client", "Robin");
+  await owner.getByText("Answer the client").click();
+  await owner.waitForTimeout(1500);
+  await owner.getByRole("button", { name: "Start work" }).click();
+  await owner.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  await expect(owner.getByTestId("approval-card")).toContainText("Send an email to sam@client.test: Your refund");
+  await shot(owner, "approval-gmail-email");
+  await owner.getByRole("button", { name: "Approve" }).click();
+  await expect(owner.getByRole("link", { name: "Open in Gmail" })).toBeVisible();
+  await shot(owner, "approval-gmail-sent");
+  await owner.waitForTimeout(1000);
+
   // ---------- Autonomy: above "Suggest only", subtasks are saved without asking ----------
   await owner.goto(`${profile}?tab=settings`);
   await owner.getByRole("radio", { name: /Ask before external actions/ }).click();
