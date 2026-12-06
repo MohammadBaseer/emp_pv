@@ -29,6 +29,7 @@ function outcome(request: typeof schema.approvals.$inferSelect) {
   if (!APPROVED.includes(request.status)) return `- ${what}: rejected`;
   // Outside work leaves a link; without one it may not have happened.
   if ((issue || pull) && !request.resultUrl) return `- ${what}: approved, but it is not confirmed that it happened`;
+  if (request.payload.automatic) return `- ${what}: saved`;
   return `- ${what}: approved and carried out${request.resultUrl ? ` (${request.resultUrl})` : ""}${pull ? "; not merged yet, so the branch is unchanged" : ""}`;
 }
 
@@ -148,6 +149,9 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
           `You are ${employee.name}, ${employee.title}. Follow your job description.`,
           "You cannot send messages, browse, run code or change anything yourself. Never claim that you did.",
           ...offers.map((o) => o.instruction),
+          ...(employee.autonomy !== "suggest" && offers.some((o) => registry.get(o.name)?.unasked)
+            ? ["Subtasks and notes you ask for are usually saved without waiting for a person, so do not write that they wait for approval."]
+            : []),
           "Your answer is a written draft for your team to review, in Markdown. Nothing in it has been carried out.",
           "Never write that something was implemented, deployed, sent, tested or completed. Write what you propose and what a person still has to do.",
           "Say clearly what you could not do or had to assume.",

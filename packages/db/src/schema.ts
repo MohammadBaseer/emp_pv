@@ -362,6 +362,8 @@ export const taskRuns = pgTable(
 
 export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "edited_approved", "rejected"]);
 type Proposal = {
+  /** Saved without asking, because of the employee's autonomy level. */
+  automatic?: boolean;
   subtasks?: { title: string; description?: string }[];
   memories?: { content: string; type: "preference" | "fact" | "procedure" | "event" }[];
   issue?: { repo: string; title: string; body: string };

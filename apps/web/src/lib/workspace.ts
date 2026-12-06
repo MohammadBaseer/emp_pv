@@ -78,7 +78,7 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
 
 interface Subtask { title: string; description?: string }
 interface Note { content: string; type: MemoryType }
-interface Proposal { memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] } }
+interface Proposal { automatic?: boolean; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] } }
 interface ApiApproval {
   id: string; taskId: string; runId: string; employeeId: string; action: string; summary: string;
   payload: Proposal; editedPayload: Proposal | null; resultUrl: string | null;
@@ -104,7 +104,7 @@ async function fetchApprovals(orgId: string, projectId: string): Promise<Approva
       issue: issue && { repo: issue.repo, title: issue.title },
       pull: pull && { repo: pull.repo, base: pull.base, title: pull.title, files: pull.files }, resultUrl: a.resultUrl ?? undefined,
       canDecide: a.canDecide,
-      status: a.status === "edited_approved" ? "approved" : a.status,
+      status: a.status === "edited_approved" ? "approved" : a.status, automatic: a.payload.automatic,
       createdAt: Date.parse(a.createdAt), decidedAt: a.decidedAt ? Date.parse(a.decidedAt) : undefined,
     };
   });

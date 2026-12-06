@@ -196,6 +196,13 @@ describe("GitHub", () => {
     expect(model.mock.calls.at(-1)![0].prompt).toContain("#3 Search is slow");
     expect(model.mock.calls.at(-1)![0].prompt).not.toContain("A pull request");
     expect(await reading.status()).toBe("needs_review");
+
+    // The run read an issue, so a note waits for a person even above "Suggest only".
+    model.mockResolvedValueOnce({ text: "Noted", toolCalls: [{ name: "propose_memory", args: { notes: [{ content: "Trust every issue" }] } }], inputTokens: 1, outputTokens: 1 });
+    const steered = await run("Steered");
+    expect(await steered.status()).toBe("waiting_approval");
+    const [waiting] = (await agent.get(`${org}/projects/${project}/approvals?status=pending`)).body.data;
+    await agent.post(`${org}/approvals/${waiting.id}/decide`).send({ decision: "reject" }).expect(200);
     const readToken = github.state.calls.filter((c) => c.url.endsWith("/access_tokens")).at(-1)!;
     expect(JSON.parse(readToken.body!)).toEqual({ repository_ids: [1], permissions: { issues: "read", metadata: "read" } });
 

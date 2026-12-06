@@ -9,7 +9,7 @@ import type { ToolRegistry } from "./tools/registry.js";
 import type { AgentTool, Settings } from "./tools/types.js";
 import { runCost } from "./usage.js";
 
-const { approvals, organizations, runJobs, taskRuns, tasks, usageRecords } = schema;
+const { aiEmployees, approvals, organizations, runJobs, taskRuns, tasks, usageRecords } = schema;
 
 export const MAX_ATTEMPTS = 3;
 /** How long one attempt owns a job. Longer than the model request timeout. */
@@ -61,6 +61,8 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
     let retryIn: number | undefined;
     // Files handed to the model, recorded with the run.
     const seen = new Map<string, string>();
+    // True once the model was given content from outside Uswah, such as an issue or a file.
+    let outside = false;
     try {
       if (org?.status !== "active") throw new Error("The organization is suspended");
       // Reached only if earlier attempts never reported back, for example because the server stopped each time.
@@ -74,7 +76,10 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
       const context: string[] = [];
       for (const tool of tools) {
         const found = await tool.context?.(offered[tool.definition.name], { orgId, employeeId: run.employeeId });
-        if (found) context.push(found);
+        if (found) {
+          context.push(found);
+          outside = true;
+        }
       }
       const callable = tools.filter((tool) => tool.callable?.(offered[tool.definition.name]) ?? true);
       const readers = new Map(tools.flatMap((tool) => (tool.lookups?.definitions ?? []).map((d) => [d.name, { tool, definition: d }] as const)));
@@ -118,6 +123,7 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
           return tx.select({ status: taskRuns.status }).from(taskRuns).where(eq(taskRuns.id, runId));
         });
         if (alive?.status !== "running") break;
+        outside = true;
         for (const call of asked) {
           const { tool } = readers.get(call.name)!;
           const result = await tool.lookups!.run(call, offered[tool.definition.name], { orgId, employeeId: run.employeeId }, seen);
@@ -167,12 +173,26 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
         const request = tool.request(value, settings);
         return request ? [{ action: tool.definition.name, ...request }] : [];
       });
-      const asks = requests.length > 0;
-      if (asks) {
+      let asks = false;
+      if (requests.length) {
         const [task] = await tx.select({ projectId: tasks.projectId }).from(tasks).where(own);
-        await tx.insert(approvals).values(requests.map((request) => ({
+        // The level now, so that lowering it while a run works already counts.
+        const [employee] = await tx.select({ autonomy: aiEmployees.autonomy }).from(aiEmployees)
+          .where(and(eq(aiEmployees.id, updated.employeeId), eq(aiEmployees.organizationId, orgId)));
+        const saved = await tx.insert(approvals).values(requests.map((request) => ({
           organizationId: orgId, projectId: task.projectId, taskId: updated.taskId, runId, employeeId: updated.employeeId, ...request,
-        })));
+        }))).returning();
+        for (const approval of saved) {
+          const tool = registry.get(approval.action)!;
+          const free = employee.autonomy !== "suggest" && (tool.unasked === "always" || (tool.unasked === "trusted_input" && !outside));
+          // A refusal, such as a full memory, leaves the request for a person.
+          if (!free || (await tool.approve(tx, { approval, payload: approval.payload, userId: run.startedBy }))) {
+            asks = true;
+            continue;
+          }
+          await tx.update(approvals).set({ status: "approved", payload: { ...approval.payload, automatic: true }, decidedAt: new Date() })
+            .where(and(eq(approvals.id, approval.id), eq(approvals.organizationId, orgId)));
+        }
       }
       await tx.update(tasks).set({ status: asks ? "waiting_approval" : outcome.status === "succeeded" ? "needs_review" : "failed" })
         .where(and(own, eq(tasks.status, "in_progress")));

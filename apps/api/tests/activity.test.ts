@@ -48,7 +48,7 @@ describe("activity", () => {
     const jd = (await alice.post(`${org}/projects/${project}/job-descriptions`).send({ title: "Writer", contentMd: "# Writer" })).body;
     await alice.post(`${org}/job-description-versions/${jd.latestVersion.id}/submit`);
     await alice.post(`${org}/job-description-versions/${jd.latestVersion.id}/approve`);
-    const employee = (await alice.post(`${org}/projects/${project}/employees`).send({ name: "Mira", title: "Writer", jobDescriptionId: jd.id })).body;
+    const employee = (await alice.post(`${org}/projects/${project}/employees`).send({ name: "Mira", title: "Writer", jobDescriptionId: jd.id, autonomy: "suggest" })).body;
     await alice.post(`${org}/employees/${employee.id}/submit-for-approval`);
     await alice.post(`${org}/employees/${employee.id}/hire`);
     const task = (await alice.post(`${org}/projects/${project}/tasks`).send({ title: "Announce", assigneeEmployeeId: employee.id })).body;

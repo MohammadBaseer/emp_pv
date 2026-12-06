@@ -8,7 +8,7 @@ export const AUTONOMY_LABEL = {
 } as const;
 
 export const AUTONOMY_HELP = {
-  suggest: "Drafts every action and waits for you to approve it.",
-  ask_before_external: "Works on its own inside the platform; asks before writing to your apps.",
-  act_and_report: "Acts in your apps and reports back. Destructive actions still need approval.",
+  suggest: "Asks you before anything is saved or sent: subtasks, memory notes and GitHub.",
+  ask_before_external: "Saves subtasks and memory notes on its own; asks before writing to your apps.",
+  act_and_report: "Same as above for now: it still asks before writing to your apps.",
 } as const;

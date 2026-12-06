@@ -50,6 +50,7 @@ export const subtasksTool: AgentTool<Subtask[]> = {
   },
   edit: { field: "subtasks", schema: subtaskList },
   approver: "member",
+  unasked: "always",
   offer: async () => ({ settings: {}, instruction: "You may only ask for subtasks with the propose_subtasks tool; a person decides whether they are created." }),
   read,
   request: (list) => ({ summary: `Add ${list.length} subtask${list.length === 1 ? "" : "s"}`, payload: { subtasks: list } }),

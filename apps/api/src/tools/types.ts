@@ -39,7 +39,8 @@ export class ActionError extends Error {
 }
 
 /**
- * A tool never changes anything when the model calls it: the call becomes a request a person decides.
+ * A model's call never changes anything by itself: it becomes a request, which a person decides unless
+ * `unasked` and the employee's autonomy level allow saving it.
  * `Value` is what was read from the model.
  */
 export interface AgentTool<Value = unknown> {
@@ -51,6 +52,12 @@ export interface AgentTool<Value = unknown> {
   approver: "member" | "admin";
   /** The request is extra to the task, so a run that asks without answering is asked again for its answer. */
   extra?: boolean;
+  /**
+   * Only for changes inside Uswah: employees above "Suggest only" have them saved without asking.
+   * "trusted_input": not when the run was given content from outside, which could steer what is saved.
+   * Without this a person always decides.
+   */
+  unasked?: "always" | "trusted_input";
   /** Whether this run gets the tool; undefined when it does not. */
   offer(tx: Tx, who: { orgId: string; employeeId: string }): Promise<{ settings: Settings; instruction: string } | undefined>;
   /** False when the settings give information only, so the model is not given the function. */
@@ -72,5 +79,5 @@ export interface AgentTool<Value = unknown> {
   /** What is stored when a person edits the proposal. */
   edited(payload: Payload, edit: unknown): Payload;
   /** Called inside the decision's transaction. Internal changes happen here; outside work is returned. */
-  approve(tx: Tx, context: { approval: Approval; payload: Payload; userId: string }): Promise<Refusal | ExternalAction | undefined>;
+  approve(tx: Tx, context: { approval: Approval; payload: Payload; userId: string | null }): Promise<Refusal | ExternalAction | undefined>;
 }

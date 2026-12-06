@@ -170,6 +170,8 @@ export interface Approval {
   status: ApprovalStatus;
   createdAt: number;
   decidedAt?: number;
+  /** Saved without asking, because of the employee's autonomy level. */
+  automatic?: boolean;
 }
 
 export interface Activity {
