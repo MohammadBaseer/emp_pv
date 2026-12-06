@@ -28,6 +28,7 @@ function outcome(request: typeof schema.approvals.$inferSelect) {
   const { issue, pull, memories: notes } = request.editedPayload ?? request.payload;
   const title = (issue ?? pull)?.title ?? notes?.map((n) => n.content).join("; ");
   const what = title ? `${request.summary} "${title}"` : request.summary;
+  if (request.status === "expired") return `- ${what}: expired, nobody decided in time. Ask again only if the work is still needed`;
   if (!APPROVED.includes(request.status)) return `- ${what}: rejected`;
   // Outside work leaves a link; without one it may not have happened.
   if ((issue || pull) && !request.resultUrl) return `- ${what}: approved, but it is not confirmed that it happened`;

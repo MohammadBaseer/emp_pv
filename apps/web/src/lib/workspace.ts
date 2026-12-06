@@ -83,7 +83,7 @@ interface ApiApproval {
   id: string; taskId: string; runId: string; employeeId: string; action: string; summary: string;
   payload: Proposal; editedPayload: Proposal | null; resultUrl: string | null;
   canDecide: boolean;
-  status: "pending" | "approved" | "edited_approved" | "rejected"; createdAt: string; decidedAt: string | null;
+  status: "pending" | "approved" | "edited_approved" | "rejected" | "expired"; createdAt: string; decidedAt: string | null; expiresAt: string | null;
 }
 
 /** Descriptions of the proposed subtasks, by title, so that editing the titles keeps them. */
@@ -105,7 +105,7 @@ async function fetchApprovals(orgId: string, projectId: string): Promise<Approva
       pull: pull && { repo: pull.repo, base: pull.base, title: pull.title, files: pull.files }, resultUrl: a.resultUrl ?? undefined,
       canDecide: a.canDecide,
       status: a.status === "edited_approved" ? "approved" : a.status, automatic: a.payload.automatic,
-      createdAt: Date.parse(a.createdAt), decidedAt: a.decidedAt ? Date.parse(a.decidedAt) : undefined,
+      createdAt: Date.parse(a.createdAt), decidedAt: a.decidedAt ? Date.parse(a.decidedAt) : undefined, expiresAt: a.expiresAt ? Date.parse(a.expiresAt) : undefined,
     };
   });
 }

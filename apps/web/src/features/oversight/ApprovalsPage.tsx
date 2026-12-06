@@ -31,7 +31,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
             {decided.map((a) => (
               <div key={a.id} className="list-row">
                 <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">Open on GitHub</a></>}</span>
-                <span className={`badge ${a.status === "approved" ? "success" : "danger"}`}>{a.automatic ? "saved without asking" : a.status}</span>
+                <span className={`badge ${a.status === "approved" ? "success" : a.status === "expired" ? "warning" : "danger"}`}>{a.automatic ? "saved without asking" : a.status === "expired" ? "expired, nobody decided" : a.status}</span>
                 <span className="small faint"><TimeAgo at={a.decidedAt} /></span>
               </div>
             ))}
@@ -140,6 +140,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
           <strong style={{ color: "var(--text-strong)" }}>{a.summary}</strong>
           <div className="small muted">
             {task && <Link className="link-btn" href={`${routes.kanban(projectId)}?task=${task.id}`}>{taskKey(state, task)} {task.title}</Link>} · waiting <TimeAgo at={a.createdAt} />
+            {a.expiresAt && <> · expires {new Date(a.expiresAt).toLocaleDateString()} if nobody decides</>}
           </div>
         </div>
         {integ && <span className="row small muted"><AppTile integration={integ} size="sm" /> {integ.name} · {a.toolName}</span>}

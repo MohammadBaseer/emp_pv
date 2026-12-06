@@ -3,6 +3,8 @@
 import { schema, withOrg, withWorker } from "@uswah/db";
 import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { emailApprovers, type ApprovalEmail } from "./approval-email.js";
+import { sweepApprovals } from "./approval-sweep.js";
+import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "./approval-timing.js";
 import type { Llm } from "./llm.js";
 import { LlmError } from "./llm.js";
 import type { Db } from "./organizations.js";
@@ -26,12 +28,18 @@ export interface Worker {
   /** Also looks every few seconds, which picks up work left over from a restart. */
   start(): void;
   stop(): void;
+  /** Reminds about and expires requests that wait too long. Runs by itself about once a minute. */
+  sweep(now?: Date): Promise<void>;
 }
 
-export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDelaysMs = [5_000, 30_000], pollMs = 3_000, email }: { retryDelaysMs?: number[]; pollMs?: number; email?: ApprovalEmail } = {}): Worker {
+const SWEEP_EVERY_MS = 60_000;
+
+export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDelaysMs = [5_000, 30_000], pollMs = 3_000, email, approvalTiming = DEFAULT_APPROVAL_TIMING }: { retryDelaysMs?: number[]; pollMs?: number; email?: ApprovalEmail; approvalTiming?: ApprovalTiming } = {}): Worker {
   let active = 0;
   let stopped = false;
   let interval: ReturnType<typeof setInterval> | undefined;
+  let sweeping = false;
+  let lastSweep = 0;
 
   /** Takes the oldest job that is due. SKIP LOCKED lets several API processes share the queue. */
   const claim = () =>
@@ -232,11 +240,29 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
     if (!stopped) fill().catch((error) => console.error("Run queue could not be read", error));
   }
 
+  async function sweep(now = new Date()) {
+    // One at a time; a slow mail server must not pile up sweeps.
+    if (sweeping) return;
+    sweeping = true;
+    try {
+      await sweepApprovals(db, registry, approvalTiming, email, now);
+    } finally {
+      sweeping = false;
+    }
+  }
+
   return {
     wake,
+    sweep,
     start() {
       stopped = false;
-      interval ??= setInterval(wake, pollMs);
+      interval ??= setInterval(() => {
+        wake();
+        if (Date.now() - lastSweep >= SWEEP_EVERY_MS) {
+          lastSweep = Date.now();
+          sweep().catch((error) => console.error("Approvals could not be checked", error));
+        }
+      }, pollMs);
       wake();
     },
     stop() {
