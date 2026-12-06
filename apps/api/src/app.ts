@@ -62,7 +62,7 @@ export interface AppOptions {
   platformAdminEmails?: string[];
   /** Web app origin, used in invitation links. */
   webOrigin?: string;
-  /** Sends invitations by email when given. */
+  /** Sends invitations and approval notices by email when given. */
   mailer?: Mailer;
 }
 
@@ -127,7 +127,7 @@ export function createApp({
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
     const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider })]);
     // The server calls start() on this; without that it only works when woken by a new run.
-    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs });
+    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, email: mailer && { send: mailer, webOrigin } });
     app.locals.worker = worker;
     api.use(runRoutes(db, tools, llm, dailyRunLimit, worker));
     api.use(chatRoutes(db, llm, dailyRunLimit));

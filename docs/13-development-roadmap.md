@@ -35,6 +35,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | Evals in the admin page | `/admin` > Evals with saved results; migrations 0048 and 0049 applied to the server. Tried with the real model: 5 passed, 3 not run (daily quota). [PR #31](https://github.com/MohammadBaseer/emp_pv/pull/31) |
 | Kill switch per project | Cancels runs and refuses new runs and chat replies; migration 0050 applied to the server. No organization-wide switch. Merged (PR #33) |
 | Autonomy levels | Above "Suggest only", subtasks and memory notes are saved without asking; outside actions always ask. Merged (PR #34) |
+| Approval notice by email | To those who may decide, when a run leaves a request waiting; needs email to be set up; delivery with a real account is not confirmed. Merged (PR #35) |
 | Reliable runs (PostgreSQL queue, retries, cancel) | Merged to `main` ([PR #12](https://github.com/MohammadBaseer/emp_pv/pull/12)); replaces BullMQ for now |
 | Approvals and subtasks | Merged to `main`: an employee can ask to add subtasks, and a person approves, edits or rejects. The run does not continue after the decision |
 | First outside tool: GitHub issues | Merged to `main`: tool registry; GitHub App created from a button; one connection per project; read or write access per employee; admins and owners approve; direct API, not MCP yet. Tried against real GitHub on 5 December 2026: connection check and creating an approved issue worked. Reading an existing issue, rejecting, no access, another user connecting and a fresh setup are not yet tried |
