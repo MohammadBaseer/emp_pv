@@ -54,6 +54,32 @@ async function join(browser: Browser, url: string, name: string, picture?: strin
   return person;
 }
 
+// A super admin enters the server's apps with Google, Slack, Linear and Notion; customers then sign in through them.
+async function enterSignInApps(page: import("@playwright/test").Page) {
+  await page.goto("/admin?tab=signin");
+  for (const service of ["google", "slack", "linear", "notion"]) {
+    const card = page.getByTestId(`sign-in-app-${service}`);
+    await card.getByRole("button", { name: "Set up" }).click();
+    await card.getByLabel("Client ID").fill(`${service}-id`);
+    await card.getByLabel("Client secret").fill(`${service}-secret`);
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(card).toContainText(`Client ID: ${service}-id`);
+  }
+  // The secrets are never shown again.
+  await expect(page.getByTestId("sign-in-apps")).not.toContainText("-secret");
+}
+
+// The services' own sign-in pages are pretended: the browser is sent straight back with a code.
+async function pretendSignIns(page: Page) {
+  for (const pattern of ["https://slack.com/oauth/**", "https://linear.app/oauth/**", "https://api.notion.com/v1/oauth/authorize**"]) {
+    await page.route(pattern, (route) => {
+      const sent = new URL(route.request().url());
+      const back = `${sent.searchParams.get("redirect_uri")}?code=good&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
+      return route.fulfill({ status: 302, headers: { location: back } });
+    });
+  }
+}
+
 test("pictures for the manual", async ({ page, browser }) => {
   test.setTimeout(1_500_000);
   const origin = test.info().project.use.baseURL!;
@@ -379,13 +405,21 @@ test("pictures for the manual", async ({ page, browser }) => {
   await owner.getByRole("button", { name: "Approve" }).click();
   await expect(owner.getByTestId("approval-card")).toHaveCount(0);
 
+  // ---------- Sign-in apps: a super admin enters the server's apps with Google, Slack, Linear and Notion ----------
+  await page.goto("/admin?tab=signin");
+  await expect(page.getByTestId("sign-in-apps")).toBeVisible();
+  await shot(page, "admin-sign-in-apps");
+  await enterSignInApps(page);
+  await shot(page, "admin-sign-in-apps-set");
+
   // ---------- Slack: paste a token, choose channels, give access, and approve a drafted message ----------
   await owner.goto(`${base}/tools`);
   const slackCard = owner.getByTestId("slack-tool");
-  await slackCard.getByLabel("Bot User OAuth Token").fill("xoxb-1111-2222-example");
+  await pretendSignIns(owner);
+  await slackCard.getByText("Or paste a token instead").click();
   await slackCard.scrollIntoViewIfNeeded();
   await shot(owner, "tools-slack-connect");
-  await slackCard.getByRole("button", { name: "Connect Slack" }).click();
+  await slackCard.getByRole("button", { name: "Sign in with Slack" }).click();
   await expect(slackCard).toContainText("Acme");
   await slackCard.scrollIntoViewIfNeeded();
   await shot(owner, "tools-slack-channels");
@@ -415,10 +449,11 @@ test("pictures for the manual", async ({ page, browser }) => {
   // ---------- Linear: paste a key, choose teams, give access, and approve a drafted issue ----------
   await owner.goto(`${base}/tools`);
   const linearCard = owner.getByTestId("linear-tool");
-  await linearCard.getByLabel("Personal API key").fill("lin_api_" + "x".repeat(30));
+  await pretendSignIns(owner);
+  await linearCard.getByText("Or paste a token instead").click();
   await linearCard.scrollIntoViewIfNeeded();
   await shot(owner, "tools-linear-connect");
-  await linearCard.getByRole("button", { name: "Connect Linear" }).click();
+  await linearCard.getByRole("button", { name: "Sign in with Linear" }).click();
   await expect(linearCard).toContainText("Acme");
   await linearCard.scrollIntoViewIfNeeded();
   await shot(owner, "tools-linear-teams");
@@ -447,10 +482,11 @@ test("pictures for the manual", async ({ page, browser }) => {
   // ---------- Notion: paste a token, choose pages, give access, and approve a drafted page ----------
   await owner.goto(`${base}/tools`);
   const notionCard = owner.getByTestId("notion-tool");
-  await notionCard.getByLabel("Integration token").fill("ntn_" + "x".repeat(30));
+  await pretendSignIns(owner);
+  await notionCard.getByText("Or paste a token instead").click();
   await notionCard.scrollIntoViewIfNeeded();
   await shot(owner, "tools-notion-connect");
-  await notionCard.getByRole("button", { name: "Connect Notion" }).click();
+  await notionCard.getByRole("button", { name: "Sign in with Notion" }).click();
   await expect(notionCard).toContainText("Acme");
   await notionCard.scrollIntoViewIfNeeded();
   await shot(owner, "tools-notion-pages");
@@ -478,7 +514,8 @@ test("pictures for the manual", async ({ page, browser }) => {
 
   // ---------- Gmail: sign in with Google, limit what is read, give access, and approve a drafted email ----------
   await owner.goto(`${base}/tools`);
-  const gmailCard = owner.getByTestId("gmail-tool");
+  const gmailCard = owner.getByTestId("gmail-access-Robin");
+  const gmailTool = owner.getByTestId("gmail-tool");
   await gmailCard.scrollIntoViewIfNeeded();
   await shot(owner, "tools-gmail-connect");
   await owner.route("https://accounts.google.com/**", (route) => {
@@ -488,12 +525,12 @@ test("pictures for the manual", async ({ page, browser }) => {
   });
   await gmailCard.getByRole("button", { name: "Connect with Google" }).click();
   await expect(gmailCard).toContainText("ops@acme.test", { timeout: 15_000 });
-  await gmailCard.getByLabel(/Emails employees may read/).fill("label:support newer_than:7d");
+  await gmailCard.getByLabel(/Emails Robin may read/).fill("label:support newer_than:7d");
   await gmailCard.getByRole("button", { name: "Save search" }).click();
   await expect(owner.getByText("Search saved")).toBeVisible();
   await owner.getByLabel("Gmail access for Robin").selectOption("send");
   await expect(owner.getByTestId("gmail-access-Robin")).toContainText("drafts emails");
-  await owner.getByTestId("gmail-tool").scrollIntoViewIfNeeded();
+  await gmailTool.scrollIntoViewIfNeeded();
   await shot(owner, "tools-gmail-connected");
   await owner.goto(`${profile}?tab=tools`);
   await shot(owner, "employee-tools-gmail");

@@ -9,6 +9,8 @@ import type { Vault } from "./github.js";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { recordInOrg } from "./org-log.js";
+import { oauthRoutes, postForm, type OAuthApp } from "./oauth.js";
+import type { createState } from "./github-app.js";
 import { ActionError, type Tx } from "./tools/types.js";
 
 const { aiEmployees, linearAccess: access, linearTeams: teams, linearConnections: connections, projects } = schema;
@@ -37,11 +39,12 @@ export interface LinearIssue {
 
 const REFUSED = "Linear no longer accepts the key. Connect Linear again";
 
-export function createLinear(fetcher: typeof fetch = fetch) {
+export function createLinear(fetcher: typeof fetch = fetch, getApp?: () => Promise<OAuthApp | undefined>) {
   async function call<T>(key: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
     const res = await fetcher("https://api.linear.app/graphql", {
       method: "POST",
-      headers: { authorization: key, "content-type": "application/json" },
+      // A personal key goes as it is; a token from the sign-in goes as a bearer token.
+      headers: { authorization: key.startsWith("lin_api_") ? key : `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({ query, variables }),
       signal: AbortSignal.timeout(20_000),
       redirect: "error",
@@ -61,6 +64,23 @@ export function createLinear(fetcher: typeof fetch = fetch) {
     return data.data;
   }
   return {
+    /** Whether the server has an app of its own, so that admins can sign in instead of pasting a key. */
+    oauth: {
+      service: "linear" as const,
+      configured: async () => !!(await getApp?.()),
+      authorizeUrl: async (state: string, redirectUri: string) => {
+        const app = (await getApp?.())!;
+        return `https://linear.app/oauth/authorize?${new URLSearchParams({ client_id: app!.clientId, redirect_uri: redirectUri, response_type: "code", scope: "read,issues:create", state })}`;
+      },
+      /** Trades the code for an access token. */
+      async exchange(code: string, redirectUri: string) {
+        const app = (await getApp?.())!;
+        const { data } = await postForm(fetcher, "https://api.linear.app/oauth/token", { code, client_id: app!.clientId, client_secret: app!.clientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" })
+          .catch(() => { throw new LinearError("Linear could not be reached or took too long", true); });
+        if (typeof data.access_token !== "string") throw new LinearError(`Linear did not complete the sign-in (${String(data.error ?? "unknown")})`);
+        return data.access_token;
+      },
+    },
     /** Which workspace and person a key belongs to. */
     async identify(key: string) {
       const found = await call<{ viewer: { name: string }; organization: { id: string; name: string; urlKey: string } }>(
@@ -122,7 +142,7 @@ const teamBody = z.strictObject({ teams: z.array(z.string().regex(/^[A-Za-z0-9-]
 const employeeBody = z.strictObject({ level: z.enum(["none", "read", "write"]) });
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
 
-export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear) {
+export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear, state: ReturnType<typeof createState> | undefined, webOrigin: string) {
   const router = Router();
   const path = "/orgs/:orgId/projects/:projectId/linear";
   const hasProject = async (orgId: string, projectId: string) =>
@@ -139,11 +159,24 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear) {
     }
   };
 
+  /** Stores a key the way pasting it does (the chosen teams stay). */
+  const connectWith = async (orgId: string, projectId: string, user: Parameters<typeof recordInOrg>[2], key: string) => {
+    const who = await linear.identify(key);
+    const values = { ...who, keyEncrypted: vault!.seal(key, sealedFor(projectId)), status: "connected", checkedAt: new Date() };
+    await withOrg(db, orgId, async (tx) => {
+      await tx.insert(connections).values({ projectId, organizationId: orgId, ...values })
+        .onConflictDoUpdate({ target: connections.projectId, set: values });
+      await recordInOrg(tx, orgId, user, { action: "linear.connected", targetType: "project", targetId: projectId, details: { workspace: who.workspaceName } });
+    });
+    return who;
+  };
+  oauthRoutes(router, db, linear.oauth, { vault, state, urls: { web: webOrigin, api: webOrigin }, connect: async (orgId, projectId, user, key) => void (await connectWith(orgId, projectId, user, key)) });
+
   // Everyone in the project sees what is connected, never the key.
   router.get(path, requireRole(db, "viewer"), async (req, res) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    const state = await withOrg(db, orgId, async (tx) => {
+    const found = await withOrg(db, orgId, async (tx) => {
       const [row] = await tx.select({ workspaceName: connections.workspaceName, userName: connections.userName, status: connections.status, checkedAt: connections.checkedAt, createdAt: connections.createdAt }).from(connections).where(own(orgId, projectId));
       const selected = await tx.select({ id: teams.teamId, key: teams.key, name: teams.name }).from(teams)
         .where(and(eq(teams.projectId, projectId), eq(teams.organizationId, orgId)));
@@ -151,7 +184,7 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear) {
         .where(and(eq(access.projectId, projectId), eq(access.organizationId, orgId)));
       return { connected: !!row, workspaceName: row?.workspaceName ?? null, userName: row?.userName ?? null, status: row?.status ?? null, checkedAt: row?.checkedAt ?? null, connectedAt: row?.createdAt ?? null, teams: selected, access: allowed };
     });
-    res.json({ ...state, available: !!vault });
+    res.json({ ...found, available: !!vault, signIn: !!vault && !!state && await linear.oauth.configured() });
   });
 
   // Connects, or replaces the key of an existing connection (the chosen teams stay).
@@ -161,14 +194,8 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear) {
     if (!input) return;
     if (!vault) return sendError(res, 503, "not_configured", "The server cannot store secrets. Set BETTER_AUTH_SECRET.");
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    const who = await asked(res, linear.identify(input.key));
+    const who = await asked(res, connectWith(orgId, projectId, res.locals.user, input.key));
     if (!who) return;
-    const values = { ...who, keyEncrypted: vault.seal(input.key, sealedFor(projectId)), status: "connected", checkedAt: new Date() };
-    await withOrg(db, orgId, async (tx) => {
-      await tx.insert(connections).values({ projectId, organizationId: orgId, ...values })
-        .onConflictDoUpdate({ target: connections.projectId, set: values });
-      await recordInOrg(tx, orgId, res.locals.user, { action: "linear.connected", targetType: "project", targetId: projectId, details: { workspace: who.workspaceName } });
-    });
     res.json({ connected: true, workspaceName: who.workspaceName });
   });
 

@@ -11,6 +11,8 @@ export interface SlackConnection {
   channels: SlackChannel[]; access: { employeeId: string; level: Exclude<SlackLevel, "none"> }[];
   /** Whether the server can store the token. */
   available: boolean;
+  /** Whether the server can open the service's own sign-in window. */
+  signIn: boolean;
 }
 
 /** The open project's Slack connection. Admins change it; everyone sees it, never the token. */

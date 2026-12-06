@@ -149,7 +149,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
       </div>
       {a.email && (
         <div className="field" style={{ marginBottom: 10 }}>
-          <label htmlFor={`to-${a.id}`}>To (one email address; the email is sent from the project's Gmail account)</label>
+          <label htmlFor={`to-${a.id}`}>To (one email address; the email is sent from this employee's own Gmail account)</label>
           <input id={`to-${a.id}`} className="input" value={to} readOnly={!mayDecide} onChange={(ev) => setTo(ev.target.value)} />
         </div>
       )}
@@ -179,7 +179,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
       )}
       {posting && <p className="small muted">{mayDecide ? "This will be posted in Slack by the app your admin connected." : "Only an admin or owner can decide this."}</p>}
       {written && (
-        <p className="small muted">{mayDecide ? a.email ? "This will be sent from the project's Gmail account." : a.notion ? "This will be created in Notion by the integration your admin connected." : a.linear ? "This will be created in Linear as the person whose key your admin connected." : `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
+        <p className="small muted">{mayDecide ? a.email ? "This will be sent from the employee's own Gmail account." : a.notion ? "This will be created in Notion by the integration your admin connected." : a.linear ? "This will be created in Linear as the person whose key your admin connected." : `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
       )}
       {failure && <p className="error-text" role="alert">{failure}</p>}
       {canContinue && mayDecide && (

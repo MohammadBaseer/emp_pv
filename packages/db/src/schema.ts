@@ -680,46 +680,42 @@ export const notionAccess = pgTable(
   ],
 );
 
-// A project's Gmail account, connected by an admin through Google's sign-in. Only the long-lived refresh token is
-// kept, encrypted; short-lived access tokens are made when needed and never stored.
+// An employee's own Gmail account, connected by an admin through Google's sign-in. Only the long-lived refresh token
+// is kept, encrypted; short-lived access tokens are made when needed and never stored. No row means no Gmail.
 export const gmailConnections = pgTable(
   "gmail_connections",
   {
-    projectId: uuid("project_id").primaryKey(),
+    employeeId: uuid("employee_id").primaryKey(),
     organizationId: uuid("organization_id").notNull(),
-    /** The Gmail address employees read and send as. */
+    projectId: uuid("project_id").notNull(),
+    /** The Gmail address this employee reads and sends as. */
     email: text("email").notNull(),
     refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
-    /** A Gmail search that limits which messages employees may read, e.g. "label:support newer_than:7d". */
+    /** A Gmail search that limits which messages the employee may read, e.g. "label:support newer_than:7d". */
     readQuery: text("read_query").notNull().default("in:inbox newer_than:7d"),
+    /** "read": sees the latest messages that match the search. "send": may also draft emails. */
+    level: text("level", { enum: ["read", "send"] }).notNull().default("read"),
     /** "connected", or "revoked" once Google refuses the token. */
     status: text("status").notNull().default("connected"),
     checkedAt: timestamptz("checked_at"),
     createdAt: createdAt(),
   },
   (t) => [
+    foreignKey({ name: "gmail_connections_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
     foreignKey({ name: "gmail_connections_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
-    unique("gmail_connections_org_unique").on(t.projectId, t.organizationId),
-  ],
-);
-
-// What each employee may do in Gmail; no row means nothing.
-export const gmailAccess = pgTable(
-  "gmail_access",
-  {
-    employeeId: uuid("employee_id").primaryKey(),
-    organizationId: uuid("organization_id").notNull(),
-    projectId: uuid("project_id").notNull(),
-    /** "read": sees the latest messages that match the project's search. "send": may also draft emails. */
-    level: text("level", { enum: ["read", "send"] }).notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    foreignKey({ name: "gmail_access_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
-    foreignKey({ name: "gmail_access_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [gmailConnections.projectId, gmailConnections.organizationId] }).onDelete("cascade"),
     index().on(t.projectId),
   ],
 );
+
+// The server's own app with Google, Slack, Linear or Notion (its id and secret), entered once by a super admin. Not
+// tenant data. The secret is encrypted by the API. Customers sign in through it; their tokens are stored per project
+// (or per employee for Gmail).
+export const oauthApps = pgTable("oauth_apps", {
+  service: text("service", { enum: ["google", "slack", "linear", "notion"] }).primaryKey(),
+  clientId: text("client_id").notNull(),
+  clientSecretEncrypted: text("client_secret_encrypted").notNull(),
+  createdAt: createdAt(),
+});
 
 // One row per started run, kept when the task is deleted so that limits and budgets cannot be reset.
 export const usageRecords = pgTable(

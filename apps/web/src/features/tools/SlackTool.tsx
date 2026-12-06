@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useAppState } from "@/lib/store";
 import { SlackAccess } from "./SlackAccess";
+import { SignInButton, useSignInOutcome } from "./SignInWindow";
 import { useSlack, type SlackChannel, type SlackState } from "./useSlack";
 
 /** Choose which channels employees may use, from what Slack lists. */
@@ -104,7 +105,8 @@ export function SlackTool() {
   const connected = connection?.connected;
   const people = state.employees.filter((e) => e.status !== "fired");
   const choosing = !!connected && canChange && (picking || connection!.channels.length === 0);
-  const form = (
+  const signedIn = useSignInOutcome("slack", "Slack");
+  const manual = (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
       <ol className="small muted" style={{ margin: 0, paddingInlineStart: 18 }}>
         <li>Create an app at api.slack.com/apps and add the bot permissions chat:write, channels:read, groups:read, channels:history and groups:history.</li>
@@ -122,6 +124,13 @@ export function SlackTool() {
       <p className="small faint" style={{ margin: 0 }}>The token is stored encrypted and is never shown again.</p>
     </form>
   );
+  // With sign-in set up on the server, the window is the main way and pasting a token is the second.
+  const form = connection?.signIn ? (
+    <div className="stack">
+      <SignInButton url={url} label="Slack" icon={<FaSlack aria-hidden />} busy={busy} run={run} />
+      <details><summary className="small muted" style={{ cursor: "pointer" }}>Or paste a token instead</summary><div style={{ marginTop: 12 }}>{manual}</div></details>
+    </div>
+  ) : manual;
 
   return (
     <div className="stack" style={{ maxWidth: 860, marginTop: 24 }}>
@@ -137,6 +146,7 @@ export function SlackTool() {
           )}
         </div>
         <p className="small muted" style={{ margin: 0 }}>One connection for the project. Admins choose the channels and which employees may use them. A message is posted only after an admin or owner approves it.</p>
+        {signedIn && <p className={signedIn.ok ? "small" : "error-text"} role="status" style={{ margin: 0 }}>{signedIn.text}</p>}
         {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
         {!connection && !error && <p className="muted small">Loading…</p>}
 

@@ -11,6 +11,8 @@ export interface LinearConnection {
   teams: LinearTeam[]; access: { employeeId: string; level: Exclude<LinearLevel, "none"> }[];
   /** Whether the server can store the key. */
   available: boolean;
+  /** Whether the server can open the service's own sign-in window. */
+  signIn: boolean;
 }
 
 /** The open project's Linear connection. Admins change it; everyone sees it, never the key. */

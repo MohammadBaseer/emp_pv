@@ -11,6 +11,8 @@ export interface NotionConnection {
   items: NotionItem[]; access: { employeeId: string; level: Exclude<NotionLevel, "none"> }[];
   /** Whether the server can store the token. */
   available: boolean;
+  /** Whether the server can open the service's own sign-in window. */
+  signIn: boolean;
 }
 
 /** The open project's Notion connection. Admins change it; everyone sees it, never the token. */
