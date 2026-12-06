@@ -35,4 +35,4 @@ Gmail, Notion and Linear tools; Slack sign-in with a window instead of a pasted 
 | #44 | Knowledge search box |
 | #45 | Web pages for employees |
 | #46–47 | This manual and its CI check |
-| Slack | Slack tool: read channels, draft messages, post after approval |
+| #48 | Slack tool: read channels, draft messages, post after approval |
