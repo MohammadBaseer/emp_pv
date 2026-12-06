@@ -22,6 +22,32 @@ function tinyPdf(text: string): Buffer {
   return Buffer.from(pdf);
 }
 
+// The services' own sign-in pages are pretended: the browser is sent straight back with a code.
+// A super admin enters the server's apps with Google, Slack, Linear and Notion; customers then sign in through them.
+async function enterSignInApps(page: import("@playwright/test").Page) {
+  await page.goto("/admin?tab=signin");
+  for (const service of ["google", "slack", "linear", "notion"]) {
+    const card = page.getByTestId(`sign-in-app-${service}`);
+    await card.getByRole("button", { name: "Set up" }).click();
+    await card.getByLabel("Client ID").fill(`${service}-id`);
+    await card.getByLabel("Client secret").fill(`${service}-secret`);
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(card).toContainText(`Client ID: ${service}-id`);
+  }
+  // The secrets are never shown again.
+  await expect(page.getByTestId("sign-in-apps")).not.toContainText("-secret");
+}
+
+async function pretendSignIns(page: import("@playwright/test").Page) {
+  for (const pattern of ["https://slack.com/oauth/**", "https://linear.app/oauth/**", "https://api.notion.com/v1/oauth/authorize**"]) {
+    await page.route(pattern, (route) => {
+      const sent = new URL(route.request().url());
+      const back = `${sent.searchParams.get("redirect_uri")}?code=good&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
+      return route.fulfill({ status: 302, headers: { location: back } });
+    });
+  }
+}
+
 test("a real workspace is created and its employees are saved in the database", async ({ page }) => {
   // A long journey: it passed 90 seconds on a busy machine.
   test.setTimeout(300_000);
@@ -372,12 +398,14 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.reload();
   await expect(page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" })).toBeChecked();
 
-  // Slack is connected by pasting a token; the employee drafts a message and it is posted only after approval.
+  // Slack is connected through its sign-in window (pretended here); the employee drafts a message and it is posted only after approval.
+  await enterSignInApps(page);
   await page.goto(`${base}/tools`);
+  await pretendSignIns(page);
   const slack = page.getByTestId("slack-tool");
-  await slack.getByLabel("Bot User OAuth Token").fill("xoxb-1111-2222-test");
-  await slack.getByRole("button", { name: "Connect Slack" }).click();
-  await expect(slack).toContainText("Acme");
+  await slack.getByRole("button", { name: "Sign in with Slack" }).click();
+  await expect(slack).toContainText("Acme", { timeout: 15_000 });
+  await expect(slack).toContainText("Slack connected.");
   await expect(slack.getByLabel("Bot User OAuth Token")).toHaveCount(0);
   await slack.getByRole("checkbox", { name: "#general" }).check();
   await slack.getByRole("checkbox", { name: "#leads" }).check();
@@ -412,6 +440,7 @@ test("a real workspace is created and its employees are saved in the database", 
   // Linear is connected by pasting a personal API key; the employee drafts an issue and it is created only after approval.
   await page.goto(`${base}/tools`);
   const linear = page.getByTestId("linear-tool");
+  await linear.getByText("Or paste a token instead").click();
   await linear.getByLabel("Personal API key").fill("lin_api_" + "x".repeat(30));
   await linear.getByRole("button", { name: "Connect Linear" }).click();
   await expect(linear).toContainText("Acme");
@@ -448,6 +477,7 @@ test("a real workspace is created and its employees are saved in the database", 
   // Notion is connected by pasting an integration token; the employee drafts a page and it is created only after approval.
   await page.goto(`${base}/tools`);
   const notion = page.getByTestId("notion-tool");
+  await notion.getByText("Or paste a token instead").click();
   await notion.getByLabel("Integration token").fill("ntn_" + "x".repeat(30));
   await notion.getByRole("button", { name: "Connect Notion" }).click();
   await expect(notion).toContainText("Acme");
@@ -483,7 +513,8 @@ test("a real workspace is created and its employees are saved in the database", 
 
   // Gmail is connected through Google's sign-in (pretended here); the employee drafts an email and it is sent only after approval.
   await page.goto(`${base}/tools`);
-  const gmail = page.getByTestId("gmail-tool");
+  const gmailTool = page.getByTestId("gmail-tool");
+  const gmail = page.getByTestId("gmail-access-Robin");
   await page.route("https://accounts.google.com/**", (route) => {
     const sent = new URL(route.request().url());
     const back = `${sent.searchParams.get("redirect_uri")}?code=good&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
@@ -491,13 +522,13 @@ test("a real workspace is created and its employees are saved in the database", 
   });
   await gmail.getByRole("button", { name: "Connect with Google" }).click();
   await expect(gmail).toContainText("ops@acme.test", { timeout: 15_000 });
-  await expect(gmail).toContainText("Gmail connected.");
-  await gmail.getByLabel(/Emails employees may read/).fill("label:support newer_than:7d");
+  await expect(gmailTool).toContainText("Gmail connected.");
+  await gmail.getByLabel(/Emails Robin may read/).fill("label:support newer_than:7d");
   await gmail.getByRole("button", { name: "Save search" }).click();
   await page.reload();
-  await expect(page.getByTestId("gmail-tool").getByLabel(/Emails employees may read/)).toHaveValue("label:support newer_than:7d");
+  await expect(page.getByTestId("gmail-access-Robin").getByLabel(/Emails Robin may read/)).toHaveValue("label:support newer_than:7d");
   await page.getByLabel("Gmail access for Robin").selectOption("send");
-  await expect(page.getByTestId("gmail-access-Robin")).toContainText("Reads recent emails and drafts emails");
+  await expect(page.getByTestId("gmail-access-Robin")).toContainText("reads and drafts emails");
   await page.goto(`${base}/employees`);
   await expect(page.getByRole("img", { name: "Gmail: read and draft emails" })).toBeVisible();
   await page.goto(`${base}/kanban`);
@@ -516,9 +547,9 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(email).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open in Gmail" })).toBeVisible();
   await page.goto(`${base}/tools`);
-  await page.getByTestId("gmail-tool").getByRole("button", { name: "Disconnect" }).click();
+  await page.getByTestId("gmail-access-Robin").getByRole("button", { name: "Disconnect" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
-  await expect(page.getByTestId("gmail-tool")).toContainText("Not connected");
+  await expect(page.getByTestId("gmail-access-Robin")).toContainText("No Gmail account");
 
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);

@@ -78,6 +78,7 @@ const app = createApp({
   slackFetch: async (input) => {
     const method = new URL(String(input)).pathname.split("/").pop();
     const answer = (data: object) => new Response(JSON.stringify({ ok: true, ...data }));
+    if (method === "oauth.v2.access") return answer({ access_token: "xoxb-1111-2222-e2e" });
     if (method === "auth.test") return answer({ team: "Acme", team_id: "T1", user_id: "UBOT" });
     if (method === "conversations.list") return answer({ channels: [{ id: "C0000001", name: "general" }, { id: "G0000003", name: "leads", is_private: true }] });
     if (method === "conversations.history") return answer({ messages: [{ ts: "1700000000.000", user: "U1", text: "Release is on Friday" }] });
@@ -85,7 +86,8 @@ const app = createApp({
     return answer({ permalink: "https://acme.slack.com/archives/C0000001/p1700000300000" });
   },
   // A pretend Linear workspace (Acme) with two teams: no request leaves the machine.
-  linearFetch: async (_input, init) => {
+  linearFetch: async (input, init) => {
+    if (String(input).endsWith("/oauth/token")) return new Response(JSON.stringify({ access_token: "lin_oauth_e2e" }));
     const { query } = JSON.parse(String(init?.body)) as { query: string };
     const answer = (data: object) => new Response(JSON.stringify({ data }));
     if (query.includes("viewer")) return answer({ viewer: { name: "Dana Reyes" }, organization: { id: "org-1", name: "Acme", urlKey: "acme" } });
@@ -97,6 +99,7 @@ const app = createApp({
   notionFetch: async (input) => {
     const path = new URL(String(input)).pathname.replace(/^\/v1\//, "");
     const answer = (data: object) => new Response(JSON.stringify(data));
+    if (path === "oauth/token") return answer({ access_token: "ntn_" + "e".repeat(30) });
     if (path === "users/me") return answer({ name: "Uswah", bot: { workspace_name: "Acme" } });
     if (path === "search") {
       return answer({ results: [
@@ -108,8 +111,7 @@ const app = createApp({
     if (path.startsWith("blocks/")) return answer({ results: [{ type: "paragraph", paragraph: { rich_text: [{ plain_text: "Refunds take 5 days." }] } }] });
     return answer({ results: [] });
   },
-  // Google sign-in is set up with made-up values, and a pretend Google (one Gmail account) answers: no request leaves the machine.
-  google: { clientId: "e2e-client.apps.test", clientSecret: "e2e-client-secret" },
+  // The apps with Google, Slack, Linear and Notion are entered by the browser test on the admin page; the pretend services answer.
   googleFetch: async (input) => {
     const url = new URL(String(input));
     const answer = (data: object) => new Response(JSON.stringify(data));

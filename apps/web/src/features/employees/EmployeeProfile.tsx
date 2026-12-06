@@ -289,7 +289,7 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
         {slack.connection?.connected && slack.connection.channels.length > 0 && <SlackAccess employee={e} slack={slack} />}
         {linear.connection?.connected && linear.connection.teams.length > 0 && <LinearAccess employee={e} linear={linear} />}
         {notion.connection?.connected && notion.connection.items.length > 0 && <NotionAccess employee={e} notion={notion} />}
-        {gmail.connection?.connected && <GmailAccess employee={e} gmail={gmail} />}
+        {gmail.connection?.available && <GmailAccess employee={e} gmail={gmail} />}
       </div>
       {github.connection && !github.connection.repo && <p className="small muted">GitHub is not connected. An admin connects it on the Tools page.</p>}
     </section>

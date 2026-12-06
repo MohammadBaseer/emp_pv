@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useAppState } from "@/lib/store";
 import { LinearAccess } from "./LinearAccess";
+import { SignInButton, useSignInOutcome } from "./SignInWindow";
 import { useLinear, type LinearTeam, type LinearState } from "./useLinear";
 
 /** Choose which teams employees may use, from what Linear lists. */
@@ -104,7 +105,8 @@ export function LinearTool() {
   const connected = connection?.connected;
   const people = state.employees.filter((e) => e.status !== "fired");
   const choosing = !!connected && canChange && (picking || connection!.teams.length === 0);
-  const form = (
+  const signedIn = useSignInOutcome("linear", "Linear");
+  const manual = (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
       <ol className="small muted" style={{ margin: 0, paddingInlineStart: 18 }}>
         <li>In Linear, open Settings, then Security & access, and create a personal API key. Issues are created as the person who owns the key, so a shared account for Uswah is best.</li>
@@ -122,6 +124,13 @@ export function LinearTool() {
       <p className="small faint" style={{ margin: 0 }}>The key is stored encrypted and is never shown again.</p>
     </form>
   );
+  // With sign-in set up on the server, the window is the main way and pasting a token is the second.
+  const form = connection?.signIn ? (
+    <div className="stack">
+      <SignInButton url={url} label="Linear" icon={<SiLinear aria-hidden />} busy={busy} run={run} />
+      <details><summary className="small muted" style={{ cursor: "pointer" }}>Or paste a token instead</summary><div style={{ marginTop: 12 }}>{manual}</div></details>
+    </div>
+  ) : manual;
 
   return (
     <div className="stack" style={{ maxWidth: 860, marginTop: 24 }}>
@@ -137,6 +146,7 @@ export function LinearTool() {
           )}
         </div>
         <p className="small muted" style={{ margin: 0 }}>One connection for the project. Admins choose the teams and which employees may use them. An issue is created only after an admin or owner approves it.</p>
+        {signedIn && <p className={signedIn.ok ? "small" : "error-text"} role="status" style={{ margin: 0 }}>{signedIn.text}</p>}
         {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
         {!connection && !error && <p className="muted small">Loading…</p>}
 

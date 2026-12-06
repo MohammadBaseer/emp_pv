@@ -9,6 +9,8 @@ import type { Vault } from "./github.js";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { recordInOrg } from "./org-log.js";
+import { oauthRoutes, postForm, type OAuthApp } from "./oauth.js";
+import type { createState } from "./github-app.js";
 import { ActionError, type Tx } from "./tools/types.js";
 
 const { aiEmployees, slackAccess: access, slackChannels: channels, slackConnections: connections, projects } = schema;
@@ -47,7 +49,10 @@ export interface SlackMessage {
   text: string;
 }
 
-export function createSlack(fetcher: typeof fetch = fetch) {
+/** The bot permissions the sign-in asks for. */
+const SCOPES = ["chat:write", "channels:read", "groups:read", "channels:history", "groups:history"];
+
+export function createSlack(fetcher: typeof fetch = fetch, getApp?: () => Promise<OAuthApp | undefined>) {
   async function call<T>(token: string, method: string, input: Record<string, string> | { json: unknown }): Promise<T> {
     const isJson = "json" in input;
     const url = `https://slack.com/api/${method}${isJson ? "" : `?${new URLSearchParams(input)}`}`;
@@ -69,6 +74,23 @@ export function createSlack(fetcher: typeof fetch = fetch) {
     return data as unknown as T;
   }
   return {
+    /** Whether the server has an app of its own, so that admins can sign in instead of pasting a token. */
+    oauth: {
+      service: "slack" as const,
+      configured: async () => !!(await getApp?.()),
+      authorizeUrl: async (state: string, redirectUri: string) => {
+        const app = (await getApp?.())!;
+        return `https://slack.com/oauth/v2/authorize?${new URLSearchParams({ client_id: app!.clientId, scope: SCOPES.join(","), redirect_uri: redirectUri, state })}`;
+      },
+      /** Trades the code for the workspace's bot token. */
+      async exchange(code: string, redirectUri: string) {
+        const app = (await getApp?.())!;
+        const { data } = await postForm(fetcher, "https://slack.com/api/oauth.v2.access", { code, client_id: app!.clientId, client_secret: app!.clientSecret, redirect_uri: redirectUri })
+          .catch(() => { throw new SlackError("Slack could not be reached or took too long", true); });
+        if (data.ok !== true || typeof data.access_token !== "string") throw new SlackError(`Slack did not complete the sign-in (${String(data.error ?? "unknown")})`);
+        return data.access_token;
+      },
+    },
     /** Which workspace and bot a token belongs to. */
     async identify(token: string) {
       const found = await call<{ team: string; team_id: string; user_id: string }>(token, "auth.test", { json: {} });
@@ -132,7 +154,7 @@ const channelBody = z.strictObject({ channels: z.array(z.string().regex(/^[CG][A
 const employeeBody = z.strictObject({ level: z.enum(["none", "read", "post"]) });
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
 
-export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack) {
+export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack, state: ReturnType<typeof createState> | undefined, webOrigin: string) {
   const router = Router();
   const path = "/orgs/:orgId/projects/:projectId/slack";
   const hasProject = async (orgId: string, projectId: string) =>
@@ -149,11 +171,24 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack) {
     }
   };
 
+  /** Stores a token the way pasting it does (the chosen channels stay). */
+  const connectWith = async (orgId: string, projectId: string, user: Parameters<typeof recordInOrg>[2], token: string) => {
+    const who = await slack.identify(token);
+    const values = { ...who, tokenEncrypted: vault!.seal(token, sealedFor(projectId)), status: "connected", checkedAt: new Date() };
+    await withOrg(db, orgId, async (tx) => {
+      await tx.insert(connections).values({ projectId, organizationId: orgId, ...values })
+        .onConflictDoUpdate({ target: connections.projectId, set: values });
+      await recordInOrg(tx, orgId, user, { action: "slack.connected", targetType: "project", targetId: projectId, details: { team: who.teamName } });
+    });
+    return who;
+  };
+  oauthRoutes(router, db, slack.oauth, { vault, state, urls: { web: webOrigin, api: webOrigin }, connect: async (orgId, projectId, user, token) => void (await connectWith(orgId, projectId, user, token)) });
+
   // Everyone in the project sees what is connected, never the token.
   router.get(path, requireRole(db, "viewer"), async (req, res) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    const state = await withOrg(db, orgId, async (tx) => {
+    const found = await withOrg(db, orgId, async (tx) => {
       const [row] = await tx.select({ teamName: connections.teamName, status: connections.status, checkedAt: connections.checkedAt, createdAt: connections.createdAt }).from(connections).where(own(orgId, projectId));
       const selected = await tx.select({ id: channels.channelId, name: channels.name, private: channels.private }).from(channels)
         .where(and(eq(channels.projectId, projectId), eq(channels.organizationId, orgId)));
@@ -161,7 +196,7 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack) {
         .where(and(eq(access.projectId, projectId), eq(access.organizationId, orgId)));
       return { connected: !!row, teamName: row?.teamName ?? null, status: row?.status ?? null, checkedAt: row?.checkedAt ?? null, connectedAt: row?.createdAt ?? null, channels: selected, access: allowed };
     });
-    res.json({ ...state, available: !!vault });
+    res.json({ ...found, available: !!vault, signIn: !!vault && !!state && await slack.oauth.configured() });
   });
 
   // Connects, or replaces the token of an existing connection (the chosen channels stay).
@@ -171,14 +206,8 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack) {
     if (!input) return;
     if (!vault) return sendError(res, 503, "not_configured", "The server cannot store secrets. Set BETTER_AUTH_SECRET.");
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    const who = await asked(res, slack.identify(input.token));
+    const who = await asked(res, connectWith(orgId, projectId, res.locals.user, input.token));
     if (!who) return;
-    const values = { ...who, tokenEncrypted: vault.seal(input.token, sealedFor(projectId)), status: "connected", checkedAt: new Date() };
-    await withOrg(db, orgId, async (tx) => {
-      await tx.insert(connections).values({ projectId, organizationId: orgId, ...values })
-        .onConflictDoUpdate({ target: connections.projectId, set: values });
-      await recordInOrg(tx, orgId, res.locals.user, { action: "slack.connected", targetType: "project", targetId: projectId, details: { team: who.teamName } });
-    });
     res.json({ connected: true, teamName: who.teamName });
   });
 

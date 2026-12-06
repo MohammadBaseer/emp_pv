@@ -9,6 +9,8 @@ import type { Vault } from "./github.js";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { recordInOrg } from "./org-log.js";
+import { oauthRoutes, postForm, type OAuthApp } from "./oauth.js";
+import type { createState } from "./github-app.js";
 import { ActionError, type Tx } from "./tools/types.js";
 
 const { aiEmployees, notionAccess: access, notionItems: items, notionConnections: connections, projects } = schema;
@@ -43,7 +45,7 @@ const MAX_BLOCKS = 50;
 type RichText = { plain_text?: string }[];
 const plain = (text: RichText | undefined) => (text ?? []).map((t) => t.plain_text ?? "").join("");
 
-export function createNotion(fetcher: typeof fetch = fetch) {
+export function createNotion(fetcher: typeof fetch = fetch, getApp?: () => Promise<OAuthApp | undefined>) {
   async function call<T>(token: string, path: string, method: "GET" | "POST", body?: unknown): Promise<T> {
     const res = await fetcher(`https://api.notion.com/v1/${path}`, {
       method,
@@ -65,6 +67,24 @@ export function createNotion(fetcher: typeof fetch = fetch) {
   const titleOf = (properties: Record<string, { type: string; title?: RichText }> | undefined) =>
     plain(Object.values(properties ?? {}).find((p) => p.type === "title")?.title) || "Untitled";
   return {
+    /** Whether the server has a public integration of its own, so that admins can sign in instead of pasting a token. */
+    oauth: {
+      service: "notion" as const,
+      configured: async () => !!(await getApp?.()),
+      authorizeUrl: async (state: string, redirectUri: string) => {
+        const app = (await getApp?.())!;
+        return `https://api.notion.com/v1/oauth/authorize?${new URLSearchParams({ client_id: app!.clientId, response_type: "code", owner: "user", redirect_uri: redirectUri, state })}`;
+      },
+      /** Trades the code for an access token; the person chose the pages to share in Notion's window. */
+      async exchange(code: string, redirectUri: string) {
+        const app = (await getApp?.())!;
+        const basic = Buffer.from(`${app!.clientId}:${app!.clientSecret}`).toString("base64");
+        const { data } = await postForm(fetcher, "https://api.notion.com/v1/oauth/token", { grant_type: "authorization_code", code, redirect_uri: redirectUri }, { authorization: `Basic ${basic}`, "notion-version": "2022-06-28" })
+          .catch(() => { throw new NotionError("Notion could not be reached or took too long", true); });
+        if (typeof data.access_token !== "string") throw new NotionError(`Notion did not complete the sign-in (${String(data.error ?? "unknown")})`);
+        return data.access_token;
+      },
+    },
     /** Which workspace and integration a token belongs to. */
     async identify(token: string) {
       const me = await call<{ name?: string; bot?: { workspace_name?: string } }>(token, "users/me", "GET");
@@ -144,7 +164,7 @@ const itemBody = z.strictObject({ items: z.array(z.uuid()).max(50) });
 const employeeBody = z.strictObject({ level: z.enum(["none", "read", "write"]) });
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
 
-export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion) {
+export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion, state: ReturnType<typeof createState> | undefined, webOrigin: string) {
   const router = Router();
   const path = "/orgs/:orgId/projects/:projectId/notion";
   const hasProject = async (orgId: string, projectId: string) =>
@@ -161,11 +181,24 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion) {
     }
   };
 
+  /** Stores a token the way pasting it does (the chosen items stay). */
+  const connectWith = async (orgId: string, projectId: string, user: Parameters<typeof recordInOrg>[2], token: string) => {
+    const who = await notion.identify(token);
+    const values = { ...who, tokenEncrypted: vault!.seal(token, sealedFor(projectId)), status: "connected", checkedAt: new Date() };
+    await withOrg(db, orgId, async (tx) => {
+      await tx.insert(connections).values({ projectId, organizationId: orgId, ...values })
+        .onConflictDoUpdate({ target: connections.projectId, set: values });
+      await recordInOrg(tx, orgId, user, { action: "notion.connected", targetType: "project", targetId: projectId, details: { workspace: who.workspaceName } });
+    });
+    return who;
+  };
+  oauthRoutes(router, db, notion.oauth, { vault, state, urls: { web: webOrigin, api: webOrigin }, connect: async (orgId, projectId, user, token) => void (await connectWith(orgId, projectId, user, token)) });
+
   // Everyone in the project sees what is connected, never the token.
   router.get(path, requireRole(db, "viewer"), async (req, res) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    const state = await withOrg(db, orgId, async (tx) => {
+    const found = await withOrg(db, orgId, async (tx) => {
       const [row] = await tx.select({ workspaceName: connections.workspaceName, botName: connections.botName, status: connections.status, checkedAt: connections.checkedAt, createdAt: connections.createdAt }).from(connections).where(own(orgId, projectId));
       const selected = await tx.select({ id: items.itemId, kind: items.kind, title: items.title }).from(items)
         .where(and(eq(items.projectId, projectId), eq(items.organizationId, orgId)));
@@ -173,7 +206,7 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion) {
         .where(and(eq(access.projectId, projectId), eq(access.organizationId, orgId)));
       return { connected: !!row, workspaceName: row?.workspaceName ?? null, botName: row?.botName ?? null, status: row?.status ?? null, checkedAt: row?.checkedAt ?? null, connectedAt: row?.createdAt ?? null, items: selected, access: allowed };
     });
-    res.json({ ...state, available: !!vault });
+    res.json({ ...found, available: !!vault, signIn: !!vault && !!state && await notion.oauth.configured() });
   });
 
   // Connects, or replaces the token of an existing connection (the chosen items stay).
@@ -183,14 +216,8 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion) {
     if (!input) return;
     if (!vault) return sendError(res, 503, "not_configured", "The server cannot store secrets. Set BETTER_AUTH_SECRET.");
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    const who = await asked(res, notion.identify(input.token));
+    const who = await asked(res, connectWith(orgId, projectId, res.locals.user, input.token));
     if (!who) return;
-    const values = { ...who, tokenEncrypted: vault.seal(input.token, sealedFor(projectId)), status: "connected", checkedAt: new Date() };
-    await withOrg(db, orgId, async (tx) => {
-      await tx.insert(connections).values({ projectId, organizationId: orgId, ...values })
-        .onConflictDoUpdate({ target: connections.projectId, set: values });
-      await recordInOrg(tx, orgId, res.locals.user, { action: "notion.connected", targetType: "project", targetId: projectId, details: { workspace: who.workspaceName } });
-    });
     res.json({ connected: true, workspaceName: who.workspaceName });
   });
 

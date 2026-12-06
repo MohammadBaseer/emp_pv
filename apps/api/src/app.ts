@@ -22,12 +22,14 @@ import { githubCodeTool } from "./tools/github-code.js";
 import { githubIssueTool } from "./tools/github-issue.js";
 import { slackTool } from "./tools/slack.js";
 import { createSlack, slackRoutes } from "./slack.js";
+import type { OAuthApp } from "./oauth.js";
 import { linearTool } from "./tools/linear.js";
 import { createLinear, linearRoutes } from "./linear.js";
 import { notionTool } from "./tools/notion.js";
 import { createNotion, notionRoutes } from "./notion.js";
 import { gmailTool } from "./tools/gmail.js";
-import { createGmail, gmailRoutes, type GoogleConfig } from "./gmail.js";
+import { createGmail, gmailRoutes } from "./gmail.js";
+import { createOAuthApps, oauthAppRoutes, type OAuthService } from "./oauth-apps.js";
 import { webPagesTool } from "./tools/web-pages.js";
 import { memoryTool } from "./tools/memory.js";
 import { createToolRegistry } from "./tools/registry.js";
@@ -58,14 +60,14 @@ export interface AppOptions {
   /** Agent runs each organization may start per UTC day. */
   dailyRunLimit?: number;
   retryDelaysMs?: number[];
+  /** For tests: the apps with Google, Slack, Linear and Notion. Normally a super admin enters them on the admin page (stored in the database). */
+  oauthApps?: Partial<Record<OAuthService, OAuthApp>>;
   /** Replaces fetch for Slack, so that tests and the browser tests do not reach slack.com. */
   slackFetch?: typeof fetch;
   /** Replaces fetch for Linear, for the same reason. */
   linearFetch?: typeof fetch;
   /** Replaces fetch for Notion, for the same reason. */
   notionFetch?: typeof fetch;
-  /** Google sign-in for Gmail; without it Gmail cannot be connected. */
-  google?: GoogleConfig;
   /** Replaces fetch for Google, for the same reason. */
   googleFetch?: typeof fetch;
   /** Search by meaning for documents and notes; without it, search uses words only. */
@@ -99,7 +101,7 @@ export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, notionFetch, google, googleFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
+  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, notionFetch, oauthApps, googleFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -154,10 +156,11 @@ export function createApp({
     const vault = secret ? createVault(secret) : undefined;
     const provider = appProvider(db, vault, github, githubFetch, secret ? githubApp : undefined);
     const state = secret ? createState(secret) : undefined;
-    const slack = createSlack(slackFetch);
-    const linear = createLinear(linearFetch);
-    const notion = createNotion(notionFetch);
-    const gmail = createGmail(google, googleFetch);
+    const apps = createOAuthApps(db, vault, oauthApps);
+    const slack = createSlack(slackFetch, apps.lookup("slack"));
+    const linear = createLinear(linearFetch, apps.lookup("linear"));
+    const notion = createNotion(notionFetch, apps.lookup("notion"));
+    const gmail = createGmail(apps.lookup("google"), googleFetch);
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
     const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault })]);
     // The server calls start() on this; without that it only works when woken by a new run.
@@ -166,11 +169,12 @@ export function createApp({
     api.use(runRoutes(db, tools, llm, dailyRunLimit, worker, embedder));
     api.use(chatRoutes(db, llm, dailyRunLimit, embedder));
     api.use(githubRoutes(db, provider));
-    api.use(slackRoutes(db, vault, slack));
-    api.use(linearRoutes(db, vault, linear));
-    api.use(notionRoutes(db, vault, notion));
+    api.use(slackRoutes(db, vault, slack, state, webOrigin));
+    api.use(linearRoutes(db, vault, linear, state, webOrigin));
+    api.use(notionRoutes(db, vault, notion, state, webOrigin));
     api.use(gmailRoutes(db, vault, gmail, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
+    api.use(oauthAppRoutes(db, vault, platform, apps, webOrigin));
     api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));
     api.use(approvalRoutes(db, tools, approvalTiming));
     api.use(usageRoutes(db, dailyRunLimit));
@@ -183,7 +187,7 @@ export function createApp({
       signupMode, dailyRunLimit, model: llm?.model ?? null, email: !!mailer, githubReady: async () => !!(await provider()),
     }));
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
-    app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin|github|google)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
+    app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin|github|google|slack|linear|notion)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
   }
   app.use((_req, res) => {
     res.status(404).json({ error: { code: "not_found", message: "Route not found", requestId: res.locals.requestId } });

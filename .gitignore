@@ -26,4 +26,4 @@ playwright/.cache/
 *.pem
 
 # User manual (separate project)
-uswah-docs/
+uswah-docs

@@ -87,7 +87,7 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                 const allTools = state.grants.filter((g) => g.employeeId === e.id).map((g) => state.integrations.find((i) => i.id === g.integrationId)!);
                 const shown = e.status === "fired" ? allTools : tools;
                 const level = e.status === "fired" ? undefined : github?.access.find((a) => a.employeeId === e.id)?.level;
-                const gmailLevel = e.status === "fired" ? undefined : gmail?.access.find((a) => a.employeeId === e.id)?.level;
+                const gmailLevel = e.status === "fired" ? undefined : gmail?.accounts.find((a) => a.employeeId === e.id && a.status === "connected")?.level;
                 const notionLevel = e.status === "fired" ? undefined : notion?.access.find((a) => a.employeeId === e.id)?.level;
                 const linearLevel = e.status === "fired" ? undefined : linear?.access.find((a) => a.employeeId === e.id)?.level;
                 const slackLevel = e.status === "fired" ? undefined : slack?.access.find((a) => a.employeeId === e.id)?.level;

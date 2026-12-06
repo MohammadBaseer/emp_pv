@@ -1,4 +1,4 @@
-// Outside Uswah: the project's Gmail. With "read" an employee sees the latest messages that match the search an
+// Outside Uswah: the employee's own Gmail account. With "read" it sees the latest messages that match the search an
 // admin set; with "send" it may also draft an email, which is sent only after an admin or owner approves it.
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
@@ -24,7 +24,7 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
   return {
     definition: {
       name: NAME,
-      description: "Draft one email from the project's Gmail account. A person reviews it; it is sent only if they approve.",
+      description: "Draft one email from the employee's own Gmail account. A person reviews it; it is sent only if they approve.",
       parameters: {
         type: "object",
         properties: { to: { type: "string", description: "One email address" }, subject: { type: "string" }, body: { type: "string", description: "Plain text" } },
@@ -40,8 +40,8 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
         // The level only: no address, search or token is saved with the run.
         settings: { level: linked.level },
         instruction: linked.level === "send"
-          ? `You may read the project's recent emails (${linked.email}) and draft an email with the propose_email tool. A person decides whether it is sent.`
-          : `You may read the project's recent emails (${linked.email}). You cannot send or change anything.`,
+          ? `You may read your recent emails (${linked.email}) and draft an email with the propose_email tool. A person decides whether it is sent.`
+          : `You may read your recent emails (${linked.email}). You cannot send or change anything.`,
       };
     },
     callable: (settings) => settings.level === "send",
@@ -49,7 +49,7 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
       // Access may have changed since the run was queued.
       const found = await withOrg(db, orgId, async (tx) => {
         const linked = await employeeGmail(tx, orgId, employeeId);
-        const refresh = linked && vault ? await gmailRefreshToken(tx, vault, orgId, linked.projectId) : undefined;
+        const refresh = linked && vault ? await gmailRefreshToken(tx, vault, orgId, employeeId) : undefined;
         return linked && refresh ? { linked, refresh } : undefined;
       });
       if (!found) return undefined;
@@ -82,7 +82,7 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
       // Access may have been switched off since the draft was written.
       const linked = await employeeGmail(tx, approval.organizationId, approval.employeeId);
       if (!linked || linked.level !== "send") return conflict("This employee can no longer send email. Allow it again, or reject this request");
-      const refresh = vault ? await gmailRefreshToken(tx, vault, approval.organizationId, linked.projectId) : undefined;
+      const refresh = vault ? await gmailRefreshToken(tx, vault, approval.organizationId, approval.employeeId) : undefined;
       if (!refresh) return conflict("Gmail is not connected any more. Connect it again, or reject this request");
       return {
         service: "gmail",
