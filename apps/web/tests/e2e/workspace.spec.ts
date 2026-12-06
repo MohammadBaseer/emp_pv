@@ -409,6 +409,42 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
   await expect(slack).toContainText("Not connected");
 
+  // Linear is connected by pasting a personal API key; the employee drafts an issue and it is created only after approval.
+  await page.goto(`${base}/tools`);
+  const linear = page.getByTestId("linear-tool");
+  await linear.getByLabel("Personal API key").fill("lin_api_" + "x".repeat(30));
+  await linear.getByRole("button", { name: "Connect Linear" }).click();
+  await expect(linear).toContainText("Acme");
+  await expect(linear.getByLabel("Personal API key")).toHaveCount(0);
+  await linear.getByRole("checkbox", { name: "ENG" }).check();
+  await linear.getByRole("button", { name: "Save teams" }).click();
+  await expect(page.getByTestId("linear-team-ENG")).toContainText("Engineering");
+  await page.getByLabel("Linear access for Robin").selectOption("write");
+  await expect(page.getByTestId("linear-access-Robin")).toContainText("Reads open issues and drafts issues in ENG");
+  await page.reload();
+  await expect(page.getByLabel("Linear access for Robin")).toHaveValue("write");
+  await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "Linear: read and draft issues" })).toBeVisible();
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Plan the sprint");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Plan the sprint").click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  const issue = page.getByTestId("approval-card");
+  await expect(issue).toContainText("Create a Linear issue in ENG: Plan the sprint");
+  await issue.getByLabel(/Issue description/).fill("List the work for next week. (edited)");
+  await issue.getByRole("button", { name: "Approve edited" }).click();
+  await expect(issue).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open in Linear" })).toBeVisible();
+  await page.goto(`${base}/tools`);
+  await linear.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(linear).toContainText("Not connected");
+
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);
   const trigger = page.getByRole("button", { name: /^Switch project/ });

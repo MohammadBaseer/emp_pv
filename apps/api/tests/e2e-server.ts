@@ -84,6 +84,15 @@ const app = createApp({
     if (method === "chat.postMessage") return answer({ ts: "1700000300.000", channel: "C0000001" });
     return answer({ permalink: "https://acme.slack.com/archives/C0000001/p1700000300000" });
   },
+  // A pretend Linear workspace (Acme) with two teams: no request leaves the machine.
+  linearFetch: async (_input, init) => {
+    const { query } = JSON.parse(String(init?.body)) as { query: string };
+    const answer = (data: object) => new Response(JSON.stringify({ data }));
+    if (query.includes("viewer")) return answer({ viewer: { name: "Dana Reyes" }, organization: { id: "org-1", name: "Acme", urlKey: "acme" } });
+    if (query.includes("teams(first")) return answer({ teams: { nodes: [{ id: "team-eng-0001", key: "ENG", name: "Engineering" }, { id: "team-ops-0002", key: "OPS", name: "Operations" }] } });
+    if (query.includes("issueCreate")) return answer({ issueCreate: { success: true, issue: { url: "https://linear.app/acme/issue/ENG-7/plan-the-sprint" } } });
+    return answer({ team: { issues: { nodes: [{ identifier: "ENG-1", title: "Fix login", state: { name: "Todo" }, assignee: null }] } } });
+  },
   llm: { model: "fake", generate: async ({ prompt }) => {
     // Slow enough for the browser test to see the employee working.
     await new Promise((resolve) => setTimeout(resolve, 6000));
@@ -99,6 +108,9 @@ const app = createApp({
     }
     if (prompt.startsWith("Task: Announce the launch")) {
       return { text: "", toolCalls: [{ name: "propose_slack_message", args: { channel: "general", text: "The beta is live. Thank you all!" } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Plan the sprint")) {
+      return { text: "", toolCalls: [{ name: "propose_linear_issue", args: { team: "ENG", title: "Plan the sprint", description: "List the work for next week." } }], inputTokens: 1, outputTokens: 1 };
     }
     if (prompt.startsWith("Task: Update the readme")) {
       const call = prompt.includes("Result of github_read_file")

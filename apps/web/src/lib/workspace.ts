@@ -78,7 +78,7 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
 
 interface Subtask { title: string; description?: string }
 interface Note { content: string; type: MemoryType }
-interface Proposal { automatic?: boolean; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string } }
+interface Proposal { automatic?: boolean; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string }; linear?: { team: string; title: string; description: string } }
 interface ApiApproval {
   id: string; taskId: string; runId: string; employeeId: string; action: string; summary: string;
   payload: Proposal; editedPayload: Proposal | null; resultUrl: string | null;
@@ -94,15 +94,16 @@ const suggested = new Map<ID, Note[]>();
 async function fetchApprovals(orgId: string, projectId: string): Promise<Approval[]> {
   const { data } = await api<{ data: ApiApproval[] }>(`/orgs/${orgId}/projects/${projectId}/approvals`);
   return data.map((a) => {
-    const { subtasks = [], issue, pull, slack, memories: notes } = a.editedPayload ?? a.payload;
+    const { subtasks = [], issue, pull, slack, linear, memories: notes } = a.editedPayload ?? a.payload;
     proposed.set(a.id, subtasks);
     if (notes) suggested.set(a.id, notes);
     return {
       id: a.id, taskId: a.taskId, runId: a.runId, employeeId: a.employeeId, integrationId: "", toolName: a.action, summary: a.summary,
       // One title or note per line; this is what the person can edit.
-      payload: issue ? issue.body : pull ? pull.body : slack ? slack.text : notes ? notes.map((n) => n.content).join("\n") : subtasks.map((s) => s.title).join("\n"),
+      payload: issue ? issue.body : pull ? pull.body : linear ? linear.description : slack ? slack.text : notes ? notes.map((n) => n.content).join("\n") : subtasks.map((s) => s.title).join("\n"),
       issue: issue && { repo: issue.repo, title: issue.title },
       slack: slack && { channel: slack.channel },
+      linear: linear && { team: linear.team, title: linear.title },
       pull: pull && { repo: pull.repo, base: pull.base, title: pull.title, files: pull.files }, resultUrl: a.resultUrl ?? undefined,
       canDecide: a.canDecide,
       status: a.status === "edited_approved" ? "approved" : a.status, automatic: a.payload.automatic,
@@ -459,12 +460,12 @@ export const agent = {
 };
 
 /** Decisions on what employees ask to do. A string edit is one subtask title per line. */
-export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string }, kind: "issue" | "pull" | "memory" | "slack" = "issue") {
+export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string }, kind: "issue" | "pull" | "memory" | "slack" | "linear" = "issue") {
   if (!current) return actions.decideApproval(approvalId, decision === "approve" ? "approved" : "rejected", edited as string | undefined);
   const { orgId } = current;
   const before = proposedSubtasks(approvalId);
   // A Slack message has only its text to edit.
-  const text = kind === "slack" && typeof edited === "string" ? { slack: { text: edited } } : typeof edited === "object" ? { [kind]: edited } : {};
+  const text = kind === "slack" && typeof edited === "string" ? { slack: { text: edited } } : typeof edited === "object" ? (kind === "linear" ? { linear: { title: edited.title, description: edited.body } } : { [kind]: edited }) : {};
   const lines = typeof edited === "string" && kind !== "slack" ? edited.split("\n").map((line) => line.trim()).filter(Boolean) : undefined;
   const notes = suggested.get(approvalId) ?? [];
   const change = !lines ? {}
