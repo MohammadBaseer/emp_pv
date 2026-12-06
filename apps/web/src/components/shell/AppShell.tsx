@@ -15,7 +15,7 @@ import { api, type Me } from "@/lib/api";
 import { signOut } from "@/lib/auth";
 import { ConfirmEmail } from "./ConfirmEmail";
 import { ProjectSwitcher } from "./ProjectSwitcher";
-import { isDemo } from "@/lib/workspace";
+import { isDemo, setKillSwitch } from "@/lib/workspace";
 import { routes } from "@/lib/routes";
 import { pendingApprovals } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
@@ -32,13 +32,26 @@ export function AppShell({ projectId, children }: { projectId: string; children:
   const [confirmReset, setConfirmReset] = useState(false);
   const [platformAdmin, setPlatformAdmin] = useState(false);
   const [suspended, setSuspended] = useState<string[]>([]);
+  const [managed, setManaged] = useState<string[]>([]);
   useEffect(() => {
     api<Me>("/me").then((me) => {
       setPlatformAdmin(me.isPlatformAdmin === true);
       setSuspended(me.organizations.filter((o) => o.status !== "active").map((o) => o.id));
+      setManaged(me.organizations.filter((o) => o.role === "owner" || o.role === "admin").map((o) => o.id));
     }, () => setPlatformAdmin(false));
   }, [projectId]);
   const isSuspended = state.project.workspaces?.some((w) => suspended.includes(w.id) && w.projects.some((p) => p.id === projectId));
+  // Only owners and admins may use the kill switch; in the demo anyone may.
+  const mayStop = isDemo(projectId) || !!state.project.workspaces?.some((w) => managed.includes(w.id) && w.projects.some((p) => p.id === projectId));
+  const toggleKillSwitch = async () => {
+    const on = !state.killSwitch;
+    try {
+      await setKillSwitch(on);
+      toast(on ? "All employees stopped" : "Employees can work again");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
   const approvals = pendingApprovals(state).length;
   const unread = state.notifications.filter((n) => !n.read).length;
 
@@ -101,9 +114,11 @@ export function AppShell({ projectId, children }: { projectId: string; children:
               <button role="menuitem" onClick={() => { actions.markNotificationsRead(); setMenuOpen(false); }}>
                 <LuBell size={16} /> Mark {unread} notifications read
               </button>
-              <button role="menuitem" onClick={() => { setMenuOpen(false); actions.setKillSwitch(!state.killSwitch); toast(state.killSwitch ? "Employees can work again" : "All employees stopped"); }}>
-                <LuOctagonX size={16} /> {state.killSwitch ? "Turn kill switch off" : "Stop all employees"}
-              </button>
+              {mayStop && (
+                <button role="menuitem" onClick={() => { setMenuOpen(false); void toggleKillSwitch(); }}>
+                  <LuOctagonX size={16} /> {state.killSwitch ? "Turn kill switch off" : "Stop all employees"}
+                </button>
+              )}
               {platformAdmin && (
                 <button role="menuitem" onClick={() => { setMenuOpen(false); router.push(routes.admin()); }}>
                   <LuBuilding2 size={16} /> Platform admin
@@ -143,7 +158,7 @@ export function AppShell({ projectId, children }: { projectId: string; children:
           {state.killSwitch && (
             <div className="killswitch-banner" role="alert">
               <LuOctagonX /> All AI employees are stopped. No runs will start until you turn the kill switch off.
-              <button className="btn btn-sm btn-secondary" style={{ marginLeft: "auto" }} onClick={() => actions.setKillSwitch(false)}>Turn off</button>
+              {mayStop && <button className="btn btn-sm btn-secondary" style={{ marginLeft: "auto" }} onClick={() => void toggleKillSwitch()}>Turn off</button>}
             </div>
           )}
           {!isDemo(state.project.id) && <ConfirmEmail />}

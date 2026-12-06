@@ -60,6 +60,8 @@ export const projects = pgTable(
     briefMd: text("brief_md"),
     teamLabel: text("team_label").notNull().default("Your team"),
     archivedAt: timestamptz("archived_at"),
+    /** Set = the kill switch is on: no AI employee works in this project. */
+    stoppedAt: timestamptz("stopped_at"),
     // Model for agent runs; null = the server's default.
     llmModel: text("llm_model"),
     // A counter rather than max()+1, so numbers of deleted tasks are not reused.

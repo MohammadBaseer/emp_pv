@@ -62,9 +62,10 @@ export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number) 
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
         const [found] = await tx.select().from(aiEmployees).where(employee(orgId, id));
         if (!found) return { refuse: () => notFound(res) };
-        const [project] = await tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt }).from(projects)
+        const [project] = await tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt }).from(projects)
           .where(and(eq(projects.id, found.projectId), eq(projects.organizationId, orgId)));
         if (project?.archivedAt) return { refuse: () => conflict(res, "This project is archived. Restore it first.") };
+        if (project?.stoppedAt) return { refuse: () => conflict(res, "The kill switch is on: no AI employee works in this project until an owner or admin turns it off") };
         if (found.status !== "active") return { refuse: () => conflict(res, `${found.name} is not active`) };
         const [job] = found.jobDescriptionId
           ? await tx.select().from(versions).where(and(eq(versions.jobDescriptionId, found.jobDescriptionId), eq(versions.status, "approved")))

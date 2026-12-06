@@ -85,8 +85,9 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
       // The row lock stops two requests from starting two runs.
       const [task] = await tx.select().from(tasks).where(ownTask(orgId, taskId)).for("update");
       if (!task) return () => notFound(res);
-      const [project] = await tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt }).from(projects).where(eq(projects.id, task.projectId));
+      const [project] = await tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt }).from(projects).where(eq(projects.id, task.projectId));
       if (project?.archivedAt) return conflict(res, "This project is archived. Restore it first.");
+      if (project?.stoppedAt) return conflict(res, "The kill switch is on: no AI employee works in this project until an owner or admin turns it off");
       if (task.status === "done" || (task.status === "needs_review" && !options.continue)) return conflict(res, "Review or reopen the task first");
       if (options.continue) {
         const [latest] = await tx.select({ id: taskRuns.id }).from(taskRuns)

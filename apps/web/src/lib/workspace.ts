@@ -7,7 +7,7 @@ import type { HireInput, TaskInput } from "./store/actions";
 import type { AppState, Approval, Autonomy, Employee, ID, JDStatus, JobDescription, Memory, MemoryType, Priority, Task, TaskStatus } from "./types";
 
 export interface Org { id: string; name: string; role: string }
-export interface ApiProject { id: string; name: string; key: string; archivedAt: string | null }
+export interface ApiProject { id: string; name: string; key: string; archivedAt: string | null; stoppedAt: string | null }
 interface Me { name: string; email: string; organizations: Org[] }
 interface ApiVersion { id: string; version: number; contentMd: string; status: JDStatus; createdAt: string; approvedBy: string | null; approvedAt: string | null }
 interface ApiEmployee {
@@ -164,7 +164,7 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
       })) },
     user: { name: me.name, email: me.email },
     employees, jobDescriptions, integrations: [], grants: [], memories: [], conversations: [], tasks,
-    approvals, activities: [], feedback: [], knowledge: [], notifications: [], killSwitch: false,
+    approvals, activities: [], feedback: [], knowledge: [], notifications: [], killSwitch: !!project.stoppedAt,
   };
   current = { orgId: project.org.id, projectId: project.id };
   appStore.replace(empty);
@@ -332,6 +332,14 @@ const taskUrl = (taskId: ID) => `/orgs/${current!.orgId}/tasks/${taskId}`;
 type TaskPatch = Parameters<typeof actions.updateTask>[1];
 
 /** Task operations: simulated in the demo, saved through the API for real workspaces. */
+/** Stops or releases every AI employee of the open project. */
+export async function setKillSwitch(on: boolean) {
+  if (!current) return actions.setKillSwitch(on);
+  const { orgId, projectId } = current;
+  await saved(() => api(`/orgs/${orgId}/projects/${projectId}/kill-switch`, "POST", { paused: on }));
+  appStore.mutate((s) => { s.killSwitch = on; });
+}
+
 export const board = {
   async create(input: TaskInput) {
     if (!current) return actions.createTask(input);
