@@ -131,7 +131,7 @@ export function ProjectDocuments() {
       {error && <p role="alert" style={{ color: "var(--danger)" }}>{error}</p>}
       <p className="small muted">
         Do not add passwords or keys: the text is sent to the AI model. From a PDF only the text is kept: check it before saving. A web page is read once, now; it is not updated later.
-        {limits && rows && ` ${used.toLocaleString("en")} of ${limits.projectChars.toLocaleString("en")} characters used. More text makes each run cost more.`}
+        {limits && rows && ` ${used.toLocaleString("en")} of ${limits.projectChars.toLocaleString("en")} characters used. A run is given all of it while it is short, and the parts that match its task when it is long.`}
       </p>
       <div className="card">
         {!rows ? !error && <p className="muted" style={{ padding: 16 }}>Loading…</p>
