@@ -27,7 +27,7 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: "pnpm --filter @crew/api exec tsx tests/e2e-server.ts",
+          command: "pnpm --filter @uswah/api exec tsx tests/e2e-server.ts",
           url: `http://localhost:${API_PORT}/api/v1/health`,
           reuseExistingServer: false,
           env: {

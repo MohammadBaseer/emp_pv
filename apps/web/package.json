@@ -1,5 +1,5 @@
 {
-  "name": "@crew/web",
+  "name": "@uswah/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -26,7 +26,7 @@
     "@types/react-dom": "^19.2.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
-    "@crew/api": "workspace:*"
+    "@uswah/api": "workspace:*"
   },
   "engines": {
     "node": ">=20.9"

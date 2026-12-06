@@ -1,6 +1,6 @@
 // What every tool an AI employee can use must provide. Runs, the worker and approvals only know this
 // shape, so a new tool is one new module and one line in app.ts.
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import type { Tool, ToolCall } from "../llm.js";

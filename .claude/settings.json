@@ -9,8 +9,8 @@
     "ask": [
       "Bash(git push:*)",
       "PowerShell(git push:*)",
-      "Bash(pnpm --filter @crew/db run db:migrate:*)",
-      "PowerShell(pnpm --filter @crew/db run db:migrate:*)"
+      "Bash(pnpm --filter @uswah/db run db:migrate:*)",
+      "PowerShell(pnpm --filter @uswah/db run db:migrate:*)"
     ]
   },
   "hooks": {

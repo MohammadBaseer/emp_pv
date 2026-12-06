@@ -1,7 +1,7 @@
 // A project's activity feed: what its employees and people did. Read from the records that already
 // exist, so there is no table of its own: what is deleted leaves the feed, and card moves other than
 // to Done are not recorded anywhere.
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, eq, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { Router } from "express";

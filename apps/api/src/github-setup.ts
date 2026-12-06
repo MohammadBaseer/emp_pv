@@ -2,7 +2,7 @@
 // admin confirms on github.com, GitHub hands the keys back to the API, and they are stored encrypted.
 // https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest
 import { randomBytes } from "node:crypto";
-import { schema } from "@crew/db";
+import { schema } from "@uswah/db";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { createGitHubApp, type createState, type GitHubApp, type GitHubAppConfig } from "./github-app.js";
@@ -89,7 +89,7 @@ export function githubSetupRoutes(db: Db, options: {
     if (!vault || !from || from.orgId || from.userId !== res.locals.user.id || !(await allowed(res)) || !code) return back("invalid");
     const answer = await fetcher(`https://api.github.com/app-manifests/${code}/conversions`, {
       method: "POST",
-      headers: { accept: "application/vnd.github+json", "user-agent": "crew-app", "x-github-api-version": "2022-11-28" },
+      headers: { accept: "application/vnd.github+json", "user-agent": "uswah-app", "x-github-api-version": "2022-11-28" },
       signal: AbortSignal.timeout(20_000),
       redirect: "error",
     }).then(async (r) => (r.ok ? await r.json() : null)).catch(() => null);

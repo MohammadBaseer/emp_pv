@@ -23,7 +23,7 @@ Tests:
 ```bash
 pnpm run typecheck
 pnpm run test:unit    # store, agent simulation, markdown, formatting (node:test via tsx)
-pnpm --filter @crew/web exec playwright install chromium
+pnpm --filter @uswah/web exec playwright install chromium
 pnpm run test:e2e     # builds, starts Next.js, runs the Playwright suite
 ```
 
@@ -31,14 +31,14 @@ The frontend has two modes. `/p/northstar` is a **local demo** (seeded data, sim
 
 ## Evals
 
-`pnpm --filter @crew/api run eval` asks the real model (needs `GEMINI_API_KEY`) to do 8 small tasks and reports which went wrong. Name cases to run only those. It uses an in-memory database, so your data is not touched, but it does use your API quota. Cases are in `apps/api/evals/cases.ts`.
+`pnpm --filter @uswah/api run eval` asks the real model (needs `GEMINI_API_KEY`) to do 8 small tasks and reports which went wrong. Name cases to run only those. It uses an in-memory database, so your data is not touched, but it does use your API quota. Cases are in `apps/api/evals/cases.ts`.
 
 ## Database
 
 PostgreSQL, accessed with Drizzle ([`packages/db`](packages/db)). Tables so far are listed in [docs/09](docs/09-database-schema.md); tenant tables have row-level security.
 
 1. Fill in `apps/api/.env` (see `apps/api/.env.example`).
-2. Apply migrations: `pnpm --filter @crew/db run db:migrate`
+2. Apply migrations: `pnpm --filter @uswah/db run db:migrate`
 
 Run migrations with an owner account. The application must connect with a separate account that has neither `SUPERUSER` nor `BYPASSRLS`, otherwise row-level security does not apply.
 
@@ -48,7 +48,7 @@ Tests (`pnpm test:unit`) use an in-process Postgres and need no server.
 
 The API uses Better Auth with email and password (`/api/auth/*`, and `/api/v1/me`). Set `BETTER_AUTH_SECRET` in `apps/api/.env` to a long random value, apply migrations, then run `pnpm dev:api`. Email verification, password reset, Google sign-in and 2FA are not set up yet.
 
-To create a first account, set `SEED_USER_*` in `apps/api/.env` and run `pnpm --filter @crew/api run seed:user`.
+To create a first account, set `SEED_USER_*` in `apps/api/.env` and run `pnpm --filter @uswah/api run seed:user`.
 
 **Access is invite-only by default** (`SIGNUP_MODE=invite_only`). Add your email to `PLATFORM_ADMIN_EMAILS` to use `/admin`. There you invite a person by email to start their own organization (they name it and become its owner), or create a customer's organization yourself and invite its owner. You can also add other platform admins and read the admin audit log. Owners then invite their team from **Members**, where roles are changed and people removed; **Projects** renames, archives and restores projects, and **Organization** shows an overview, the history of changes and the organization's name. Invitations are emailed through Gmail when `EMAIL_USER` and `EMAIL_PASS` are set; the link is always shown too. Set `SIGNUP_MODE=open` to allow public sign-up at `/signup` (planned once billing and limits exist). See [docs/17](docs/17-admin-controls-and-access.md).
 

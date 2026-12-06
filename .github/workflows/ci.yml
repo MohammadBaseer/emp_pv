@@ -31,7 +31,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec turbo run build --filter=@crew/api
+      - run: pnpm exec turbo run build --filter=@uswah/api
         working-directory: .
       - run: pnpm run typecheck
       - run: pnpm run test:unit
@@ -55,4 +55,4 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec turbo run typecheck test:unit build --filter=@crew/api --filter=@crew/db
+      - run: pnpm exec turbo run typecheck test:unit build --filter=@uswah/api --filter=@uswah/db

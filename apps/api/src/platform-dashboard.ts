@@ -1,6 +1,6 @@
 // What platform admins see about the platform as a whole. Read-only. Of customers' work, only project
 // names: nothing here opens tasks, employees or documents.
-import { schema, withPlatformAdmin } from "@crew/db";
+import { schema, withPlatformAdmin } from "@uswah/db";
 import { and, asc, count, desc, eq, gt, ilike, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";

@@ -1,6 +1,6 @@
 // What an AI employee asks to do and a person decides. What each request means is in its tool (tools/).
 // Nothing happens until someone approves; the model is not called again afterwards.
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, desc, eq } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";

@@ -1,4 +1,4 @@
-# @crew/web — frontend
+# @uswah/web — frontend
 
 Sign-in, organizations, projects and employees use the API (`apps/api`, see `src/lib/workspace.ts`). The sidebar header opens a dialog to search, switch and create projects (owners and admins). The demo project `/p/northstar` and everything else use the local demo store.
 

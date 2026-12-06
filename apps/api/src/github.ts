@@ -1,7 +1,7 @@
 // A project's GitHub: an admin connects it once through the GitHub App (github-app.ts), picks repositories,
 // and decides which employees may read issues or also draft them. Nothing long-lived from GitHub is stored.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
@@ -71,7 +71,7 @@ export function createGitHub(fetcher: typeof fetch = fetch) {
   async function request<T>(token: string, path: string, body?: unknown): Promise<T> {
     const res = await fetcher(`https://api.github.com${path}`, {
       method: body ? "POST" : "GET",
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "user-agent": "crew-app", "x-github-api-version": "2022-11-28" },
+      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "user-agent": "uswah-app", "x-github-api-version": "2022-11-28" },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(20_000),
       redirect: "error",

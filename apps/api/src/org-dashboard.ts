@@ -1,5 +1,5 @@
 // An organization's own overview, name and history.
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, count, desc, eq, gte, lt, ne, sum } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";

@@ -1,9 +1,9 @@
 {
-  "name": "crew",
+  "name": "uswah",
   "private": true,
   "scripts": {
-    "dev": "turbo run dev --filter=@crew/web",
-    "dev:api": "turbo run dev --filter=@crew/api",
+    "dev": "turbo run dev --filter=@uswah/web",
+    "dev:api": "turbo run dev --filter=@uswah/api",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "eslint .",

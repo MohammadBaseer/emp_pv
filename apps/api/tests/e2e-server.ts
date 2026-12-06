@@ -43,7 +43,7 @@ function pretendGitHub(url: string, method?: string): unknown {
     return pullAttempts++ ? { html_url: "https://github.com/acme/web/pull/2" } : new Response(JSON.stringify({ message: "Not allowed yet." }), { status: 422 });
   }
   if (at.endsWith("/conversions")) {
-    return { id: 1, slug: "crew-test", client_id: "test-client", client_secret: "not-a-secret", pem: privateKey };
+    return { id: 1, slug: "uswah-test", client_id: "test-client", client_secret: "not-a-secret", pem: privateKey };
   }
   if (at.endsWith("/login/oauth/access_token")) return { access_token: "pretend" };
   if (at.endsWith("/user/installations")) return { installations: [{ id: 7, account: { login: "acme", avatar_url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" } }] };

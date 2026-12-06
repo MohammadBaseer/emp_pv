@@ -1,5 +1,5 @@
 // What an employee remembers: notes people write, added to every run of that employee (runs.ts).
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, count, desc, eq } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";

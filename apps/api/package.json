@@ -1,5 +1,5 @@
 {
-  "name": "@crew/api",
+  "name": "@uswah/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,8 +7,8 @@
     "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
-    "seed:user": "pnpm --filter @crew/db run build && tsx --env-file-if-exists=.env src/seed-user.ts",
-    "eval": "pnpm --filter @crew/db run build && tsx --env-file-if-exists=.env evals/main.ts",
+    "seed:user": "pnpm --filter @uswah/db run build && tsx --env-file-if-exists=.env src/seed-user.ts",
+    "eval": "pnpm --filter @uswah/db run build && tsx --env-file-if-exists=.env evals/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "pnpm run test:unit",
     "test:unit": "vitest run"
@@ -29,7 +29,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@crew/db": "workspace:*",
+    "@uswah/db": "workspace:*",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",
