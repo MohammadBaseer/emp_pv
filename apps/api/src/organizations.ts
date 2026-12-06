@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { schema, withOrg, withUser } from "@uswah/db";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql, inArray } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type RequestHandler, type Response } from "express";
 import { z } from "zod";
@@ -9,7 +9,7 @@ import { recordInOrg } from "./org-log.js";
 
 export type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
-const { memberships, organizations, projects, taskRuns, tasks } = schema;
+const { memberships, organizations, projects, taskRuns, tasks, runJobs } = schema;
 const ROLES = ["viewer", "member", "admin", "owner"] as const;
 type Role = (typeof ROLES)[number];
 
@@ -22,6 +22,7 @@ const newProject = z.object({
   key: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{1,9}$/),
 });
 
+const killSwitch = z.strictObject({ paused: z.boolean() });
 const projectChange = z.strictObject({ name: z.string().trim().min(1).max(100).optional(), archived: z.boolean().optional() })
   .refine((change) => change.name !== undefined || change.archived !== undefined, "Nothing to change");
 
@@ -97,7 +98,7 @@ export function organizationRoutes(db: Db) {
     res.json({ ...org, role: res.locals.role });
   });
 
-  const projectFields = { id: projects.id, name: projects.name, key: projects.key, archivedAt: projects.archivedAt };
+  const projectFields = { id: projects.id, name: projects.name, key: projects.key, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt };
 
   router.get("/orgs/:orgId/projects", requireRole(db, "viewer"), async (req, res) => {
     const orgId = req.params.orgId as string;
@@ -152,6 +153,44 @@ export function organizationRoutes(db: Db) {
         recordInOrg(tx, orgId, res.locals.user, { action, targetType: "project", targetId: projectId, details });
       if (rename) await log("project.renamed", { from: before.name, to: project!.name });
       if (archive || restore) await log(archive ? "project.archived" : "project.restored", { name: project!.name });
+      return () => res.json(project);
+    });
+    respond();
+  });
+
+  // The kill switch: stops every AI employee of one project until it is turned off again.
+  router.post("/orgs/:orgId/projects/:projectId/kill-switch", requireRole(db, "admin"), async (req, res) => {
+    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+    const input = parse(res, killSwitch, req.body);
+    if (!input) return;
+    const missing = () => sendError(res, 404, "not_found", "Project not found");
+    if (!z.uuid().safeParse(projectId).success) return missing();
+    const respond = await withOrg(db, orgId, async (tx) => {
+      // The lock run starts take, so that no run begins halfway through.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
+      const own = and(eq(projects.id, projectId), eq(projects.organizationId, orgId));
+      const [before] = await tx.select(projectFields).from(projects).where(own);
+      if (!before) return missing;
+      if (!!before.stoppedAt === input.paused) return () => res.json(before);
+      const [project] = await tx.update(projects).set({ stoppedAt: input.paused ? new Date() : null }).where(own).returning(projectFields);
+      let cancelled = 0;
+      if (input.paused) {
+        // Waiting and working runs stop; an answer that arrives afterwards is thrown away.
+        const working = tx.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.organizationId, orgId), eq(tasks.projectId, projectId)));
+        const stopped = await tx.update(taskRuns).set({ status: "cancelled", error: null, finishedAt: new Date() })
+          .where(and(eq(taskRuns.organizationId, orgId), eq(taskRuns.status, "running"), inArray(taskRuns.taskId, working)))
+          .returning({ id: taskRuns.id, taskId: taskRuns.taskId });
+        cancelled = stopped.length;
+        if (cancelled) {
+          await tx.delete(runJobs).where(and(eq(runJobs.organizationId, orgId), inArray(runJobs.runId, stopped.map((r) => r.id))));
+          await tx.update(tasks).set({ status: "todo" })
+            .where(and(eq(tasks.organizationId, orgId), inArray(tasks.id, stopped.map((r) => r.taskId)), eq(tasks.status, "in_progress")));
+        }
+      }
+      await recordInOrg(tx, orgId, res.locals.user, {
+        action: input.paused ? "project.stopped" : "project.resumed", targetType: "project", targetId: projectId,
+        details: { name: project!.name, ...(input.paused ? { cancelledRuns: String(cancelled) } : {}) },
+      });
       return () => res.json(project);
     });
     respond();

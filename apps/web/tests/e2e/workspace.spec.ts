@@ -360,4 +360,19 @@ test("a real workspace is created and its employees are saved in the database", 
   await chatPanel.getByRole("status").getByRole("link").click();
   await expect(page).toHaveURL(/kanban\?task=/);
   await expect(page.getByLabel("Task title")).toHaveValue("Follow up from chat");
+
+  // The kill switch is saved for the project and refuses new work until it is turned off.
+  await page.goto(`${base}/team`);
+  await page.locator(".account-btn").click();
+  await page.getByRole("menuitem", { name: "Stop all employees" }).click();
+  const stopped = page.getByRole("alert").filter({ hasText: "All AI employees are stopped" });
+  await expect(stopped).toBeVisible();
+  await page.reload();
+  await expect(stopped).toBeVisible();
+  await page.getByRole("button", { name: "Chat with Robin" }).click();
+  await chatPanel.getByLabel("Message", { exact: true }).fill("Are you there?");
+  await chatPanel.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(chatPanel.getByRole("alert")).toContainText("kill switch");
+  await stopped.getByRole("button", { name: "Turn off" }).click();
+  await expect(stopped).toHaveCount(0);
 });
