@@ -169,6 +169,8 @@ export interface Approval {
   slack?: { channel: string };
   /** Set on requests to create a Linear issue; `payload` is then its description. */
   linear?: { team: string; title: string };
+  /** Set on requests to create a Notion page; `payload` is then its text. */
+  notion?: { parent: string; title: string };
   /** False when this person's role may not decide. */
   canDecide?: boolean;
   /** Link to what was created. */

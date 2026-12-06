@@ -21,6 +21,8 @@ import { SlackAccess } from "@/features/tools/SlackAccess";
 import { useSlack } from "@/features/tools/useSlack";
 import { LinearAccess } from "@/features/tools/LinearAccess";
 import { useLinear } from "@/features/tools/useLinear";
+import { NotionAccess } from "@/features/tools/NotionAccess";
+import { useNotion } from "@/features/tools/useNotion";
 import { useGitHub } from "@/features/tools/useGitHub";
 import type { ApprovalRule, AppState, Autonomy, Employee, MemoryType } from "@/lib/types";
 import { team, isDemo, memory } from "@/lib/workspace";
@@ -267,6 +269,7 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
   const github = useGitHub();
   const slack = useSlack();
   const linear = useLinear();
+  const notion = useNotion();
   return (
     <section>
       <div className="section-head">
@@ -282,6 +285,7 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
         {github.connection?.repo && <GitHubAccess employee={e} github={github} />}
         {slack.connection?.connected && slack.connection.channels.length > 0 && <SlackAccess employee={e} slack={slack} />}
         {linear.connection?.connected && linear.connection.teams.length > 0 && <LinearAccess employee={e} linear={linear} />}
+        {notion.connection?.connected && notion.connection.items.length > 0 && <NotionAccess employee={e} notion={notion} />}
       </div>
       {github.connection && !github.connection.repo && <p className="small muted">GitHub is not connected. An admin connects it on the Tools page.</p>}
     </section>

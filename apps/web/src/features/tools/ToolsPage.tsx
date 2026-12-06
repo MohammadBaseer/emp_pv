@@ -8,6 +8,7 @@ import { isDemo } from "@/lib/workspace";
 import { GitHubTool } from "./GitHubTool";
 import { SlackTool } from "./SlackTool";
 import { LinearTool } from "./LinearTool";
+import { NotionTool } from "./NotionTool";
 
 export function ToolsPage() {
   const state = useAppState();
@@ -52,6 +53,7 @@ export function ToolsPage() {
         <GitHubTool />
         <SlackTool />
         <LinearTool />
+        <NotionTool />
       </>
     );
   }

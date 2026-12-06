@@ -444,6 +444,38 @@ test("pictures for the manual", async ({ page, browser }) => {
   await shot(owner, "approval-linear-created");
   await owner.waitForTimeout(1000);
 
+  // ---------- Notion: paste a token, choose pages, give access, and approve a drafted page ----------
+  await owner.goto(`${base}/tools`);
+  const notionCard = owner.getByTestId("notion-tool");
+  await notionCard.getByLabel("Integration token").fill("ntn_" + "x".repeat(30));
+  await notionCard.scrollIntoViewIfNeeded();
+  await shot(owner, "tools-notion-connect");
+  await notionCard.getByRole("button", { name: "Connect Notion" }).click();
+  await expect(notionCard).toContainText("Acme");
+  await notionCard.scrollIntoViewIfNeeded();
+  await shot(owner, "tools-notion-pages");
+  await notionCard.getByRole("checkbox", { name: "Company handbook" }).check();
+  await notionCard.getByRole("button", { name: "Save pages" }).click();
+  await expect(owner.getByTestId("notion-item-Company handbook")).toContainText("Page");
+  await owner.getByLabel("Notion access for Robin").selectOption("write");
+  await expect(owner.getByTestId("notion-access-Robin")).toContainText("drafts new pages");
+  await owner.getByTestId("notion-access-Robin").scrollIntoViewIfNeeded();
+  await shot(owner, "tools-notion-connected");
+  await owner.goto(`${profile}?tab=tools`);
+  await shot(owner, "employee-tools-notion");
+  await owner.goto(`${base}/kanban`);
+  await newTask(owner, "Draft the onboarding guide", "Robin");
+  await owner.getByText("Draft the onboarding guide").click();
+  await owner.waitForTimeout(1500);
+  await owner.getByRole("button", { name: "Start work" }).click();
+  await owner.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  await expect(owner.getByTestId("approval-card")).toContainText("Create a Notion page: Onboarding guide");
+  await shot(owner, "approval-notion-page");
+  await owner.getByRole("button", { name: "Approve" }).click();
+  await expect(owner.getByRole("link", { name: "Open in Notion" })).toBeVisible();
+  await shot(owner, "approval-notion-created");
+  await owner.waitForTimeout(1000);
+
   // ---------- Autonomy: above "Suggest only", subtasks are saved without asking ----------
   await owner.goto(`${profile}?tab=settings`);
   await owner.getByRole("radio", { name: /Ask before external actions/ }).click();
