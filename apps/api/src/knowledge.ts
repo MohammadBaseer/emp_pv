@@ -10,10 +10,10 @@ import { PageError, type PageFetcher } from "./web-page.js";
 
 const { knowledgeDocuments: documents, projects } = schema;
 
-/** Every document goes into every prompt of the project, so their number and size are limited. */
-export const MAX_DOCUMENTS = 20;
+/** A run is given at most `PROMPT_BUDGET_CHARS` of them (knowledge-search.ts): all, while they fit, else the best matches. */
+export const MAX_DOCUMENTS = 50;
 export const MAX_DOCUMENT_CHARS = 20_000;
-export const MAX_PROJECT_CHARS = 50_000;
+export const MAX_PROJECT_CHARS = 200_000;
 
 const fields = {
   title: z.string().trim().min(1).max(200),

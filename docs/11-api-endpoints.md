@@ -119,7 +119,7 @@ Built: `GET` and `POST /orgs/:orgId/employees/:id/memories`, `PATCH` and `DELETE
 | POST | `/tasks/:taskId/review` `{decision: accept\|changes\|reject, note}` | Review | M |
 | GET / POST | `/tasks/:taskId/deliverables` | Artifacts | V / M |
 
-Knowledge, built so far (under `/orgs/:orgId`): GET and POST `/projects/:projectId/documents` `{title, content}` (viewer to read, member to write), and GET, PATCH, DELETE `/documents/:documentId`. Limits: 20 documents per project, 20,000 characters each, 50,000 together. Every run of the project is given all of them.
+Knowledge, built so far (under `/orgs/:orgId`): GET and POST `/projects/:projectId/documents` `{title, content}` (viewer to read, member to write), and GET, PATCH, DELETE `/documents/:documentId`. Limits: 50 documents per project, 20,000 characters each, 200,000 together. A run or chat reply is given at most 12,000 characters of them: all of them while they fit, otherwise the passages that best match the task or message (`knowledge-search.ts`, BM25 over passages of about 900 characters; no database change). Also POST `/projects/:projectId/documents/from-url` `{url}` (member): reads a public web page for the form, saves nothing.
 
 Chat, built so far (under `/orgs/:orgId`): GET (viewer), POST `{message}` and DELETE (member) `/employees/:employeeId/chat`. Each person sees only their own messages. POST waits for the answer and returns both messages; it counts towards the daily run limit and the employee's budget. No streaming.
 

@@ -80,11 +80,26 @@ describe("knowledge", () => {
 
     // The limits are for a project as a whole, also when a document is edited.
     const big = "y".repeat(20_000);
-    const one = (await alice.post(list).send({ title: "1", content: big }).expect(201)).body;
-    await alice.post(list).send({ title: "2", content: big }).expect(201);
-    await alice.post(list).send({ title: "3", content: big }).expect(409);
-    await alice.patch(`${org}/documents/${one.id}`).send({ content: big }).expect(200);
-    await alice.patch(`${org}/documents/${style.id}`).send({ content: big }).expect(409);
+    const ids: string[] = [];
+    for (let i = 1; i <= 9; i++) ids.push((await alice.post(list).send({ title: `${i}`, content: big }).expect(201)).body.id);
+    await alice.post(list).send({ title: "10", content: big }).expect(409);
+    await alice.patch(`${org}/documents/${ids[0]}`).send({ content: big }).expect(200);
+    await alice.patch(`${org}/documents/${style.id}`).send({ content: big }).expect(200);
+    await alice.post(list).send({ title: "11", content: "z" }).expect(409);
+
+    // Over what a prompt may hold, a run is given the passages that match its task, not everything.
+    await vi.waitFor(async () => expect((await alice.get(`${org}/tasks/${task.id}/runs`)).body.data[0].status).toBe("succeeded"));
+    const paragraph = "y".repeat(900) + "\n\n";
+    await alice.patch(`${org}/documents/${ids[1]}`).send({ content: paragraph.repeat(10) + "Refunds are allowed within 14 days of purchase." + "\n\n" + paragraph.repeat(3) }).expect(200);
+    const asking = (await alice.post(`${org}/projects/${project}/tasks`).send({ title: "How long is the refund window?", assigneeEmployeeId: employee.id })).body;
+    const later = (await alice.post(`${org}/tasks/${asking.id}/runs`).expect(202)).body;
+    expect(later.documents).toEqual(["2 (parts)"]);
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+    const partial = generate.mock.calls[1][0];
+    expect(partial.prompt).toContain('<document title="2" excerpt="true">');
+    expect(partial.prompt).toContain("Refunds are allowed within 14 days of purchase.");
+    expect(partial.prompt.length).toBeLessThan(15_000);
+    expect(partial.system).toContain("excerpt");
 
     await alice.delete(`${org}/documents/${style.id}`).expect(204);
     await alice.get(`${org}/documents/${style.id}`).expect(404);
