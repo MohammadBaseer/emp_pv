@@ -13,7 +13,7 @@ interface ApiVersion { id: string; version: number; contentMd: string; status: J
 interface ApiEmployee {
   id: string; name: string; title: string; kind: "teammate" | "subagent"; specialty: string | null; currentFocus: string | null;
   managerId: string | null; parentId: string | null; jobDescriptionId: string | null; status: "draft" | "pending_approval" | "active" | "paused" | "fired";
-  callable: boolean; autonomy: Autonomy; monthlyBudgetCents: number | null; hiredAt: string | null; firedAt: string | null;
+  callable: boolean; webAccess: boolean; autonomy: Autonomy; monthlyBudgetCents: number | null; hiredAt: string | null; firedAt: string | null;
 }
 
 const COLORS = ["#7C5CFA", "#E0739B", "#3BA4A0", "#E8A33D", "#5B8DEF", "#9B6BDF"];
@@ -25,7 +25,7 @@ export const isDemo = (projectId: string) => projectId === DEMO_PROJECT_ID;
 
 function toEmployee(e: ApiEmployee & { status: Employee["status"] }, index: number): Employee {
   return {
-    id: e.id, name: e.name, title: e.title, kind: e.kind, status: e.status, callable: e.callable, autonomy: e.autonomy,
+    id: e.id, name: e.name, title: e.title, kind: e.kind, status: e.status, callable: e.callable, webAccess: e.webAccess, autonomy: e.autonomy,
     specialty: e.specialty ?? undefined, managerId: e.managerId ?? undefined, parentId: e.parentId ?? undefined,
     focus: e.currentFocus ?? "", presence: "idle", color: COLORS[index % COLORS.length], jobDescriptionId: e.jobDescriptionId ?? "",
     monthlyBudgetCents: e.monthlyBudgetCents ?? 0, spentCents: 0,

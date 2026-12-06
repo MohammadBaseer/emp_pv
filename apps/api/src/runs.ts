@@ -144,11 +144,14 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
       const asked = [task.title, task.descriptionMd, ...comments.map((c) => c.bodyMd)].join("\n");
       // By words, and by meaning too when there are more documents or notes than fit.
       const search = createSearch(tx, embedder, orgId, task.projectId, asked);
-      const given = describeKnowledge(chooseKnowledge(documents, asked, PROMPT_BUDGET_CHARS, await search.documents(documents)));
+      const picked = chooseKnowledge(documents, asked, PROMPT_BUDGET_CHARS, await search.documents(documents));
+      const given = describeKnowledge(picked);
       const notes = chooseNotes(allNotes, asked, NOTES_BUDGET_CHARS, await search.notes(allNotes));
+      // What people wrote for this run. A tool may rely on it; it never includes what a model or a web page produced.
+      const trusted = [asked, job.contentMd, ...notes.given.map((n) => n.content), ...picked.map((d) => d.text)].join("\n");
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {
-        const offer = await tool.offer(tx, { orgId, employeeId: employee.id });
+        const offer = await tool.offer(tx, { orgId, employeeId: employee.id }, trusted);
         if (offer) offers.push({ name: tool.definition.name, ...offer });
       }
       const input = {
@@ -159,7 +162,7 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
         model: project?.model ?? llm.model,
         system: [
           `You are ${employee.name}, ${employee.title}. Follow your job description.`,
-          "You cannot send messages, browse, run code or change anything yourself. Never claim that you did.",
+          "You cannot send messages, run code or change anything yourself, and you cannot browse the web except as a tool below says. Never claim that you did.",
           ...offers.map((o) => o.instruction),
           ...(employee.autonomy !== "suggest" && offers.some((o) => registry.get(o.name)?.unasked)
             ? ["Subtasks and notes you ask for are usually saved without waiting for a person, so do not write that they wait for approval."]

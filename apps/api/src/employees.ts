@@ -17,6 +17,7 @@ const details = {
   managerId: z.uuid().nullable(),
   jobDescriptionId: z.uuid().nullable(),
   callable: z.boolean(),
+  webAccess: z.boolean(),
   autonomy: z.enum(schema.autonomyLevel.enumValues),
   monthlyBudgetCents: z.number().int().min(0).max(100_000_000).nullable(),
 };

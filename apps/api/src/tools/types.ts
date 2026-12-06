@@ -46,8 +46,8 @@ export class ActionError extends Error {
 export interface AgentTool<Value = unknown> {
   /** What the model is told. `definition.name` is also the stored approval action. */
   definition: Tool;
-  /** The field of the decision body that replaces what was proposed, and its rules. */
-  edit: { field: keyof Payload; schema: z.ZodType };
+  /** The field of the decision body that replaces what was proposed, and its rules. Not for a tool that never asks for approval. */
+  edit?: { field: keyof Payload; schema: z.ZodType };
   /** The lowest role that may approve or reject what this tool asks for. */
   approver: "member" | "admin";
   /** The request is extra to the task, so a run that asks without answering is asked again for its answer. */
@@ -58,8 +58,11 @@ export interface AgentTool<Value = unknown> {
    * Without this a person always decides.
    */
   unasked?: "always" | "trusted_input";
-  /** Whether this run gets the tool; undefined when it does not. */
-  offer(tx: Tx, who: { orgId: string; employeeId: string }): Promise<{ settings: Settings; instruction: string } | undefined>;
+  /**
+   * Whether this run gets the tool; undefined when it does not. `trusted` is what people wrote for this run (the task,
+   * its comments, notes, documents and the job description), as opposed to what the model or a web page produced.
+   */
+  offer(tx: Tx, who: { orgId: string; employeeId: string }, trusted: string): Promise<{ settings: Settings; instruction: string } | undefined>;
   /** False when the settings give information only, so the model is not given the function. */
   callable?(settings: Settings): boolean;
   /** Information for the prompt, fetched just before the model is called. */

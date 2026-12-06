@@ -195,7 +195,7 @@ export function createActions(store: Store<AppState>, deps: Deps = defaultDeps) 
       });
       return eid;
     },
-    updateEmployee(eid: ID, patch: Partial<Pick<Employee, "name" | "title" | "focus" | "autonomy" | "monthlyBudgetCents" | "callable" | "managerId">>) {
+    updateEmployee(eid: ID, patch: Partial<Pick<Employee, "name" | "title" | "focus" | "autonomy" | "monthlyBudgetCents" | "callable" | "managerId" | "webAccess">>) {
       store.mutate((s) => Object.assign(emp(s, eid)!, patch));
     },
     pauseEmployee(eid: ID) {
