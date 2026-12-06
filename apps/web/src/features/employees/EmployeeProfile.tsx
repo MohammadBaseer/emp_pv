@@ -17,6 +17,8 @@ import { byId, conversationsWith, STATUS_LABEL, taskKey } from "@/lib/selectors"
 import { actions, useAppState } from "@/lib/store";
 import { ui } from "@/lib/ui-store";
 import { GitHubAccess } from "@/features/tools/GitHubAccess";
+import { SlackAccess } from "@/features/tools/SlackAccess";
+import { useSlack } from "@/features/tools/useSlack";
 import { useGitHub } from "@/features/tools/useGitHub";
 import type { ApprovalRule, AppState, Autonomy, Employee, MemoryType } from "@/lib/types";
 import { team, isDemo, memory } from "@/lib/workspace";
@@ -261,6 +263,7 @@ function ToolsTab(props: { e: Employee; state: AppState; projectId: string }) {
 
 function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
   const github = useGitHub();
+  const slack = useSlack();
   return (
     <section>
       <div className="section-head">
@@ -274,6 +277,7 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
       <div className="tool-grid">
         <WebAccess e={e} />
         {github.connection?.repo && <GitHubAccess employee={e} github={github} />}
+        {slack.connection?.connected && slack.connection.channels.length > 0 && <SlackAccess employee={e} slack={slack} />}
       </div>
       {github.connection && !github.connection.repo && <p className="small muted">GitHub is not connected. An admin connects it on the Tools page.</p>}
     </section>

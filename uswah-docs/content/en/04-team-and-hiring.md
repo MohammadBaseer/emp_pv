@@ -94,4 +94,4 @@ Employees can also ask to remember something themselves; a person approves it (s
 
 ![Tools](img/employee-tools.jpg)
 
-**Tools** has the switches for web pages and the GitHub access level (see "GitHub and web pages").
+**Tools** has the switch for web pages and the GitHub and Slack access levels (see "GitHub, Slack and web pages").

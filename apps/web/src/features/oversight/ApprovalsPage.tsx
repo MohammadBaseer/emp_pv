@@ -19,7 +19,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
     <>
       <PageHeader crumb={`${state.project.name} / Approvals`} title="Approvals" subtitle="Your employees ask before risky actions. Review what they want to do, edit it if needed, then decide." />
       {pending.length === 0 ? (
-        <div className="card"><EmptyState icon={<LuShieldCheck />} title="Nothing to approve" body={isDemo(state.project.id) ? "When an employee wants to write to one of your apps, the request appears here." : "When an employee asks to add subtasks, remember a note, create a GitHub issue or open a pull request, the request appears here."} /></div>
+        <div className="card"><EmptyState icon={<LuShieldCheck />} title="Nothing to approve" body={isDemo(state.project.id) ? "When an employee wants to write to one of your apps, the request appears here." : "When an employee asks to add subtasks, remember a note, create a GitHub issue, open a pull request or post in Slack, the request appears here."} /></div>
       ) : (
         <div className="stack">{pending.map((a) => <ApprovalCard key={a.id} a={a} projectId={projectId} />)}</div>
       )}
@@ -30,7 +30,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
           <div className="card">
             {decided.map((a) => (
               <div key={a.id} className="list-row">
-                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">Open on GitHub</a></>}</span>
+                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : "Open on GitHub"}</a></>}</span>
                 <span className={`badge ${a.status === "approved" ? "success" : a.status === "expired" ? "warning" : "danger"}`}>{a.automatic ? "saved without asking" : a.status === "expired" ? "expired, nobody decided" : a.status}</span>
                 <span className="small faint"><TimeAgo at={a.decidedAt} /></span>
               </div>
@@ -110,7 +110,8 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   // An issue or a pull request: both have a title and a text.
   const written = a.issue ?? a.pull;
   const remember = a.toolName === "propose_memory";
-  const subtasks = !isDemo(state.project.id) && !written && !remember;
+  const posting = !!a.slack;
+  const subtasks = !isDemo(state.project.id) && !written && !remember && !posting;
   const edited = payload !== a.payload || (!!written && title !== written.title);
   const empty = written ? !title.trim() : !payload.trim();
   // The demo has no roles: everything can be decided there.
@@ -120,7 +121,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
     setBusy(true);
     setFailure("");
     try {
-      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload } : payload) : undefined, remember ? "memory" : a.pull ? "pull" : "issue");
+      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload } : payload) : undefined, remember ? "memory" : posting ? "slack" : a.pull ? "pull" : "issue");
       toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
       if (decision === "approve" && canContinue && carryOn) {
         // The approval stands even if the next run cannot start, for example at the daily limit.
@@ -152,7 +153,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
         </div>
       )}
       <div className="field">
-        <label htmlFor={`payload-${a.id}`}>{remember ? `Notes ${e?.name ?? "the employee"} will get on every task, one per line (you can edit them)` : subtasks ? "Subtasks to add, one per line (you can edit them)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
+        <label htmlFor={`payload-${a.id}`}>{posting ? `Message for #${a.slack!.channel} (everyone in the channel will see it; you can edit it)` : remember ? `Notes ${e?.name ?? "the employee"} will get on every task, one per line (you can edit them)` : subtasks ? "Subtasks to add, one per line (you can edit them)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
         <textarea id={`payload-${a.id}`} className="textarea mono" value={payload} readOnly={!mayDecide} onChange={(ev) => setPayload(ev.target.value)} />
       </div>
       {a.pull && (
@@ -169,6 +170,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
       {details.length > 0 && (
         <ul className="small muted">{details.map((s, i) => <li key={i}><strong>{s.title}</strong>: {s.description}</li>)}</ul>
       )}
+      {posting && <p className="small muted">{mayDecide ? "This will be posted in Slack by the app your admin connected." : "Only an admin or owner can decide this."}</p>}
       {written && (
         <p className="small muted">{mayDecide ? `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
       )}

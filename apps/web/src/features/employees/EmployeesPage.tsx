@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { FaSlack } from "react-icons/fa";
 import { SiGithub } from "react-icons/si";
 import { LuArchive, LuPlus, LuSearch, LuUsers } from "react-icons/lu";
 import { AppTile, Avatar, ConfirmDialog, EmptyState, PageHeader, StatusLabel, TimeAgo, toast } from "@/components/ui";
 import { money, plural } from "@/lib/format";
 import { routes } from "@/lib/routes";
 import { useGitHub } from "@/features/tools/useGitHub";
+import { useSlack } from "@/features/tools/useSlack";
 import { grantsFor, OPEN } from "./shared";
 import { actions, DEMO_PROJECT_ID, useAppState } from "@/lib/store";
 import type { EmployeeStatus } from "@/lib/types";
@@ -22,6 +24,7 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
   const [confirmArchive, setConfirmArchive] = useState(false);
   // Real workspaces only; the demo shows its own simulated tools.
   const github = useGitHub().connection;
+  const slack = useSlack().connection;
 
   const teammates = state.employees.filter((e) => e.kind === "teammate");
   const fired = teammates.filter((e) => e.status === "fired").length;
@@ -77,6 +80,7 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                 const allTools = state.grants.filter((g) => g.employeeId === e.id).map((g) => state.integrations.find((i) => i.id === g.integrationId)!);
                 const shown = e.status === "fired" ? allTools : tools;
                 const level = e.status === "fired" ? undefined : github?.access.find((a) => a.employeeId === e.id)?.level;
+                const slackLevel = e.status === "fired" ? undefined : slack?.access.find((a) => a.employeeId === e.id)?.level;
                 const open = state.tasks.filter((t) => t.assigneeId === e.id && OPEN.includes(t.status)).length;
                 return (
                   <tr key={e.id} className={e.status === "fired" ? "dim" : undefined} data-testid={`employee-row-${e.id}`}>
@@ -96,7 +100,12 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                             <SiGithub size={20} aria-hidden />
                           </span>
                         )}
-                        {shown.length === 0 && !level && <span className="small faint">None</span>}
+                        {slackLevel && (
+                          <span role="img" aria-label={slackLevel === "post" ? "Slack: read and draft messages" : "Slack: read"} title={slackLevel === "post" ? "Slack: read and draft messages" : "Slack: read"}>
+                            <FaSlack size={20} aria-hidden />
+                          </span>
+                        )}
+                        {shown.length === 0 && !level && !slackLevel && <span className="small faint">None</span>}
                       </div>
                     </td>
                     <td className="small">{money(e.spentCents)} <span className="faint">/ {money(e.monthlyBudgetCents)}</span></td>

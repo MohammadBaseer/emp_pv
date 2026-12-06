@@ -42,7 +42,7 @@ export function ActivityRow({ entry, projectId }: { entry: ActivityEntry; projec
         {entry.taskId && <> <Link className="link-btn" href={`${routes.kanban(projectId)}?task=${entry.taskId}`}>{taskKey(state, { number: entry.taskNumber! })} {entry.taskTitle}</Link></>}
         {entry.type === "run_started" && entry.actor && <span className="muted"> · asked by {entry.actor}</span>}
         {entry.text && <span className="small muted" style={{ display: "block" }}>{entry.text}</span>}
-        {entry.url && <a className="link-btn small" href={entry.url} target="_blank" rel="noreferrer">Open on GitHub</a>}
+        {entry.url && <a className="link-btn small" href={entry.url} target="_blank" rel="noreferrer">{entry.url.includes("slack.com") ? "Open in Slack" : "Open on GitHub"}</a>}
       </span>
       <span className="small faint" title={formatDateTime(Date.parse(entry.at))}><TimeAgo at={Date.parse(entry.at)} /></span>
     </div>

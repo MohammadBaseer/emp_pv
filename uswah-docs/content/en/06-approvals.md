@@ -16,6 +16,7 @@ Each card shows the task, what is proposed, when it expires and its status: pend
 | Memory notes | member or above | Notes are saved to the employee (max 3 per run). |
 | GitHub issue | admin or owner | An issue is created in the connected repository. |
 | Pull request | admin or owner | A branch and pull request are created. |
+| Slack message | admin or owner | The message is posted in an allowed channel (see "GitHub, Slack and web pages"). |
 
 ![Subtasks request](img/approval-subtasks.jpg)
 

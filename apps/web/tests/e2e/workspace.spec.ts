@@ -372,6 +372,43 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.reload();
   await expect(page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" })).toBeChecked();
 
+  // Slack is connected by pasting a token; the employee drafts a message and it is posted only after approval.
+  await page.goto(`${base}/tools`);
+  const slack = page.getByTestId("slack-tool");
+  await slack.getByLabel("Bot User OAuth Token").fill("xoxb-1111-2222-test");
+  await slack.getByRole("button", { name: "Connect Slack" }).click();
+  await expect(slack).toContainText("Acme");
+  await expect(slack.getByLabel("Bot User OAuth Token")).toHaveCount(0);
+  await slack.getByRole("checkbox", { name: "#general" }).check();
+  await slack.getByRole("checkbox", { name: "#leads" }).check();
+  await slack.getByRole("button", { name: "Save channels" }).click();
+  await expect(page.getByTestId("slack-channel-leads")).toContainText("Private");
+  await page.getByLabel("Slack access for Robin").selectOption("post");
+  await expect(page.getByTestId("slack-access-Robin")).toContainText("Reads and drafts messages in #general, #leads");
+  await page.reload();
+  await expect(page.getByLabel("Slack access for Robin")).toHaveValue("post");
+  await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "Slack: read and draft messages" })).toBeVisible();
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Announce the launch");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Announce the launch").click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  const message = page.getByTestId("approval-card");
+  await expect(message).toContainText("Post a message in Slack #general");
+  await message.getByLabel(/Message for #general/).fill("The beta is live. Thank you all! (edited)");
+  await message.getByRole("button", { name: "Approve edited" }).click();
+  await expect(message).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open in Slack" })).toBeVisible();
+  await page.goto(`${base}/tools`);
+  await slack.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(slack).toContainText("Not connected");
+
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);
   const trigger = page.getByRole("button", { name: /^Switch project/ });

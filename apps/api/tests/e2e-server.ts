@@ -74,6 +74,16 @@ const app = createApp({
     const answer = pretendGitHub(String(url), init?.method);
     return answer instanceof Response ? answer : new Response(JSON.stringify(answer));
   },
+  // A pretend Slack workspace (Acme) with two channels: no request leaves the machine.
+  slackFetch: async (input) => {
+    const method = new URL(String(input)).pathname.split("/").pop();
+    const answer = (data: object) => new Response(JSON.stringify({ ok: true, ...data }));
+    if (method === "auth.test") return answer({ team: "Acme", team_id: "T1", user_id: "UBOT" });
+    if (method === "conversations.list") return answer({ channels: [{ id: "C0000001", name: "general" }, { id: "G0000003", name: "leads", is_private: true }] });
+    if (method === "conversations.history") return answer({ messages: [{ ts: "1700000000.000", user: "U1", text: "Release is on Friday" }] });
+    if (method === "chat.postMessage") return answer({ ts: "1700000300.000", channel: "C0000001" });
+    return answer({ permalink: "https://acme.slack.com/archives/C0000001/p1700000300000" });
+  },
   llm: { model: "fake", generate: async ({ prompt }) => {
     // Slow enough for the browser test to see the employee working.
     await new Promise((resolve) => setTimeout(resolve, 6000));
@@ -86,6 +96,9 @@ const app = createApp({
     }
     if (prompt.startsWith("Task: Report the bug")) {
       return { text: "", toolCalls: [{ name: "propose_github_issue", args: { title: "Login button does nothing", body: "Steps to reproduce" } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Announce the launch")) {
+      return { text: "", toolCalls: [{ name: "propose_slack_message", args: { channel: "general", text: "The beta is live. Thank you all!" } }], inputTokens: 1, outputTokens: 1 };
     }
     if (prompt.startsWith("Task: Update the readme")) {
       const call = prompt.includes("Result of github_read_file")

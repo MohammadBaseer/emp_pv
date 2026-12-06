@@ -377,6 +377,40 @@ test("pictures for the manual", async ({ page, browser }) => {
   await expect(owner.getByTestId("approval-card").getByRole("alert")).toContainText("Not allowed yet");
   await shot(owner, "approval-refused");
   await owner.getByRole("button", { name: "Approve" }).click();
+  await expect(owner.getByTestId("approval-card")).toHaveCount(0);
+
+  // ---------- Slack: paste a token, choose channels, give access, and approve a drafted message ----------
+  await owner.goto(`${base}/tools`);
+  const slackCard = owner.getByTestId("slack-tool");
+  await slackCard.getByLabel("Bot User OAuth Token").fill("xoxb-1111-2222-example");
+  await slackCard.scrollIntoViewIfNeeded();
+  await shot(owner, "tools-slack-connect");
+  await slackCard.getByRole("button", { name: "Connect Slack" }).click();
+  await expect(slackCard).toContainText("Acme");
+  await slackCard.scrollIntoViewIfNeeded();
+  await shot(owner, "tools-slack-channels");
+  await slackCard.getByRole("checkbox", { name: "#general" }).check();
+  await slackCard.getByRole("checkbox", { name: "#leads" }).check();
+  await slackCard.getByRole("button", { name: "Save channels" }).click();
+  await expect(owner.getByTestId("slack-channel-leads")).toContainText("Private");
+  await owner.getByLabel("Slack access for Robin").selectOption("post");
+  await expect(owner.getByTestId("slack-access-Robin")).toContainText("Reads and drafts messages");
+  await owner.getByTestId("slack-access-Robin").scrollIntoViewIfNeeded();
+  await shot(owner, "tools-slack-connected");
+  await owner.goto(`${profile}?tab=tools`);
+  await shot(owner, "employee-tools-slack");
+  await owner.goto(`${base}/kanban`);
+  await newTask(owner, "Announce the launch", "Robin");
+  await owner.getByText("Announce the launch").click();
+  await owner.waitForTimeout(1500);
+  await owner.getByRole("button", { name: "Start work" }).click();
+  await owner.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  await expect(owner.getByTestId("approval-card")).toContainText("Post a message in Slack #general");
+  await shot(owner, "approval-slack-message");
+  await owner.getByRole("button", { name: "Approve" }).click();
+  await expect(owner.getByRole("link", { name: "Open in Slack" })).toBeVisible();
+  await shot(owner, "approval-slack-posted");
+  await owner.waitForTimeout(1000);
 
   // ---------- Autonomy: above "Suggest only", subtasks are saved without asking ----------
   await owner.goto(`${profile}?tab=settings`);
