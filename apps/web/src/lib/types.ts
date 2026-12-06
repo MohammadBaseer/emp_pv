@@ -171,6 +171,8 @@ export interface Approval {
   linear?: { team: string; title: string };
   /** Set on requests to create a Notion page; `payload` is then its text. */
   notion?: { parent: string; title: string };
+  /** Set on requests to send an email; `payload` is then its body. */
+  email?: { to: string; subject: string };
   /** False when this person's role may not decide. */
   canDecide?: boolean;
   /** Link to what was created. */

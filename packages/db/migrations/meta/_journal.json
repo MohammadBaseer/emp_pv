@@ -407,6 +407,13 @@
       "when": 1796584583732,
       "tag": "0057_notion",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796586653924,
+      "tag": "0058_gmail",
+      "breakpoints": true
     }
   ]
 }

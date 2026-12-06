@@ -9,6 +9,7 @@ import { GitHubTool } from "./GitHubTool";
 import { SlackTool } from "./SlackTool";
 import { LinearTool } from "./LinearTool";
 import { NotionTool } from "./NotionTool";
+import { GmailTool } from "./GmailTool";
 
 export function ToolsPage() {
   const state = useAppState();
@@ -54,6 +55,7 @@ export function ToolsPage() {
         <SlackTool />
         <LinearTool />
         <NotionTool />
+        <GmailTool />
       </>
     );
   }

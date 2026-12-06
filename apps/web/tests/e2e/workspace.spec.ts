@@ -481,6 +481,45 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
   await expect(notion).toContainText("Not connected");
 
+  // Gmail is connected through Google's sign-in (pretended here); the employee drafts an email and it is sent only after approval.
+  await page.goto(`${base}/tools`);
+  const gmail = page.getByTestId("gmail-tool");
+  await page.route("https://accounts.google.com/**", (route) => {
+    const sent = new URL(route.request().url());
+    const back = `${sent.searchParams.get("redirect_uri")}?code=good&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
+    return route.fulfill({ status: 302, headers: { location: back } });
+  });
+  await gmail.getByRole("button", { name: "Connect with Google" }).click();
+  await expect(gmail).toContainText("ops@acme.test", { timeout: 15_000 });
+  await expect(gmail).toContainText("Gmail connected.");
+  await gmail.getByLabel(/Emails employees may read/).fill("label:support newer_than:7d");
+  await gmail.getByRole("button", { name: "Save search" }).click();
+  await page.reload();
+  await expect(page.getByTestId("gmail-tool").getByLabel(/Emails employees may read/)).toHaveValue("label:support newer_than:7d");
+  await page.getByLabel("Gmail access for Robin").selectOption("send");
+  await expect(page.getByTestId("gmail-access-Robin")).toContainText("Reads recent emails and drafts emails");
+  await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "Gmail: read and draft emails" })).toBeVisible();
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Answer the client");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Answer the client").click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  const email = page.getByTestId("approval-card");
+  await expect(email).toContainText("Send an email to sam@client.test: Your refund");
+  await email.getByLabel(/Email text/).fill("It is on its way. (edited)");
+  await email.getByRole("button", { name: "Approve edited" }).click();
+  await expect(email).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open in Gmail" })).toBeVisible();
+  await page.goto(`${base}/tools`);
+  await page.getByTestId("gmail-tool").getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByTestId("gmail-tool")).toContainText("Not connected");
+
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);
   const trigger = page.getByRole("button", { name: /^Switch project/ });

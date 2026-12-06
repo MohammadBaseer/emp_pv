@@ -30,7 +30,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
           <div className="card">
             {decided.map((a) => (
               <div key={a.id} className="list-row">
-                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : "Open on GitHub"}</a></>}</span>
+                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : a.email ? "Open in Gmail" : "Open on GitHub"}</a></>}</span>
                 <span className={`badge ${a.status === "approved" ? "success" : a.status === "expired" ? "warning" : "danger"}`}>{a.automatic ? "saved without asking" : a.status === "expired" ? "expired, nobody decided" : a.status}</span>
                 <span className="small faint"><TimeAgo at={a.decidedAt} /></span>
               </div>
@@ -106,14 +106,15 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const [carryOn, setCarryOn] = useState(false);
   // A task with another request waiting cannot start a run yet.
   const canContinue = !isDemo(state.project.id) && !state.approvals.some((other) => other.id !== a.id && other.taskId === a.taskId && other.status === "pending");
-  const [title, setTitle] = useState((a.issue ?? a.pull ?? a.linear ?? a.notion)?.title ?? "");
+  const [title, setTitle] = useState((a.issue ?? a.pull ?? a.linear ?? a.notion ?? (a.email && { title: a.email.subject }))?.title ?? "");
   // An issue or a pull request: both have a title and a text.
-  const written = a.issue ?? a.pull ?? a.linear ?? a.notion;
+  const [to, setTo] = useState(a.email?.to ?? "");
+  const written = a.issue ?? a.pull ?? a.linear ?? a.notion ?? (a.email && { title: a.email.subject });
   const remember = a.toolName === "propose_memory";
   const posting = !!a.slack;
   const subtasks = !isDemo(state.project.id) && !written && !remember && !posting;
-  const edited = payload !== a.payload || (!!written && title !== written.title);
-  const empty = written ? !title.trim() : !payload.trim();
+  const edited = payload !== a.payload || (!!written && title !== written.title) || (!!a.email && to !== a.email.to);
+  const empty = written ? !title.trim() || (!!a.email && (!to.trim() || !payload.trim())) : !payload.trim();
   // The demo has no roles: everything can be decided there.
   const mayDecide = a.canDecide !== false;
   const details = subtasks ? proposedSubtasks(a.id).filter((s) => s.description) : [];
@@ -121,7 +122,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
     setBusy(true);
     setFailure("");
     try {
-      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload } : payload) : undefined, remember ? "memory" : posting ? "slack" : a.linear ? "linear" : a.notion ? "notion" : a.pull ? "pull" : "issue");
+      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload, to: a.email ? to : undefined } : payload) : undefined, remember ? "memory" : posting ? "slack" : a.linear ? "linear" : a.notion ? "notion" : a.email ? "email" : a.pull ? "pull" : "issue");
       toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
       if (decision === "approve" && canContinue && carryOn) {
         // The approval stands even if the next run cannot start, for example at the daily limit.
@@ -146,14 +147,20 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
         </div>
         {integ && <span className="row small muted"><AppTile integration={integ} size="sm" /> {integ.name} · {a.toolName}</span>}
       </div>
+      {a.email && (
+        <div className="field" style={{ marginBottom: 10 }}>
+          <label htmlFor={`to-${a.id}`}>To (one email address; the email is sent from the project's Gmail account)</label>
+          <input id={`to-${a.id}`} className="input" value={to} readOnly={!mayDecide} onChange={(ev) => setTo(ev.target.value)} />
+        </div>
+      )}
       {written && (
         <div className="field" style={{ marginBottom: 10 }}>
-          <label htmlFor={`title-${a.id}`}>{a.notion ? "Page" : a.pull ? "Pull request" : "Issue"} title for {a.notion ? "Notion" : a.linear ? `Linear team ${a.linear.team}` : (written as { repo: string }).repo}</label>
+          <label htmlFor={`title-${a.id}`}>{a.email ? "Subject" : a.notion ? "Page" : a.pull ? "Pull request" : "Issue"} {a.email ? "" : " title for "}{a.email ? "" : a.notion ? "Notion" : a.linear ? `Linear team ${a.linear.team}` : (written as { repo: string }).repo}</label>
           <input id={`title-${a.id}`} className="input" value={title} readOnly={!mayDecide} onChange={(ev) => setTitle(ev.target.value)} />
         </div>
       )}
       <div className="field">
-        <label htmlFor={`payload-${a.id}`}>{posting ? `Message for #${a.slack!.channel} (everyone in the channel will see it; you can edit it)` : remember ? `Notes ${e?.name ?? "the employee"} will get on every task, one per line (you can edit them)` : subtasks ? "Subtasks to add, one per line (you can edit them)" : a.notion ? "Page text (everyone with access to the parent page will see it; you can edit it)" : a.linear ? "Issue description (everyone in the Linear team will see it; you can edit it)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
+        <label htmlFor={`payload-${a.id}`}>{posting ? `Message for #${a.slack!.channel} (everyone in the channel will see it; you can edit it)` : remember ? `Notes ${e?.name ?? "the employee"} will get on every task, one per line (you can edit them)` : subtasks ? "Subtasks to add, one per line (you can edit them)" : a.email ? "Email text (plain text; you can edit it)" : a.notion ? "Page text (everyone with access to the parent page will see it; you can edit it)" : a.linear ? "Issue description (everyone in the Linear team will see it; you can edit it)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
         <textarea id={`payload-${a.id}`} className="textarea mono" value={payload} readOnly={!mayDecide} onChange={(ev) => setPayload(ev.target.value)} />
       </div>
       {a.pull && (
@@ -172,7 +179,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
       )}
       {posting && <p className="small muted">{mayDecide ? "This will be posted in Slack by the app your admin connected." : "Only an admin or owner can decide this."}</p>}
       {written && (
-        <p className="small muted">{mayDecide ? a.notion ? "This will be created in Notion by the integration your admin connected." : a.linear ? "This will be created in Linear as the person whose key your admin connected." : `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
+        <p className="small muted">{mayDecide ? a.email ? "This will be sent from the project's Gmail account." : a.notion ? "This will be created in Notion by the integration your admin connected." : a.linear ? "This will be created in Linear as the person whose key your admin connected." : `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
       )}
       {failure && <p className="error-text" role="alert">{failure}</p>}
       {canContinue && mayDecide && (

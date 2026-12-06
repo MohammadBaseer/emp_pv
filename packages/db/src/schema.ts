@@ -399,6 +399,7 @@ type Proposal = {
   slack?: { channel: string; text: string };
   linear?: { team: string; title: string; description: string };
   notion?: { parent: string; title: string; text: string };
+  email?: { to: string; subject: string; body: string };
   pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] };
 };
 
@@ -675,6 +676,47 @@ export const notionAccess = pgTable(
   (t) => [
     foreignKey({ name: "notion_access_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
     foreignKey({ name: "notion_access_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [notionConnections.projectId, notionConnections.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId),
+  ],
+);
+
+// A project's Gmail account, connected by an admin through Google's sign-in. Only the long-lived refresh token is
+// kept, encrypted; short-lived access tokens are made when needed and never stored.
+export const gmailConnections = pgTable(
+  "gmail_connections",
+  {
+    projectId: uuid("project_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    /** The Gmail address employees read and send as. */
+    email: text("email").notNull(),
+    refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
+    /** A Gmail search that limits which messages employees may read, e.g. "label:support newer_than:7d". */
+    readQuery: text("read_query").notNull().default("in:inbox newer_than:7d"),
+    /** "connected", or "revoked" once Google refuses the token. */
+    status: text("status").notNull().default("connected"),
+    checkedAt: timestamptz("checked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "gmail_connections_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    unique("gmail_connections_org_unique").on(t.projectId, t.organizationId),
+  ],
+);
+
+// What each employee may do in Gmail; no row means nothing.
+export const gmailAccess = pgTable(
+  "gmail_access",
+  {
+    employeeId: uuid("employee_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** "read": sees the latest messages that match the project's search. "send": may also draft emails. */
+    level: text("level", { enum: ["read", "send"] }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "gmail_access_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
+    foreignKey({ name: "gmail_access_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [gmailConnections.projectId, gmailConnections.organizationId] }).onDelete("cascade"),
     index().on(t.projectId),
   ],
 );
