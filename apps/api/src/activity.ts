@@ -20,7 +20,7 @@ const query = z.strictObject({
 
 export type ActivityType =
   | "run_started" | "run_succeeded" | "run_failed" | "run_cancelled"
-  | "approval_requested" | "approval_approved" | "approval_rejected"
+  | "approval_requested" | "approval_approved" | "approval_rejected" | "approval_automatic"
   | "task_created" | "task_done" | "comment" | "employee_hired" | "employee_fired";
 
 interface Entry {
@@ -92,15 +92,17 @@ export function activityRoutes(db: Db) {
       // Approvals: asked, and decided.
       for (const [kind, at, decided] of [["ask", approvals.createdAt, false], ["decision", approvals.decidedAt, true]] as const) {
         const p = page(kind, at, approvals.id);
-        const rows = await tx.select({ id: approvals.id, at, status: approvals.status, summary: approvals.summary, url: approvals.resultUrl, employeeId: approvals.employeeId, actor: users.name, ...task })
+        const rows = await tx.select({ id: approvals.id, at, status: approvals.status, summary: approvals.summary, url: approvals.resultUrl, payload: approvals.payload, employeeId: approvals.employeeId, actor: users.name, ...task })
           .from(approvals).innerJoin(tasks, onTask(approvals.taskId)).leftJoin(users, eq(users.id, approvals.decidedBy))
           .where(and(eq(approvals.organizationId, orgId), eq(approvals.projectId, project.id),
+            // What was saved without asking was never asked for.
+            decided ? undefined : sql`${approvals.payload} ->> 'automatic' is null`,
             decided ? and(isNotNull(approvals.decidedAt), ne(approvals.status, "pending")) : undefined,
             employeeId ? eq(approvals.employeeId, employeeId) : undefined, p.older))
           .orderBy(...p.order).limit(limit);
-        entries.push(...rows.map(({ id, at, status, summary, url, actor, ...row }) => entry(kind, id, {
+        entries.push(...rows.map(({ id, at, status, summary, url, payload, actor, ...row }) => entry(kind, id, {
           ...row, at: at!,
-          type: !decided ? "approval_requested" : status === "rejected" ? "approval_rejected" : "approval_approved",
+          type: !decided ? "approval_requested" : payload.automatic ? "approval_automatic" : status === "rejected" ? "approval_rejected" : "approval_approved",
           actor: decided ? actor : null,
           url: decided ? url : null,
           text: summary,

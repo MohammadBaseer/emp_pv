@@ -210,7 +210,7 @@ describe("approvals", () => {
     const jd = (await agent.post(`${org}/projects/${project}/job-descriptions`).send({ title: "J", contentMd: "# J" })).body;
     await agent.post(`${org}/job-description-versions/${jd.latestVersion.id}/submit`);
     await agent.post(`${org}/job-description-versions/${jd.latestVersion.id}/approve`);
-    const employee = (await agent.post(`${org}/projects/${project}/employees`).send({ name: "A", title: "A", jobDescriptionId: jd.id })).body;
+    const employee = (await agent.post(`${org}/projects/${project}/employees`).send({ name: "A", title: "A", jobDescriptionId: jd.id, autonomy: "suggest" })).body;
     await agent.post(`${org}/employees/${employee.id}/submit-for-approval`);
     await agent.post(`${org}/employees/${employee.id}/hire`);
     const task = (await agent.post(`${org}/projects/${project}/tasks`).send({ title: "Release", assigneeEmployeeId: employee.id })).body;

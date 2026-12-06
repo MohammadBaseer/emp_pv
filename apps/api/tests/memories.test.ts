@@ -45,7 +45,7 @@ describe("memories", () => {
     const jd = (await alice.post(`${org}/projects/${project}/job-descriptions`).send({ title: "Writer", contentMd: "# Writer" })).body;
     await alice.post(`${org}/job-description-versions/${jd.latestVersion.id}/submit`);
     await alice.post(`${org}/job-description-versions/${jd.latestVersion.id}/approve`);
-    const employee = (await alice.post(`${org}/projects/${project}/employees`).send({ name: "Mira", title: "Writer", jobDescriptionId: jd.id })).body;
+    const employee = (await alice.post(`${org}/projects/${project}/employees`).send({ name: "Mira", title: "Writer", jobDescriptionId: jd.id, autonomy: "suggest" })).body;
     await alice.post(`${org}/employees/${employee.id}/submit-for-approval`);
     await alice.post(`${org}/employees/${employee.id}/hire`);
     const list = `${org}/employees/${employee.id}/memories`;
@@ -112,5 +112,36 @@ describe("memories", () => {
     expect((await alice.post(list).send({ content: "One too many" })).status).toBe(409);
     const request4 = await ask("Learn when full", [{ content: "No room for this" }]);
     expect((await alice.post(`${org}/approvals/${request4.id}/decide`).send({ decision: "approve" })).status).toBe(409);
+
+    // Above "Suggest only", subtasks and notes are saved without asking.
+    await alice.patch(`${org}/employees/${employee.id}`).send({ autonomy: "ask_before_external" }).expect(200);
+    const unasked = async (title: string) => {
+      generate.mockResolvedValueOnce({ text: "Answer", toolCalls: [
+        { name: "propose_subtasks", args: { subtasks: [{ title: `Part of ${title}` }] } },
+        { name: "propose_memory", args: { notes: [{ content: `Learned in ${title}` }] } },
+      ], inputTokens: 1, outputTokens: 1 });
+      const next = (await alice.post(`${org}/projects/${project}/tasks`).send({ title, assigneeEmployeeId: employee.id })).body;
+      await alice.post(`${org}/tasks/${next.id}/runs`).expect(202);
+      await vi.waitFor(async () => expect((await alice.get(`${org}/tasks/${next.id}`)).body.status).not.toBe("in_progress"));
+      const requests = (await alice.get(`${org}/projects/${project}/approvals`)).body.data.filter((a: { taskId: string }) => a.taskId === next.id);
+      const byAction = Object.fromEntries(requests.map((a: { action: string }) => [a.action, a]));
+      return { status: (await alice.get(`${org}/tasks/${next.id}`)).body.status, byAction };
+    };
+
+    // The memory is full: the note waits for a person, the subtask does not.
+    const full = await unasked("Full");
+    expect(full.status).toBe("waiting_approval");
+    expect(full.byAction.propose_memory.status).toBe("pending");
+    expect(full.byAction.propose_subtasks).toMatchObject({ status: "approved", decidedBy: null, payload: { automatic: true } });
+
+    await alice.delete(`${org}/memories/${second.id}`).expect(204);
+    const free = await unasked("Free");
+    expect(free.status).toBe("needs_review");
+    expect(free.byAction.propose_memory).toMatchObject({ status: "approved", payload: { automatic: true } });
+    expect(await contents()).toContain("Learned in Free");
+    const titles = (await alice.get(`${org}/projects/${project}/tasks`)).body.data.map((t: { title: string }) => t.title);
+    expect(titles).toContain("Part of Free");
+    const feed = (await alice.get(`${org}/projects/${project}/activity?limit=100`)).body.data;
+    expect(feed.filter((e: { type: string; taskTitle: string }) => e.taskTitle === "Free" && e.type.startsWith("approval")).map((e: { type: string }) => e.type)).toEqual(["approval_automatic", "approval_automatic"]);
   });
 });

@@ -1,5 +1,5 @@
 // Inside Uswah: an employee asks to remember a note. A saved note goes into every later run,
-// so nothing is saved until a person approves it.
+// so a person approves it first for "Suggest only" employees and after outside content was read.
 import { schema } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -57,6 +57,8 @@ export const memoryTool: AgentTool<Note[]> = {
   // The same role that may write a note by hand.
   approver: "member",
   extra: true,
+  // A saved note goes into every later run, so a file or an issue must not be able to write one.
+  unasked: "trusted_input",
   offer: async (tx, { orgId, employeeId }) => {
     const saved = await tx.select({ content: memories.content }).from(memories)
       .where(and(eq(memories.employeeId, employeeId), eq(memories.organizationId, orgId)));

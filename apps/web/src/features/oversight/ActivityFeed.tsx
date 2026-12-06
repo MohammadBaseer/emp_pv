@@ -19,6 +19,7 @@ const WHAT: Record<string, [string, "person" | "employee"]> = {
   run_cancelled: ["stopped (run cancelled) work on", "employee"],
   approval_requested: ["asked for approval on", "employee"],
   approval_approved: ["approved a request on", "person"],
+  approval_automatic: ["saved without asking on", "employee"],
   approval_rejected: ["rejected a request on", "person"],
   task_created: ["created", "person"],
   task_done: ["moved to Done:", "person"],

@@ -20,7 +20,10 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("radio", { name: /Fullstack Engineer/ }).click();
   await next.click();
   await page.getByLabel(/name/i).first().fill("Robin");
-  for (let i = 0; i < 4; i++) await next.click();
+  for (let i = 0; i < 3; i++) await next.click();
+  // Everything asks first, until the level is raised at the end.
+  await page.getByRole("radio", { name: /Suggest only/ }).check();
+  await next.click();
   await page.getByRole("button", { name: /hire/i }).last().click();
   await expect(page).toHaveURL(/\/employees\/[0-9a-f-]{36}/);
 
@@ -375,4 +378,19 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(chatPanel.getByRole("alert")).toContainText("kill switch");
   await stopped.getByRole("button", { name: "Turn off" }).click();
   await expect(stopped).toHaveCount(0);
+
+  // Above "Suggest only", subtasks are saved without asking.
+  await page.goto(`${profile.split("?")[0]}?tab=settings`);
+  await page.getByRole("radio", { name: /Ask before external actions/ }).click();
+  await expect(page.getByText("Autonomy updated")).toBeVisible();
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Split the launch again");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Split the launch again").click();
+  await page.getByRole("button", { name: "Start work" }).click();
+  await expect(page.getByTestId("subtasks")).toContainText("Draft the announcement", { timeout: 30_000 });
+  await page.goto(`${base}/approvals`);
+  await expect(page.getByText("saved without asking")).toBeVisible();
 });
