@@ -239,6 +239,31 @@ export const knowledgeDocuments = pgTable(
   ],
 );
 
+// What search by meaning needs: the vectors of one document (one per passage) or one note. Kept apart so
+// that documents and notes stay small in every response. Made when first needed, and made again when the
+// text or the model changes (`textHash`). Deleting the document or the note deletes its vectors.
+export const searchEmbeddings = pgTable(
+  "search_embeddings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    documentId: uuid("document_id").references(() => knowledgeDocuments.id, { onDelete: "cascade" }),
+    memoryId: uuid("memory_id").references(() => memories.id, { onDelete: "cascade" }),
+    /** Fingerprint of the model and of the text the vectors were made from. */
+    textHash: text("text_hash").notNull(),
+    vectors: jsonb("vectors").$type<number[][]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "search_embeddings_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    check("search_embeddings_one_source", sql`(${t.documentId} IS NULL) <> (${t.memoryId} IS NULL)`),
+    unique().on(t.documentId),
+    unique().on(t.memoryId),
+    index().on(t.projectId),
+  ],
+);
+
 export const chatSender = pgEnum("chat_sender", ["user", "employee"]);
 
 // One private text chat between a person and an employee. Calls and group chats from docs/09 come later.
@@ -347,7 +372,7 @@ export const taskRuns = pgTable(
     model: text("model").notNull(),
     // What the model is asked, saved so that an interrupted run can be repeated exactly.
     /** `tools`: what was offered, with each tool's settings. `githubRepo` is only on runs queued before that. */
-    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; reads?: { path: string; chars: number }[]; documents?: string[]; notes?: { given: number; total: number } }>(),
+    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; reads?: { path: string; chars: number }[]; documents?: string[]; notes?: { given: number; total: number }; meaning?: boolean }>(),
     resultMd: text("result_md"),
     error: text("error"),
     inputTokens: integer("input_tokens").notNull().default(0),

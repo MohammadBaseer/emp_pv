@@ -1,15 +1,22 @@
 // Chooses which of an employee's notes a run or a chat reply is given. While all of them fit in the
 // budget, all are given. Beyond that, pinned notes are always given, and of the others the ones that
-// best match the request, ranked as the documents are (knowledge-search.ts).
-import { bm25, words } from "./knowledge-search.js";
+// best match the request, ranked as the documents are (knowledge-search.ts): by words, and by meaning too
+// when vectors are available.
+import { bm25, closest, fuse, words } from "./knowledge-search.js";
 
 /** Notes are short, so this holds a few dozen of them. */
 export const NOTES_BUDGET_CHARS = 4_000;
 
 export interface Note { content: string; pinned: boolean }
 
+/** The vector of the question, and one per note, in the order of the notes given. A note without one is ranked by words only. */
+export interface NoteMeaning { query: number[]; notes: (number[] | undefined)[] }
+
+/** How many notes the meaning ranking puts forward. */
+const MEANING_TOP = 6;
+
 /** `notes` come pinned first, then newest first; that order is kept. */
-export function chooseNotes<T extends Note>(notes: T[], query: string, budget = NOTES_BUDGET_CHARS): { given: T[]; left: number } {
+export function chooseNotes<T extends Note>(notes: T[], query: string, budget = NOTES_BUDGET_CHARS, meaning?: NoteMeaning): { given: T[]; left: number } {
   const size = (list: T[]) => list.reduce((total, n) => total + n.content.length, 0);
   if (size(notes) <= budget) return { given: notes, left: 0 };
 
@@ -17,7 +24,10 @@ export function chooseNotes<T extends Note>(notes: T[], query: string, budget = 
   const others = notes.filter((n) => !n.pinned);
   let room = budget - size(pinned);
   const scores = bm25(others.map((n) => words(n.content)), query);
-  const order = others.map((n, i) => ({ n, score: scores[i], i }));
+  const byWords = others.flatMap((_, i) => (scores[i] > 0 ? [i] : [])).sort((a, b) => scores[b] - scores[a] || a - b);
+  const byMeaning = meaning ? closest(others.map((n) => meaning.notes[notes.indexOf(n)]), meaning.query, MEANING_TOP) : [];
+  const fused = fuse([byWords, byMeaning]);
+  const order = others.map((n, i) => ({ n, score: fused.get(i) ?? 0, i }));
   // Matching notes first, best first; the rest after them, newest first, so that nothing matching still gives something.
   order.sort((a, b) => (b.score > 0 ? 1 : 0) - (a.score > 0 ? 1 : 0) || b.score - a.score || a.i - b.i);
   const taken = new Set<T>();

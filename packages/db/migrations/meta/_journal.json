@@ -372,6 +372,13 @@
       "when": 1796532730748,
       "tag": "0052_approval_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796554740717,
+      "tag": "0053_search_embeddings",
+      "breakpoints": true
     }
   ]
 }

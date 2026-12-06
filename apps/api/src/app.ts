@@ -15,6 +15,7 @@ import { evalRoutes } from "./eval-routes.js";
 import type { EvalRunner } from "./evals/harness.js";
 import type { Llm } from "./llm.js";
 import { runRoutes } from "./runs.js";
+import type { Embedder } from "./embeddings.js";
 import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "./approval-timing.js";
 import { createWorker, type Worker } from "./worker.js";
 import { githubCodeTool } from "./tools/github-code.js";
@@ -48,6 +49,8 @@ export interface AppOptions {
   /** Agent runs each organization may start per UTC day. */
   dailyRunLimit?: number;
   retryDelaysMs?: number[];
+  /** Search by meaning for documents and notes; without it, search uses words only. */
+  embedder?: Embedder;
   /** How long a request may wait for a person before a reminder email and before it expires. */
   approvalTiming?: ApprovalTiming;
   /** Server secret that encrypts integration tokens; without it, tools cannot be connected. */
@@ -77,7 +80,7 @@ export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
+  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -137,8 +140,8 @@ export function createApp({
     // The server calls start() on this; without that it only works when woken by a new run.
     const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin } });
     app.locals.worker = worker;
-    api.use(runRoutes(db, tools, llm, dailyRunLimit, worker));
-    api.use(chatRoutes(db, llm, dailyRunLimit));
+    api.use(runRoutes(db, tools, llm, dailyRunLimit, worker, embedder));
+    api.use(chatRoutes(db, llm, dailyRunLimit, embedder));
     api.use(githubRoutes(db, provider));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
     api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));

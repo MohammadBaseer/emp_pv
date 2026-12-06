@@ -7,8 +7,10 @@ import { z } from "zod";
 import { sendError } from "./http.js";
 import type { Llm } from "./llm.js";
 import { parse, requireRole, type Db } from "./organizations.js";
-import { chooseKnowledge, describeKnowledge } from "./knowledge-search.js";
-import { chooseNotes, describeNotes } from "./memory-search.js";
+import type { Embedder } from "./embeddings.js";
+import { chooseKnowledge, describeKnowledge, PROMPT_BUDGET_CHARS } from "./knowledge-search.js";
+import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "./memory-search.js";
+import { createSearch } from "./semantic-index.js";
 import type { ToolRegistry } from "./tools/registry.js";
 import { MICRO_PER_CENT, runsToday, spentThisMonth } from "./usage.js";
 import type { Worker } from "./worker.js";
@@ -18,7 +20,7 @@ const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJ
 const review = z.strictObject({ decision: z.enum(["accept", "changes"]), note: z.string().trim().max(10_000).optional() });
 
 /** The saved prompt stays on the server; which files were read does not. */
-const visible = (run: typeof taskRuns.$inferSelect) => ({ ...run, input: undefined, filesRead: run.input?.reads ?? [], documents: run.input?.documents ?? [], notes: run.input?.notes ?? null });
+const visible = (run: typeof taskRuns.$inferSelect) => ({ ...run, input: undefined, filesRead: run.input?.reads ?? [], documents: run.input?.documents ?? [], notes: run.input?.notes ?? null, meaning: run.input?.meaning ?? false });
 /** `continue`: carry on with a task whose request was approved, without sending it back for changes first. */
 const start = z.strictObject({ continue: z.boolean().optional() });
 const APPROVED = ["approved", "edited_approved"];
@@ -40,7 +42,7 @@ const isId = (value: unknown): value is string => z.uuid().safeParse(value).succ
 const notFound = (res: Response) => sendError(res, 404, "not_found", "Task not found");
 const conflict = (res: Response, message: string) => () => sendError(res, 409, "conflict", message);
 
-export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, dailyRunLimit: number, worker?: Worker) {
+export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, dailyRunLimit: number, worker?: Worker, embedder?: Embedder) {
   const router = Router();
   type Tx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];
 
@@ -133,15 +135,17 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
       const subtasks = await tx.select({ title: tasks.title }).from(tasks).where(eq(tasks.parentTaskId, taskId)).orderBy(asc(tasks.number));
       const decided = await tx.select().from(approvals)
         .where(and(eq(approvals.taskId, taskId), eq(approvals.organizationId, orgId))).orderBy(asc(approvals.createdAt));
-      const allNotes = await tx.select({ content: memories.content, pinned: memories.pinned }).from(memories)
+      const allNotes = await tx.select({ id: memories.id, content: memories.content, pinned: memories.pinned }).from(memories)
         .where(and(eq(memories.employeeId, employee.id), eq(memories.organizationId, orgId)))
         .orderBy(desc(memories.pinned), desc(memories.createdAt));
-      const documents = await tx.select({ title: knowledgeDocuments.title, content: knowledgeDocuments.content }).from(knowledgeDocuments)
+      const documents = await tx.select({ id: knowledgeDocuments.id, title: knowledgeDocuments.title, content: knowledgeDocuments.content }).from(knowledgeDocuments)
         .where(and(eq(knowledgeDocuments.projectId, task.projectId), eq(knowledgeDocuments.organizationId, orgId)))
         .orderBy(asc(knowledgeDocuments.createdAt));
       const asked = [task.title, task.descriptionMd, ...comments.map((c) => c.bodyMd)].join("\n");
-      const given = describeKnowledge(chooseKnowledge(documents, asked));
-      const notes = chooseNotes(allNotes, asked);
+      // By words, and by meaning too when there are more documents or notes than fit.
+      const search = createSearch(tx, embedder, orgId, task.projectId, asked);
+      const given = describeKnowledge(chooseKnowledge(documents, asked, PROMPT_BUDGET_CHARS, await search.documents(documents)));
+      const notes = chooseNotes(allNotes, asked, NOTES_BUDGET_CHARS, await search.notes(allNotes));
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {
         const offer = await tool.offer(tx, { orgId, employeeId: employee.id });
@@ -151,6 +155,7 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
         tools: Object.fromEntries(offers.map((o) => [o.name, o.settings])),
         ...(given.titles.length ? { documents: given.titles } : {}),
         ...(notes.left ? { notes: { given: notes.given.length, total: allNotes.length } } : {}),
+        ...(search.used ? { meaning: true } : {}),
         model: project?.model ?? llm.model,
         system: [
           `You are ${employee.name}, ${employee.title}. Follow your job description.`,
