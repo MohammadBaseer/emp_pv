@@ -17,13 +17,13 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - Never read, print or commit `.env` files, keys or certificates.
 - Never edit a migration that has been applied; add a new one.
 - Done means: `pnpm run check` passes, browser tests pass for web or API changes, and docs match.
-- The user manual (English and Dari, with pictures) is a separate project, the folder `uswah-docs` at the repository root. Whenever a change adds or alters something a user can see or do, update both languages there and retake the pictures (`DOCS_SHOTS=1 PORT=3200 pnpm --filter @uswah/web exec playwright test docs-shots`, then `node build.mjs` in that folder). Keep `apps/web/tests/e2e/docs-shots.spec.ts` in step with the screens. Never put keys, server addresses or real data in it.
+- The user manual (English and Dari, with pictures) is a separate project, the folder `uswah-docs` at the repository root. Whenever a change adds or alters something a user can see or do, update both languages there and retake the pictures (`DOCS_SHOTS=1 PORT=3200 pnpm --filter @uswah/web exec playwright test docs-shots`, then `node build.mjs` in that folder). Keep `apps/web/tests/e2e/docs-shots.spec.ts` in step with the screens. Never put keys, server addresses or real data in it. The folder is in `.gitignore` and untracked until the end of the project (the owner pushes it then); until then `docs:check` is not part of `check` and the CI job `docs` is removed. Restore both when the manual is pushed (the script `scripts/harness/docs-check.mjs` is kept).
 
 ## Harness
 
 - `pnpm run check`: lint, typecheck, unit and API tests. CI runs lint and the tests on pull requests.
 - `.claude/settings.json`: blocks reading secrets and force pushes, asks before push and migrate, and lints each edited file. The rules match command prefixes, so they are a safety net, not a security boundary.
-- `pnpm run docs:check` (part of `check`, and the CI job `docs`): English and Dari pages and pictures match, and in a pull request a change to web screens or API routes must also change both languages of the manual (put `[no-docs]` in the pull request title if it truly needs none). CI also rebuilds the manual and fails if `uswah-docs/site` is out of date: run `pnpm run docs:build`.
+- `pnpm run docs:check` (not part of `check` for now, see Rules): English and Dari pages and pictures match, and in a pull request a change to web screens or API routes must also change both languages of the manual.
 - `packages/db/tests/tenant-guard.test.ts`: fails if a tenant table lacks row-level security.
 
 ## Done and merged to `main`

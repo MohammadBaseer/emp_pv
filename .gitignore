@@ -24,3 +24,6 @@ playwright/.cache/
 
 # Private keys
 *.pem
+
+# User manual (separate project)
+uswah-docs/
