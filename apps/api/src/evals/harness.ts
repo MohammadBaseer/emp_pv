@@ -41,7 +41,7 @@ export const runEvals: EvalRunner = async (llm, cases, { onResult, pollMs = 500 
   const db = drizzle(client);
   await migrate(db, { migrationsFolder: path("migrations") });
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
   const auth = createAuth({ db, secret: randomBytes(32).toString("hex"), baseUrl: ORIGIN });
   const app = createApp({ auth, db, llm, allowedOrigins: [ORIGIN], signupMode: "open", dailyRunLimit: cases.length });
   // Listens on this machine only, on a free port, for as long as the evals run.

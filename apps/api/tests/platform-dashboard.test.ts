@@ -32,7 +32,7 @@ const post = (by: typeof root, url: string, body: object = {}) => by.post(`/api/
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path("migrations") });
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
   [root, owner] = [await person("root"), await person("owner")];
   acme = (await post(owner, "/orgs", { name: "Acme", slug: "acme" })).body.id;
   globex = (await post(owner, "/orgs", { name: "Globex 100%", slug: "globex" })).body.id;

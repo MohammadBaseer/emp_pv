@@ -22,7 +22,7 @@ const keys = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path("migrations") });
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
 });
 afterAll(async () => {
   await client.close();
@@ -106,7 +106,7 @@ describe("GitHub", () => {
     expect((await agent.post("/api/v1/admin/github-app").send({})).status).toBe(409);
     await client.exec("RESET ROLE");
     const secrets = await client.query("select * from github_app");
-    await client.exec("SET ROLE crew_app");
+    await client.exec("SET ROLE uswah_app");
     expect(JSON.stringify(secrets.rows)).not.toMatch(/csecret|PRIVATE KEY/);
 
     // Connecting the project.
@@ -157,7 +157,7 @@ describe("GitHub", () => {
     const me = (await member.agent.get("/api/v1/me")).body.id;
     await client.exec("RESET ROLE");
     await client.query("insert into memberships (organization_id, user_id, role) values ($1, $2, 'member')", [orgId, me]);
-    await client.exec("SET ROLE crew_app");
+    await client.exec("SET ROLE uswah_app");
     expect((await member.agent.get(url)).body).toMatchObject({ connected: true, repo: "acme/site" });
     for (const attempt of [
       member.agent.post(`${url}/authorize`), member.agent.get(`${url}/available`), member.agent.post(`${url}/check`), member.agent.delete(url),

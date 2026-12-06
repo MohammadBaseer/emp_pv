@@ -26,7 +26,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 
 ## Done and merged to `main`
 
-- The app is named Uswah (PR #25). Packages are `@uswah/*`. The database role `crew_app`, browser storage keys and encryption labels keep `crew`: do not rename the labels, or saved GitHub keys cannot be read. A GitHub App created earlier keeps its old name.
+- The app is named Uswah (PR #25). Packages are `@uswah/*`. The API's database account is `uswah_app`. Browser storage keys and encryption labels keep `crew`: do not rename the labels, or saved GitHub keys cannot be read. A GitHub App created earlier keeps its old name.
 - Frontend with a local demo project (`/p/northstar`, simulated agents)
 - Email and password login, invite-only onboarding, invitations, Members page, platform admin
 - API: organizations, projects, employees, job descriptions (versions and approval), tasks (board, assignment, comments)
@@ -80,7 +80,7 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 - Checks: `pnpm run check`, then `pnpm run test:e2e`.
 - Browser tests need `pnpm --filter @uswah/web exec playwright install chromium` once. If port 3000 is busy, set `PORT=3200`.
 - After schema changes: `pnpm --filter @uswah/db run db:generate`, add a row-level security migration for new tenant tables, then `db:migrate`. `.env` may point at a shared database, so ask before migrating.
-- The API must connect as the restricted account (`DATABASE_APP_USER`, see `packages/db/sql/app-role.sql`), never as a superuser.
+- The API must connect as the restricted account (`DATABASE_APP_USER`, see `packages/db/sql/app-role.sql`), never as a superuser. `db:app-password` gives that account a new random password and saves it in `apps/api/.env`; only a person runs it.
 - Branch from `main` (`feat/...`). Commit, push and merge only when asked. Merge through pull requests after CI passes. GitHub CLI was not installed on the first PC.
 
 ## Setting up another PC

@@ -38,7 +38,7 @@ let root: Person, owner: Person, other: Person;
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path("migrations") });
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
   [root, owner, other] = [await person("root"), await person("owner"), await person("other")];
 });
 afterAll(async () => {

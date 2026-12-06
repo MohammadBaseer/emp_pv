@@ -29,7 +29,7 @@ async function signedIn(email: string) {
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path("migrations") });
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
 });
 afterAll(async () => {
   await client.close();

@@ -30,7 +30,7 @@ async function signedIn(email: string) {
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path("migrations") });
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
 });
 afterAll(async () => {
   await client.close();
@@ -185,7 +185,7 @@ describe("the run queue", () => {
     queued.locals.worker.stop();
     await client.exec("RESET ROLE");
     await client.query("update run_jobs set locked_until = now() - interval '1 second' where run_id = $1", [lost.id]);
-    await client.exec("SET ROLE crew_app");
+    await client.exec("SET ROLE uswah_app");
     const restarted = createApp({ ...options, llm: { model: "fake", generate: model } });
     restarted.locals.worker.start();
     await vi.waitFor(async () => expect(await status(interrupted)).toBe("needs_review"));
