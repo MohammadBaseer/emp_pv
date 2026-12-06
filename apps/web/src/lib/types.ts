@@ -167,6 +167,8 @@ export interface Approval {
   pull?: { repo: string; base: string; title: string; files: { path: string; content: string; before?: string | null }[] };
   /** Set on requests to post a Slack message; `payload` is then its text. */
   slack?: { channel: string };
+  /** Set on requests to create a Linear issue; `payload` is then its description. */
+  linear?: { team: string; title: string };
   /** False when this person's role may not decide. */
   canDecide?: boolean;
   /** Link to what was created. */

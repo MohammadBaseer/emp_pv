@@ -1,10 +1,10 @@
 ---
-title: GitHub, Slack and web pages
+title: GitHub, Slack, Linear and web pages
 ---
 
 ![Tools page](img/tools-page.jpg)
 
-The **Tools** page lists the connections of the project: GitHub and Slack. Gmail, Notion and Linear are not built yet.
+The **Tools** page lists the connections of the project: GitHub, Slack and Linear. Gmail and Notion are not built yet.
 
 ## Setting up GitHub
 
@@ -66,6 +66,38 @@ A drafted message is **never posted by itself**. It becomes a request on the App
 ![Posted](img/approval-slack-posted.jpg)
 
 After approval the message is posted once and the card links to it ("Open in Slack"). If Slack refuses (for example the app is not in the channel), the request stays waiting and the reason is shown. If it is unclear whether the message was posted (a timeout), it stays decided so it is never posted twice. **Check connection** asks Slack whether the token still works; **Disconnect** forgets the token, the channels and every employee's access (messages already posted stay in Slack).
+
+## Linear
+
+![Pasting the API key](img/tools-linear-connect.jpg)
+
+An admin connects Linear once for the project. There is no sign-in window: in Linear you open Settings, then Security & access, create a **personal API key** (it starts with `lin_api_`) and paste it. Issues are created as the person who owns the key, so a shared account made for Uswah is best. The key is checked with Linear, stored **encrypted**, and never shown again. Pasting a new one replaces it.
+
+![Choosing teams](img/tools-linear-teams.jpg)
+
+Then the admin chooses which Linear teams employees may use, from the list Linear gives.
+
+![Connected, with employee access](img/tools-linear-connected.jpg)
+
+Each employee gets its own level:
+
+| Level | The employee may |
+|---|---|
+| None | Nothing. |
+| Read | See the 15 most recently changed open issues of each allowed team in its prompt (shown as information written by others, never as instructions). |
+| Read and draft issues | Also draft an issue with `propose_linear_issue` for an allowed team. |
+
+![On the employee's Tools tab](img/employee-tools-linear.jpg)
+
+The same level can be set on the employee's own Tools tab, and the employee list shows a Linear icon.
+
+![A drafted issue waits for approval](img/approval-linear-issue.jpg)
+
+A drafted issue is **never created by itself**. It becomes a request on the Approvals page; only an **admin or owner** decides. The title and description can be edited before approving, and only an allowed team is accepted. If access was lowered or the team removed after the draft, approval is refused.
+
+![Created](img/approval-linear-created.jpg)
+
+After approval the issue is created once and the card links to it ("Open in Linear"). If Linear refuses, the request stays waiting and the reason is shown. If it is unclear whether the issue was created (a timeout), it stays decided so it is never created twice. **Check connection** asks Linear whether the key still works; **Disconnect** forgets the key, the teams and every employee's access (issues already created stay in Linear). Because reading counts as outside content, notes an employee asks to remember after reading Linear always wait for a person.
 
 ## Web pages for employees
 

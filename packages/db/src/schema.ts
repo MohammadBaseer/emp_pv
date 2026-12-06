@@ -397,6 +397,7 @@ type Proposal = {
   memories?: { content: string; type: "preference" | "fact" | "procedure" | "event" }[];
   issue?: { repo: string; title: string; body: string };
   slack?: { channel: string; text: string };
+  linear?: { team: string; title: string; description: string };
   pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] };
 };
 
@@ -559,6 +560,65 @@ export const slackAccess = pgTable(
   (t) => [
     foreignKey({ name: "slack_access_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
     foreignKey({ name: "slack_access_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [slackConnections.projectId, slackConnections.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId),
+  ],
+);
+
+// A project's Linear workspace, connected by an admin with a personal API key that is stored encrypted.
+export const linearConnections = pgTable(
+  "linear_connections",
+  {
+    projectId: uuid("project_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    workspaceName: text("workspace_name").notNull(),
+    /** The part of Linear's addresses that names the workspace, e.g. "acme" in linear.app/acme. */
+    urlKey: text("url_key").notNull(),
+    /** The person whose key it is: what the employees do in Linear is done as them. */
+    userName: text("user_name").notNull(),
+    keyEncrypted: text("key_encrypted").notNull(),
+    /** "connected", or "revoked" once Linear refuses the key. */
+    status: text("status").notNull().default("connected"),
+    checkedAt: timestamptz("checked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "linear_connections_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    unique("linear_connections_org_unique").on(t.projectId, t.organizationId),
+  ],
+);
+
+// The Linear teams employees of the project may use.
+export const linearTeams = pgTable(
+  "linear_teams",
+  {
+    projectId: uuid("project_id").notNull(),
+    organizationId: uuid("organization_id").notNull(),
+    teamId: text("team_id").notNull(),
+    /** Short team key such as "ENG". */
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.teamId] }),
+    foreignKey({ name: "linear_teams_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [linearConnections.projectId, linearConnections.organizationId] }).onDelete("cascade"),
+  ],
+);
+
+// What each employee may do in Linear; no row means nothing.
+export const linearAccess = pgTable(
+  "linear_access",
+  {
+    employeeId: uuid("employee_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** "read": sees open issues of the allowed teams. "write": may also draft issues. */
+    level: text("level", { enum: ["read", "write"] }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "linear_access_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
+    foreignKey({ name: "linear_access_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [linearConnections.projectId, linearConnections.organizationId] }).onDelete("cascade"),
     index().on(t.projectId),
   ],
 );

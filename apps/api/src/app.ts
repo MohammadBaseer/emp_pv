@@ -22,6 +22,8 @@ import { githubCodeTool } from "./tools/github-code.js";
 import { githubIssueTool } from "./tools/github-issue.js";
 import { slackTool } from "./tools/slack.js";
 import { createSlack, slackRoutes } from "./slack.js";
+import { linearTool } from "./tools/linear.js";
+import { createLinear, linearRoutes } from "./linear.js";
 import { webPagesTool } from "./tools/web-pages.js";
 import { memoryTool } from "./tools/memory.js";
 import { createToolRegistry } from "./tools/registry.js";
@@ -54,6 +56,8 @@ export interface AppOptions {
   retryDelaysMs?: number[];
   /** Replaces fetch for Slack, so that tests and the browser tests do not reach slack.com. */
   slackFetch?: typeof fetch;
+  /** Replaces fetch for Linear, for the same reason. */
+  linearFetch?: typeof fetch;
   /** Search by meaning for documents and notes; without it, search uses words only. */
   embedder?: Embedder;
   /** How long a request may wait for a person before a reminder email and before it expires. */
@@ -85,7 +89,7 @@ export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
+  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -141,8 +145,9 @@ export function createApp({
     const provider = appProvider(db, vault, github, githubFetch, secret ? githubApp : undefined);
     const state = secret ? createState(secret) : undefined;
     const slack = createSlack(slackFetch);
+    const linear = createLinear(linearFetch);
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
-    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault })]);
+    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault })]);
     // The server calls start() on this; without that it only works when woken by a new run.
     const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin } });
     app.locals.worker = worker;
@@ -150,6 +155,7 @@ export function createApp({
     api.use(chatRoutes(db, llm, dailyRunLimit, embedder));
     api.use(githubRoutes(db, provider));
     api.use(slackRoutes(db, vault, slack));
+    api.use(linearRoutes(db, vault, linear));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
     api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));
     api.use(approvalRoutes(db, tools, approvalTiming));

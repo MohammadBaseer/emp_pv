@@ -412,6 +412,38 @@ test("pictures for the manual", async ({ page, browser }) => {
   await shot(owner, "approval-slack-posted");
   await owner.waitForTimeout(1000);
 
+  // ---------- Linear: paste a key, choose teams, give access, and approve a drafted issue ----------
+  await owner.goto(`${base}/tools`);
+  const linearCard = owner.getByTestId("linear-tool");
+  await linearCard.getByLabel("Personal API key").fill("lin_api_" + "x".repeat(30));
+  await linearCard.scrollIntoViewIfNeeded();
+  await shot(owner, "tools-linear-connect");
+  await linearCard.getByRole("button", { name: "Connect Linear" }).click();
+  await expect(linearCard).toContainText("Acme");
+  await linearCard.scrollIntoViewIfNeeded();
+  await shot(owner, "tools-linear-teams");
+  await linearCard.getByRole("checkbox", { name: "ENG" }).check();
+  await linearCard.getByRole("button", { name: "Save teams" }).click();
+  await expect(owner.getByTestId("linear-team-ENG")).toContainText("Engineering");
+  await owner.getByLabel("Linear access for Robin").selectOption("write");
+  await expect(owner.getByTestId("linear-access-Robin")).toContainText("drafts issues");
+  await owner.getByTestId("linear-access-Robin").scrollIntoViewIfNeeded();
+  await shot(owner, "tools-linear-connected");
+  await owner.goto(`${profile}?tab=tools`);
+  await shot(owner, "employee-tools-linear");
+  await owner.goto(`${base}/kanban`);
+  await newTask(owner, "Plan the sprint", "Robin");
+  await owner.getByText("Plan the sprint").click();
+  await owner.waitForTimeout(1500);
+  await owner.getByRole("button", { name: "Start work" }).click();
+  await owner.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  await expect(owner.getByTestId("approval-card")).toContainText("Create a Linear issue in ENG: Plan the sprint");
+  await shot(owner, "approval-linear-issue");
+  await owner.getByRole("button", { name: "Approve" }).click();
+  await expect(owner.getByRole("link", { name: "Open in Linear" })).toBeVisible();
+  await shot(owner, "approval-linear-created");
+  await owner.waitForTimeout(1000);
+
   // ---------- Autonomy: above "Suggest only", subtasks are saved without asking ----------
   await owner.goto(`${profile}?tab=settings`);
   await owner.getByRole("radio", { name: /Ask before external actions/ }).click();
