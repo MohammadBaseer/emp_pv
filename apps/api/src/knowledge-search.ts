@@ -1,7 +1,8 @@
 // Chooses what a run or a chat reply is given from the project's documents. While everything fits in
 // the budget, every document is given whole. Beyond that, the documents are cut into passages and
-// the ones that best match the request are given. The ranking is done here, with BM25, so it needs
-// no extra service and no database change.
+// the ones that best match the request are given. Passages are ranked by words (BM25, here) and, when
+// vectors are available, by meaning too (semantic-index.ts); the two rankings are merged.
+import { cosine } from "./embeddings.js";
 
 /** About 3,000 tokens: what documents may add to one prompt. */
 export const PROMPT_BUDGET_CHARS = 12_000;
@@ -64,12 +65,47 @@ export function passages(content: string): string[] {
   return out;
 }
 
+/**
+ * What search by meaning adds (see semantic-index.ts): the vector of the question, and one vector per
+ * passage of each document, in the order of `passages()`. A document without vectors is ranked by words only.
+ */
+export interface Meaning { query: number[]; docs: (number[][] | undefined)[] }
+
+/** How many passages or notes the meaning ranking puts forward: about what fits in the budget. */
+const MEANING_TOP = 8;
+const RRF_K = 60;
+
+/** Reciprocal rank fusion: whatever ranks high in any list comes first. Returns each item's score. */
+export function fuse(rankings: number[][]): Map<number, number> {
+  const score = new Map<number, number>();
+  for (const ranking of rankings) ranking.forEach((item, rank) => score.set(item, (score.get(item) ?? 0) + 1 / (RRF_K + rank + 1)));
+  return score;
+}
+
+/**
+ * The `top` items closest in meaning to the question, closest first. Items without a vector are left out,
+ * and so is everything that does not stand out: it must be 1.5 standard deviations above the average
+ * closeness. With real vectors a fitting passage scores far above the rest, while for a question that has
+ * nothing to do with the text all scores are alike, so nothing is put forward instead of whatever is nearest.
+ */
+export function closest(vectors: (number[] | undefined)[], query: number[], top: number): number[] {
+  const scored = vectors.flatMap((v, i) => (v ? [{ i, s: cosine(v, query) }] : []));
+  if (!scored.length) return [];
+  const mean = scored.reduce((total, x) => total + x.s, 0) / scored.length;
+  const spread = Math.sqrt(scored.reduce((total, x) => total + (x.s - mean) ** 2, 0) / scored.length);
+  return scored.filter((x) => x.s > mean + 1.5 * spread)
+    .sort((a, b) => b.s - a.s || a.i - b.i).slice(0, top).map((x) => x.i);
+}
+
+/** True while every document fits in the budget, so that nothing needs to be chosen. */
+export const fitsWhole = (docs: Doc[], budget = PROMPT_BUDGET_CHARS) => docs.reduce((total, d) => total + d.content.length, 0) <= budget;
+
 interface Passage { doc: number; index: number; text: string; tokens: string[]; score: number }
 
 /** `query`: what is being asked, for example the task and its comments. */
-export function chooseKnowledge(docs: Doc[], query: string, budget = PROMPT_BUDGET_CHARS): Picked[] {
+export function chooseKnowledge(docs: Doc[], query: string, budget = PROMPT_BUDGET_CHARS, meaning?: Meaning): Picked[] {
   const wholeDocs = docs.map((d) => ({ title: d.title, text: d.content, whole: true }));
-  if (docs.reduce((total, d) => total + d.content.length, 0) <= budget) return wholeDocs;
+  if (fitsWhole(docs, budget)) return wholeDocs;
 
   const all: Passage[] = docs.flatMap((d, doc) => passages(d.content).map((text, index) => ({
     doc, index, text, score: 0,
@@ -86,7 +122,12 @@ export function chooseKnowledge(docs: Doc[], query: string, budget = PROMPT_BUDG
     chosen.add(p);
     used += p.text.length;
   };
-  const ranked = all.filter((p) => p.score > 0).sort((a, b) => b.score - a.score || a.doc - b.doc || a.index - b.index);
+  // Two rankings, one by words and one by meaning, are merged, so that a passage that says the same in
+  // other words is found, and an exact match is still found first.
+  const byWords = all.filter((p) => p.score > 0).sort((a, b) => b.score - a.score || a.doc - b.doc || a.index - b.index);
+  const byMeaning = meaning ? closest(all.map((p) => meaning.docs[p.doc]?.[p.index]), meaning.query, MEANING_TOP).map((i) => all[i]) : [];
+  const fused = fuse([byWords.map((p) => all.indexOf(p)), byMeaning.map((p) => all.indexOf(p))]);
+  const ranked = [...fused.keys()].map((i) => all[i]).sort((a, b) => fused.get(all.indexOf(b))! - fused.get(all.indexOf(a))! || a.doc - b.doc || a.index - b.index);
   ranked.forEach(take);
   // Nothing matches: the start of each document, a round at a time.
   if (!ranked.length) {

@@ -6,8 +6,10 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
-import { chooseKnowledge, describeKnowledge } from "./knowledge-search.js";
-import { chooseNotes, describeNotes } from "./memory-search.js";
+import type { Embedder } from "./embeddings.js";
+import { chooseKnowledge, describeKnowledge, PROMPT_BUDGET_CHARS } from "./knowledge-search.js";
+import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "./memory-search.js";
+import { createSearch } from "./semantic-index.js";
 import type { Llm } from "./llm.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { MICRO_PER_CENT, runCost, runsToday, spentThisMonth } from "./usage.js";
@@ -26,7 +28,7 @@ const notFound = (res: Response) => sendError(res, 404, "not_found", "Employee n
 const conflict = (res: Response, message: string) => sendError(res, 409, "conflict", message);
 const visible = (m: typeof chatMessages.$inferSelect) => ({ id: m.id, sender: m.sender, content: m.content, createdAt: m.createdAt });
 
-export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number) {
+export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, embedder?: Embedder) {
   const router = Router();
   // One message at a time for a person and an employee.
   const answering = new Set<string>();
@@ -79,10 +81,10 @@ export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number) 
         if (found.monthlyBudgetCents && (await spentThisMonth(tx, orgId, id)) >= found.monthlyBudgetCents * MICRO_PER_CENT) {
           return { refuse: () => sendError(res, 429, "budget_reached", `${found.name} has used this month's budget`) };
         }
-        const allNotes = await tx.select({ content: memories.content, pinned: memories.pinned }).from(memories)
+        const allNotes = await tx.select({ id: memories.id, content: memories.content, pinned: memories.pinned }).from(memories)
           .where(and(eq(memories.employeeId, id), eq(memories.organizationId, orgId)))
           .orderBy(desc(memories.pinned), desc(memories.createdAt));
-        const documents = await tx.select({ title: knowledgeDocuments.title, content: knowledgeDocuments.content }).from(knowledgeDocuments)
+        const documents = await tx.select({ id: knowledgeDocuments.id, title: knowledgeDocuments.title, content: knowledgeDocuments.content }).from(knowledgeDocuments)
           .where(and(eq(knowledgeDocuments.projectId, found.projectId), eq(knowledgeDocuments.organizationId, orgId)))
           .orderBy(asc(knowledgeDocuments.createdAt));
         const recent = await tx.select({ sender: chatMessages.sender, content: chatMessages.content }).from(chatMessages)
@@ -93,8 +95,9 @@ export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number) 
           history.unshift(`${recent[i].sender === "user" ? "Teammate" : "You"}: ${recent[i].content}`);
         }
         const asked = [input.message, ...recent.filter((m) => m.sender === "user").map((m) => m.content)].join("\n");
-        const given = describeKnowledge(chooseKnowledge(documents, asked));
-        const notes = chooseNotes(allNotes, asked);
+        const search = createSearch(tx, embedder, orgId, found.projectId, asked);
+        const given = describeKnowledge(chooseKnowledge(documents, asked, PROMPT_BUDGET_CHARS, await search.documents(documents)));
+        const notes = chooseNotes(allNotes, asked, NOTES_BUDGET_CHARS, await search.notes(allNotes));
         await tx.insert(usageRecords).values({ runId: replyId, organizationId: orgId, projectId: found.projectId, employeeId: id });
         return {
           projectId: found.projectId,

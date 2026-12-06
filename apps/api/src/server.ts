@@ -2,6 +2,7 @@ import { databaseConfig } from "@uswah/db";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { runEvals } from "./evals/harness.js";
+import { createGeminiEmbedder } from "./embeddings.js";
 import { createGemini } from "./llm.js";
 import { createGmailMailer } from "./mailer.js";
 import { createApp, SIGNUP_MODES, type SignupMode } from "./app.js";
@@ -51,7 +52,11 @@ const days = (name: string, fallback: number) => {
 };
 const approvalTiming = { remindAfterMs: days("APPROVAL_REMIND_DAYS", 2), expireAfterMs: days("APPROVAL_EXPIRE_DAYS", 7) };
 
-const app = createApp({ approvalTiming, evalRunner: runEvals, mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
+const apiKey = process.env.GEMINI_API_KEY;
+// Search by meaning uses the same key. EMBEDDINGS=off keeps search to words only.
+const embedder = apiKey && process.env.EMBEDDINGS !== "off" ? createGeminiEmbedder({ apiKey, model: process.env.GEMINI_EMBEDDING_MODEL || undefined }) : undefined;
+
+const app = createApp({ embedder, approvalTiming, evalRunner: runEvals, mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
 // Picks up runs that were waiting or interrupted when the API last stopped.
 app.locals.worker?.start();
 const server = app.listen(port, (error?: Error) => {
