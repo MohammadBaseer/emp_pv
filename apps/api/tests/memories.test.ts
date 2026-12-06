@@ -143,5 +143,25 @@ describe("memories", () => {
     expect(titles).toContain("Part of Free");
     const feed = (await alice.get(`${org}/projects/${project}/activity?limit=100`)).body.data;
     expect(feed.filter((e: { type: string; taskTitle: string }) => e.taskTitle === "Free" && e.type.startsWith("approval")).map((e: { type: string }) => e.type)).toEqual(["approval_automatic", "approval_automatic"]);
+
+    // With many long notes, a run is given the pinned ones and those that match its task, also an old one.
+    const all = (await alice.get(list)).body.data as { id: string }[];
+    const filler = " padding".repeat(30);
+    for (const [i, note] of all.slice(0, 20).entries()) await alice.patch(`${org}/memories/${note.id}`).send({ content: `Generic note ${i}.${filler}` }).expect(200);
+    const oldest = all[all.length - 1];
+    await alice.patch(`${org}/memories/${oldest.id}`).send({ content: `Invoices are sent on the last Friday of the month.${filler}` }).expect(200);
+    await alice.patch(`${org}/memories/${all[3].id}`).send({ pinned: true }).expect(200);
+    const before = generate.mock.calls.length;
+    const question = (await alice.post(`${org}/projects/${project}/tasks`).send({ title: "When do we send invoices?", assigneeEmployeeId: employee.id })).body;
+    const started = (await alice.post(`${org}/tasks/${question.id}/runs`).expect(202)).body;
+    expect(started.notes).toMatchObject({ total: all.length });
+    expect(started.notes.given).toBeLessThan(all.length);
+    await vi.waitFor(() => expect(generate.mock.calls.length).toBeGreaterThan(before));
+    const prompt = generate.mock.calls[before][0].prompt;
+    expect(prompt).toContain("Invoices are sent on the last Friday of the month.");
+    expect(prompt).toContain("Generic note 3.");
+    expect(prompt).toMatch(/\(\d+ more notes are kept but not shown/);
+    const shown = prompt.split("What you remember")[1].split("\n\n")[0];
+    expect(shown.length).toBeLessThan(4_600);
   });
 });

@@ -184,7 +184,7 @@ function MemoryTab({ e, state }: { e: Employee; state: AppState }) {
       <div className="section-head">
         <div>
           <h2><LuBrain /> What {e.name} remembers</h2>
-          <p>{demo ? "Preferences learned from working with you. Review, edit or remove any note." : `${e.name} is given these notes on every task. Do not put passwords or keys here.`}</p>
+          <p>{demo ? "Preferences learned from working with you. Review, edit or remove any note." : `${e.name} is given all these notes while they are few. When there are many, the pinned ones and those that match the task. Do not put passwords or keys here.`}</p>
         </div>
         <div className="actions">
           {memories.length > 3 && <input className="input" style={{ width: 200 }} placeholder="Search memories" aria-label="Search memories" value={q} onChange={(ev) => setQ(ev.target.value)} />}

@@ -8,6 +8,7 @@ import { sendError } from "./http.js";
 import type { Llm } from "./llm.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { chooseKnowledge, describeKnowledge } from "./knowledge-search.js";
+import { chooseNotes, describeNotes } from "./memory-search.js";
 import type { ToolRegistry } from "./tools/registry.js";
 import { MICRO_PER_CENT, runsToday, spentThisMonth } from "./usage.js";
 import type { Worker } from "./worker.js";
@@ -17,7 +18,7 @@ const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJ
 const review = z.strictObject({ decision: z.enum(["accept", "changes"]), note: z.string().trim().max(10_000).optional() });
 
 /** The saved prompt stays on the server; which files were read does not. */
-const visible = (run: typeof taskRuns.$inferSelect) => ({ ...run, input: undefined, filesRead: run.input?.reads ?? [], documents: run.input?.documents ?? [] });
+const visible = (run: typeof taskRuns.$inferSelect) => ({ ...run, input: undefined, filesRead: run.input?.reads ?? [], documents: run.input?.documents ?? [], notes: run.input?.notes ?? null });
 /** `continue`: carry on with a task whose request was approved, without sending it back for changes first. */
 const start = z.strictObject({ continue: z.boolean().optional() });
 const APPROVED = ["approved", "edited_approved"];
@@ -131,13 +132,15 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
       const subtasks = await tx.select({ title: tasks.title }).from(tasks).where(eq(tasks.parentTaskId, taskId)).orderBy(asc(tasks.number));
       const decided = await tx.select().from(approvals)
         .where(and(eq(approvals.taskId, taskId), eq(approvals.organizationId, orgId))).orderBy(asc(approvals.createdAt));
-      const notes = await tx.select({ content: memories.content }).from(memories)
+      const allNotes = await tx.select({ content: memories.content, pinned: memories.pinned }).from(memories)
         .where(and(eq(memories.employeeId, employee.id), eq(memories.organizationId, orgId)))
         .orderBy(desc(memories.pinned), desc(memories.createdAt));
       const documents = await tx.select({ title: knowledgeDocuments.title, content: knowledgeDocuments.content }).from(knowledgeDocuments)
         .where(and(eq(knowledgeDocuments.projectId, task.projectId), eq(knowledgeDocuments.organizationId, orgId)))
         .orderBy(asc(knowledgeDocuments.createdAt));
-      const given = describeKnowledge(chooseKnowledge(documents, [task.title, task.descriptionMd, ...comments.map((c) => c.bodyMd)].join("\n")));
+      const asked = [task.title, task.descriptionMd, ...comments.map((c) => c.bodyMd)].join("\n");
+      const given = describeKnowledge(chooseKnowledge(documents, asked));
+      const notes = chooseNotes(allNotes, asked);
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {
         const offer = await tool.offer(tx, { orgId, employeeId: employee.id });
@@ -146,6 +149,7 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
       const input = {
         tools: Object.fromEntries(offers.map((o) => [o.name, o.settings])),
         ...(given.titles.length ? { documents: given.titles } : {}),
+        ...(notes.left ? { notes: { given: notes.given.length, total: allNotes.length } } : {}),
         model: project?.model ?? llm.model,
         system: [
           `You are ${employee.name}, ${employee.title}. Follow your job description.`,
@@ -163,7 +167,7 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
         prompt: [
           `Task: ${task.title}`,
           task.descriptionMd,
-          notes.length && `What you remember (notes from your team; follow them where they apply to this task):\n${notes.map((n) => `- ${n.content}`).join("\n")}`,
+          describeNotes(notes, "What you remember (notes from your team; follow them where they apply to this task):"),
           given.block,
           previous?.resultMd && `Your previous answer:\n${previous.resultMd}`,
           subtasks.length && `Subtasks that already exist:\n${subtasks.map((s) => `- ${s.title}`).join("\n")}`,
