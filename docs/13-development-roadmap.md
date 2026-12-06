@@ -36,7 +36,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 | Kill switch per project | Cancels runs and refuses new runs and chat replies; migration 0050 applied to the server. No organization-wide switch. Merged (PR #33) |
 | Autonomy levels | Above "Suggest only", subtasks and memory notes are saved without asking; outside actions always ask. Merged (PR #34) |
 | Approval notice by email | To those who may decide, when a run leaves a request waiting; needs email to be set up; delivery with a real account is not confirmed. Merged (PR #35) |
-| Approval reminder and expiry | A request nobody decides gets one reminder email after 2 days and expires after 7 (`APPROVAL_REMIND_DAYS`, `APPROVAL_EXPIRE_DAYS`, 0 = off); an expired request changes nothing, the task goes to review and the employee is told. Migration 0052 (applied to the server). Tried on the real workspace. In progress (branch `feat/approval-expiry`) |
+| Approval reminder and expiry | A request nobody decides gets one reminder email after 2 days and expires after 7 (`APPROVAL_REMIND_DAYS`, `APPROVAL_EXPIRE_DAYS`, 0 = off); an expired request changes nothing, the task goes to review and the employee is told. Migration 0052 (applied to the server). Tried on the real workspace. Merged (PR #41) |
 | Turn approval emails off | Per person and organization, on the Approvals page; migration 0051 applied to the server. Merged (PR #36) |
 | Reliable runs (PostgreSQL queue, retries, cancel) | Merged to `main` ([PR #12](https://github.com/MohammadBaseer/emp_pv/pull/12)); replaces BullMQ for now |
 | Approvals and subtasks | Merged to `main`: an employee can ask to add subtasks, and a person approves, edits or rejects. The run does not continue after the decision |
