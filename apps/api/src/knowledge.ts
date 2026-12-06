@@ -6,6 +6,7 @@ import { z } from "zod";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import type { Tx } from "./tools/types.js";
+import { PageError, type PageFetcher } from "./web-page.js";
 
 const { knowledgeDocuments: documents, projects } = schema;
 
@@ -19,6 +20,7 @@ const fields = {
   content: z.string().trim().min(1).max(MAX_DOCUMENT_CHARS),
 };
 const newDocument = z.strictObject(fields);
+const fromUrl = z.strictObject({ url: z.string().trim().min(1).max(2000) });
 const changes = z.strictObject(fields).partial().refine((c) => Object.keys(c).length > 0, { message: "Nothing to change" });
 
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
@@ -42,7 +44,7 @@ async function tooMuch(tx: Tx, orgId: string, projectId: string, content: string
   return undefined;
 }
 
-export function knowledgeRoutes(db: Db) {
+export function knowledgeRoutes(db: Db, readPage: PageFetcher) {
   const router = Router();
   const project = (orgId: string, id: string) => and(eq(projects.id, id), eq(projects.organizationId, orgId));
   const document = (orgId: string, id: string) => and(eq(documents.id, id), eq(documents.organizationId, orgId));
@@ -59,6 +61,25 @@ export function knowledgeRoutes(db: Db) {
       : null;
     if (!data) return notFound(res, "Project");
     res.json({ data, limits: { documents: MAX_DOCUMENTS, documentChars: MAX_DOCUMENT_CHARS, projectChars: MAX_PROJECT_CHARS } });
+  });
+
+  // Reads a page for the form; nothing is saved until the person saves the document.
+  router.post("/orgs/:orgId/projects/:projectId/documents/from-url", requireRole(db, "member"), async (req, res) => {
+    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+    const input = parse(res, fromUrl, req.body);
+    if (!input) return;
+    const found = isId(projectId)
+      ? await withOrg(db, orgId, (tx) => tx.select({ id: projects.id }).from(projects).where(project(orgId, projectId)))
+      : [];
+    if (!found.length) return notFound(res, "Project");
+    try {
+      const page = await readPage(input.url);
+      // More than a document can hold is still shown, so that the person can cut it down.
+      res.json({ title: page.title.slice(0, 200), content: page.content.slice(0, MAX_DOCUMENT_CHARS * 5) });
+    } catch (error) {
+      // Only what we wrote ourselves is shown; anything else is not passed on.
+      sendError(res, 422, "page_unreadable", error instanceof PageError ? error.message : "The page could not be read.");
+    }
   });
 
   router.get("/orgs/:orgId/documents/:documentId", requireRole(db, "viewer"), async (req, res) => {

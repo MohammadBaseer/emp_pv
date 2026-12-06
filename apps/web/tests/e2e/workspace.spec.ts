@@ -140,6 +140,17 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("We write in British English.");
   await page.getByRole("button", { name: "Cancel" }).click();
   // The text of a PDF is shown for checking before anything is saved.
+  // A web page is read for the form too; nothing is saved until Save.
+  await page.getByRole("button", { name: "Add a web page" }).click();
+  await page.getByLabel("Web address").fill("https://example.com/missing");
+  await page.getByRole("button", { name: "Read page" }).click();
+  await expect(page.getByText("The page answered with status 404.")).toBeVisible();
+  await page.getByLabel("Web address").fill("https://example.com/handbook");
+  await page.getByLabel("Web address").press("Enter");
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Company handbook");
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Refunds take 5 days.");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("document-row")).toHaveCount(1);
   const file = page.getByLabel("Text or PDF file");
   await file.setInputFiles({ name: "Handbook.pdf", mimeType: "application/pdf", buffer: tinyPdf("We ship on Fridays") });
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Handbook");
