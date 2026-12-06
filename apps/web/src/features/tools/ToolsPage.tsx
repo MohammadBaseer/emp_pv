@@ -6,6 +6,7 @@ import { plural } from "@/lib/format";
 import { actions, useAppState } from "@/lib/store";
 import { isDemo } from "@/lib/workspace";
 import { GitHubTool } from "./GitHubTool";
+import { SlackTool } from "./SlackTool";
 
 export function ToolsPage() {
   const state = useAppState();
@@ -48,6 +49,7 @@ export function ToolsPage() {
       <>
         <PageHeader crumb={`${state.project.name} / Tools`} title="Tools" subtitle="Connect apps once, then choose what each employee may do. Nothing changes outside Uswah without approval." />
         <GitHubTool />
+        <SlackTool />
       </>
     );
   }

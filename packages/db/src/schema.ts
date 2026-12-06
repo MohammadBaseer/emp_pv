@@ -396,6 +396,7 @@ type Proposal = {
   subtasks?: { title: string; description?: string }[];
   memories?: { content: string; type: "preference" | "fact" | "procedure" | "event" }[];
   issue?: { repo: string; title: string; body: string };
+  slack?: { channel: string; text: string };
   pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] };
 };
 
@@ -503,6 +504,61 @@ export const githubAccess = pgTable(
   (t) => [
     foreignKey({ name: "github_access_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
     foreignKey({ name: "github_access_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [githubConnections.projectId, githubConnections.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId),
+  ],
+);
+
+// A project's Slack workspace, connected by an admin with a bot token that is stored encrypted.
+export const slackConnections = pgTable(
+  "slack_connections",
+  {
+    projectId: uuid("project_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    teamId: text("team_id").notNull(),
+    teamName: text("team_name").notNull(),
+    botUserId: text("bot_user_id").notNull(),
+    tokenEncrypted: text("token_encrypted").notNull(),
+    /** "connected", or "revoked" once Slack refuses the token. */
+    status: text("status").notNull().default("connected"),
+    checkedAt: timestamptz("checked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "slack_connections_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    unique("slack_connections_org_unique").on(t.projectId, t.organizationId),
+  ],
+);
+
+// The channels employees of the project may use.
+export const slackChannels = pgTable(
+  "slack_channels",
+  {
+    projectId: uuid("project_id").notNull(),
+    organizationId: uuid("organization_id").notNull(),
+    channelId: text("channel_id").notNull(),
+    name: text("name").notNull(),
+    private: boolean("private").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.channelId] }),
+    foreignKey({ name: "slack_channels_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [slackConnections.projectId, slackConnections.organizationId] }).onDelete("cascade"),
+  ],
+);
+
+// What each employee may do in Slack; no row means nothing.
+export const slackAccess = pgTable(
+  "slack_access",
+  {
+    employeeId: uuid("employee_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** "read": sees recent messages of the allowed channels. "post": may also draft messages. */
+    level: text("level", { enum: ["read", "post"] }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "slack_access_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
+    foreignKey({ name: "slack_access_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [slackConnections.projectId, slackConnections.organizationId] }).onDelete("cascade"),
     index().on(t.projectId),
   ],
 );

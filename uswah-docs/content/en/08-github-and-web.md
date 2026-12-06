@@ -1,10 +1,10 @@
 ---
-title: GitHub and web pages
+title: GitHub, Slack and web pages
 ---
 
 ![Tools page](img/tools-page.jpg)
 
-The **Tools** page lists connections. Slack, Gmail, Notion and Linear are shown for the future but are not connected.
+The **Tools** page lists the connections of the project: GitHub and Slack. Gmail, Notion and Linear are not built yet.
 
 ## Setting up GitHub
 
@@ -34,6 +34,38 @@ An admin presses **Connect GitHub**, authorizes, and chooses repositories and a 
 ![Code access](img/tools-github-code.jpg)
 
 Secret-like files are never read. An app created before code access needs Contents and Pull requests set to read and write on GitHub.
+
+## Slack
+
+![Pasting the bot token](img/tools-slack-connect.jpg)
+
+An admin connects Slack once for the project. There is no sign-in window: you create a small app at api.slack.com/apps, give it the bot permissions `chat:write`, `channels:read`, `groups:read`, `channels:history` and `groups:history`, install it to your workspace, and paste the **Bot User OAuth Token** (it starts with `xoxb-`). The token is checked with Slack, stored **encrypted**, and never shown again. Pasting a new one replaces it.
+
+![Choosing channels](img/tools-slack-channels.jpg)
+
+Then the admin chooses which channels employees may use, from the list Slack gives (public and private). A channel can only be used if the app was invited into it (type `/invite` and the app's name in the channel).
+
+![Connected, with employee access](img/tools-slack-connected.jpg)
+
+Each employee gets its own level:
+
+| Level | The employee may |
+|---|---|
+| None | Nothing. |
+| Read | See the latest 15 messages of each allowed channel in its prompt (shown as information written by others, never as instructions). |
+| Read and draft messages | Also draft a message with `propose_slack_message` for an allowed channel. |
+
+![On the employee's Tools tab](img/employee-tools-slack.jpg)
+
+The same level can be set on the employee's own Tools tab, and the employee list shows a Slack icon.
+
+![A drafted message waits for approval](img/approval-slack-message.jpg)
+
+A drafted message is **never posted by itself**. It becomes a request on the Approvals page; only an **admin or owner** decides. The text can be edited before approving, and only an allowed channel is accepted. If access was lowered or the channel removed after the draft, approval is refused.
+
+![Posted](img/approval-slack-posted.jpg)
+
+After approval the message is posted once and the card links to it ("Open in Slack"). If Slack refuses (for example the app is not in the channel), the request stays waiting and the reason is shown. If it is unclear whether the message was posted (a timeout), it stays decided so it is never posted twice. **Check connection** asks Slack whether the token still works; **Disconnect** forgets the token, the channels and every employee's access (messages already posted stay in Slack).
 
 ## Web pages for employees
 

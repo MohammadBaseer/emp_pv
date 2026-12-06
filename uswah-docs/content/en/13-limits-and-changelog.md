@@ -13,7 +13,7 @@ title: Limits, known gaps and history
 
 ## Not built yet
 
-Slack, Gmail, Notion and Linear tools; organization-wide activity; rollback; calls and group chat; scanned PDFs; script-built web pages; scheduled page refresh; Google sign-in and 2FA; required email verification; production deployment and billing.
+Gmail, Notion and Linear tools; Slack sign-in with a window instead of a pasted token; Slack threads and replies; organization-wide activity; rollback; calls and group chat; scanned PDFs; script-built web pages; scheduled page refresh; Google sign-in and 2FA; required email verification; production deployment and billing.
 
 ## History of main additions
 
@@ -34,3 +34,5 @@ Slack, Gmail, Notion and Linear tools; organization-wide activity; rollback; cal
 | #43 | Search by meaning |
 | #44 | Knowledge search box |
 | #45 | Web pages for employees |
+| #46–47 | This manual and its CI check |
+| Slack | Slack tool: read channels, draft messages, post after approval |
