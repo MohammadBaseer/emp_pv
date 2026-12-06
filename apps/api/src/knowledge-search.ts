@@ -16,7 +16,7 @@ const STOP = new Set(("the a an and or but if of to in on at by for with from as
   "we you they he she i me my our your their his her do does did have has had not no so than then there here what which who how when where why can could " +
   "should would will shall may might must about into over under also just very more most some any all each").split(" "));
 
-function words(text: string): string[] {
+export function words(text: string): string[] {
   const found = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const kept: string[] = [];
   for (const word of found) {
@@ -25,6 +25,22 @@ function words(text: string): string[] {
     kept.push(word.length > 5 && /(ing|ed)$/.test(word) ? word.replace(/(ing|ed)$/, "") : word.length > 3 && /[^s]s$/.test(word) ? word.slice(0, -1) : word);
   }
   return kept;
+}
+
+/** How well each text, given as its words, matches the question (BM25). 0 means that no word matches. */
+export function bm25(texts: string[][], query: string): number[] {
+  const scores = texts.map(() => 0);
+  const avg = texts.reduce((total, t) => total + t.length, 0) / (texts.length || 1);
+  for (const term of new Set(words(query))) {
+    const have = texts.filter((t) => t.includes(term)).length;
+    if (!have) continue;
+    const idf = Math.log(1 + (texts.length - have + 0.5) / (have + 0.5));
+    texts.forEach((t, i) => {
+      const tf = t.filter((w) => w === term).length;
+      if (tf) scores[i] += idf * (tf * (K1 + 1)) / (tf + K1 * (1 - B + B * t.length / avg));
+    });
+  }
+  return scores;
 }
 
 /** Paragraphs joined up to about `PASSAGE_CHARS`; a longer paragraph is cut at the end of a sentence or at a space. */
@@ -60,17 +76,8 @@ export function chooseKnowledge(docs: Doc[], query: string, budget = PROMPT_BUDG
     // The title counts twice: a passage of a document about "refunds" matches a question about refunds.
     tokens: [...words(text), ...words(d.title), ...words(d.title)],
   })));
-  const asked = [...new Set(words(query))];
-  const avg = all.reduce((total, p) => total + p.tokens.length, 0) / (all.length || 1);
-  for (const term of asked) {
-    const have = all.filter((p) => p.tokens.includes(term)).length;
-    if (!have) continue;
-    const idf = Math.log(1 + (all.length - have + 0.5) / (have + 0.5));
-    for (const p of all) {
-      const tf = p.tokens.filter((t) => t === term).length;
-      if (tf) p.score += idf * (tf * (K1 + 1)) / (tf + K1 * (1 - B + B * p.tokens.length / avg));
-    }
-  }
+  const scores = bm25(all.map((p) => p.tokens), query);
+  all.forEach((p, i) => { p.score = scores[i]; });
 
   const chosen = new Set<Passage>();
   let used = 0;

@@ -411,7 +411,7 @@ export const board = {
   },
 };
 
-interface ApiRun { id: string; status: "running" | "succeeded" | "failed" | "cancelled"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null; filesRead: { path: string; chars: number }[]; documents: string[] }
+interface ApiRun { id: string; status: "running" | "succeeded" | "failed" | "cancelled"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null; filesRead: { path: string; chars: number }[]; documents: string[]; notes: { given: number; total: number } | null }
 
 export const agent = {
   /** Reloads a task's runs and, once none is running, the tasks themselves. */
@@ -420,7 +420,7 @@ export const agent = {
     const { data } = await api<{ data: ApiRun[] }>(`${taskUrl(taskId)}/runs`);
     const runs = data.map((r) => ({
       id: r.id, status: r.status, costCents: 0, startedAt: Date.parse(r.startedAt), finishedAt: r.finishedAt ? Date.parse(r.finishedAt) : undefined,
-      steps: r.status === "running" && !r.error ? [] : [...r.documents.map((title, i) => ({
+      steps: r.status === "running" && !r.error ? [] : [...(r.notes ? [{ id: `${r.id}:notes`, at: Date.parse(r.startedAt), type: "tool_call" as const, label: `Given ${r.notes.given} of ${r.notes.total} notes: the pinned ones and those that match the task` }] : []), ...r.documents.map((title, i) => ({
         id: `${r.id}:document:${i}`, at: Date.parse(r.startedAt), type: "tool_call" as const, label: `Given the document ${title}`,
       })), ...r.filesRead.map((f) => ({
         id: `${r.id}:${f.path}`, at: Date.parse(r.startedAt), type: "tool_call" as const,

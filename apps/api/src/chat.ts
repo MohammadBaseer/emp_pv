@@ -7,6 +7,7 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
 import { chooseKnowledge, describeKnowledge } from "./knowledge-search.js";
+import { chooseNotes, describeNotes } from "./memory-search.js";
 import type { Llm } from "./llm.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { MICRO_PER_CENT, runCost, runsToday, spentThisMonth } from "./usage.js";
@@ -78,7 +79,7 @@ export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number) 
         if (found.monthlyBudgetCents && (await spentThisMonth(tx, orgId, id)) >= found.monthlyBudgetCents * MICRO_PER_CENT) {
           return { refuse: () => sendError(res, 429, "budget_reached", `${found.name} has used this month's budget`) };
         }
-        const notes = await tx.select({ content: memories.content }).from(memories)
+        const allNotes = await tx.select({ content: memories.content, pinned: memories.pinned }).from(memories)
           .where(and(eq(memories.employeeId, id), eq(memories.organizationId, orgId)))
           .orderBy(desc(memories.pinned), desc(memories.createdAt));
         const documents = await tx.select({ title: knowledgeDocuments.title, content: knowledgeDocuments.content }).from(knowledgeDocuments)
@@ -91,7 +92,9 @@ export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number) 
         for (let i = 0, used = 0; i < recent.length && (used += recent[i].content.length) <= HISTORY_CHARS; i++) {
           history.unshift(`${recent[i].sender === "user" ? "Teammate" : "You"}: ${recent[i].content}`);
         }
-        const given = describeKnowledge(chooseKnowledge(documents, [input.message, ...recent.filter((m) => m.sender === "user").map((m) => m.content)].join("\n")));
+        const asked = [input.message, ...recent.filter((m) => m.sender === "user").map((m) => m.content)].join("\n");
+        const given = describeKnowledge(chooseKnowledge(documents, asked));
+        const notes = chooseNotes(allNotes, asked);
         await tx.insert(usageRecords).values({ runId: replyId, organizationId: orgId, projectId: found.projectId, employeeId: id });
         return {
           projectId: found.projectId,
@@ -104,7 +107,7 @@ export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number) 
             job.contentMd,
           ].join("\n\n"),
           prompt: [
-            notes.length && `What you remember (notes from your team; follow them where they apply):\n${notes.map((n) => `- ${n.content}`).join("\n")}`,
+            describeNotes(notes, "What you remember (notes from your team; follow them where they apply):"),
             given.block,
             history.length && `Your chat so far:\n${history.join("\n\n")}`,
             `Newest message from your teammate:\n${input.message}`,
