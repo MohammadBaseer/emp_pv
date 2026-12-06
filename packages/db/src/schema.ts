@@ -398,6 +398,7 @@ type Proposal = {
   issue?: { repo: string; title: string; body: string };
   slack?: { channel: string; text: string };
   linear?: { team: string; title: string; description: string };
+  notion?: { parent: string; title: string; text: string };
   pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] };
 };
 
@@ -619,6 +620,61 @@ export const linearAccess = pgTable(
   (t) => [
     foreignKey({ name: "linear_access_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
     foreignKey({ name: "linear_access_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [linearConnections.projectId, linearConnections.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId),
+  ],
+);
+
+// A project's Notion workspace, connected by an admin with an internal integration token that is stored encrypted.
+export const notionConnections = pgTable(
+  "notion_connections",
+  {
+    projectId: uuid("project_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    workspaceName: text("workspace_name").notNull(),
+    /** The integration's own name in Notion: what employees create is shown as made by it. */
+    botName: text("bot_name").notNull(),
+    tokenEncrypted: text("token_encrypted").notNull(),
+    /** "connected", or "revoked" once Notion refuses the token. */
+    status: text("status").notNull().default("connected"),
+    checkedAt: timestamptz("checked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "notion_connections_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    unique("notion_connections_org_unique").on(t.projectId, t.organizationId),
+  ],
+);
+
+// The pages and databases employees of the project may use.
+export const notionItems = pgTable(
+  "notion_items",
+  {
+    projectId: uuid("project_id").notNull(),
+    organizationId: uuid("organization_id").notNull(),
+    itemId: text("item_id").notNull(),
+    kind: text("kind", { enum: ["page", "database"] }).notNull(),
+    title: text("title").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.itemId] }),
+    foreignKey({ name: "notion_items_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [notionConnections.projectId, notionConnections.organizationId] }).onDelete("cascade"),
+  ],
+);
+
+// What each employee may do in Notion; no row means nothing.
+export const notionAccess = pgTable(
+  "notion_access",
+  {
+    employeeId: uuid("employee_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** "read": sees the allowed pages and databases. "write": may also draft new pages. */
+    level: text("level", { enum: ["read", "write"] }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "notion_access_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
+    foreignKey({ name: "notion_access_connection_fk", columns: [t.projectId, t.organizationId], foreignColumns: [notionConnections.projectId, notionConnections.organizationId] }).onDelete("cascade"),
     index().on(t.projectId),
   ],
 );

@@ -24,7 +24,7 @@ function tinyPdf(text: string): Buffer {
 
 test("a real workspace is created and its employees are saved in the database", async ({ page }) => {
   // A long journey: it passed 90 seconds on a busy machine.
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
@@ -444,6 +444,42 @@ test("a real workspace is created and its employees are saved in the database", 
   await linear.getByRole("button", { name: "Disconnect" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
   await expect(linear).toContainText("Not connected");
+
+  // Notion is connected by pasting an integration token; the employee drafts a page and it is created only after approval.
+  await page.goto(`${base}/tools`);
+  const notion = page.getByTestId("notion-tool");
+  await notion.getByLabel("Integration token").fill("ntn_" + "x".repeat(30));
+  await notion.getByRole("button", { name: "Connect Notion" }).click();
+  await expect(notion).toContainText("Acme");
+  await expect(notion.getByLabel("Integration token")).toHaveCount(0);
+  await notion.getByRole("checkbox", { name: "Company handbook" }).check();
+  await notion.getByRole("button", { name: "Save pages" }).click();
+  await expect(page.getByTestId("notion-item-Company handbook")).toContainText("Page");
+  await page.getByLabel("Notion access for Robin").selectOption("write");
+  await expect(page.getByTestId("notion-access-Robin")).toContainText("Reads and drafts new pages in Company handbook");
+  await page.reload();
+  await expect(page.getByLabel("Notion access for Robin")).toHaveValue("write");
+  await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "Notion: read and draft pages" })).toBeVisible();
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Draft the onboarding guide");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Draft the onboarding guide").click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  const draft = page.getByTestId("approval-card");
+  await expect(draft).toContainText("Create a Notion page: Onboarding guide");
+  await draft.getByLabel(/Page text/).fill("Welcome to the team. (edited)");
+  await draft.getByRole("button", { name: "Approve edited" }).click();
+  await expect(draft).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open in Notion" })).toBeVisible();
+  await page.goto(`${base}/tools`);
+  await notion.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(notion).toContainText("Not connected");
 
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);

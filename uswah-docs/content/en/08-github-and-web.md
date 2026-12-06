@@ -1,10 +1,10 @@
 ---
-title: GitHub, Slack, Linear and web pages
+title: GitHub, Slack, Linear, Notion and web pages
 ---
 
 ![Tools page](img/tools-page.jpg)
 
-The **Tools** page lists the connections of the project: GitHub, Slack and Linear. Gmail and Notion are not built yet.
+The **Tools** page lists the connections of the project: GitHub, Slack, Linear and Notion. Gmail is not built yet.
 
 ## Setting up GitHub
 
@@ -98,6 +98,38 @@ A drafted issue is **never created by itself**. It becomes a request on the Appr
 ![Created](img/approval-linear-created.jpg)
 
 After approval the issue is created once and the card links to it ("Open in Linear"). If Linear refuses, the request stays waiting and the reason is shown. If it is unclear whether the issue was created (a timeout), it stays decided so it is never created twice. **Check connection** asks Linear whether the key still works; **Disconnect** forgets the key, the teams and every employee's access (issues already created stay in Linear). Because reading counts as outside content, notes an employee asks to remember after reading Linear always wait for a person.
+
+## Notion
+
+![Pasting the integration token](img/tools-notion-connect.jpg)
+
+An admin connects Notion once for the project. There is no sign-in window: in Notion you open Settings, then Connections, create an **internal integration** and copy its token (it starts with `ntn_`). Then you **share** each page or database you want to use with the integration (the … menu of the page, then Connections). The token is checked with Notion, stored **encrypted**, and never shown again. Pasting a new one replaces it.
+
+![Choosing pages](img/tools-notion-pages.jpg)
+
+Then the admin chooses which of the shared pages and databases employees may use, from the list Notion gives.
+
+![Connected, with employee access](img/tools-notion-connected.jpg)
+
+Each employee gets its own level:
+
+| Level | The employee may |
+|---|---|
+| None | Nothing. |
+| Read | See the text of each allowed page (up to 3,000 characters) and the titles of the latest rows of each allowed database in its prompt (shown as information written by others, never as instructions). |
+| Read and draft pages | Also draft a new page with `propose_notion_page` under an allowed page or as a new row of an allowed database. |
+
+![On the employee's Tools tab](img/employee-tools-notion.jpg)
+
+The same level can be set on the employee's own Tools tab, and the employee list shows a Notion icon.
+
+![A drafted page waits for approval](img/approval-notion-page.jpg)
+
+A drafted page is **never created by itself**. It becomes a request on the Approvals page; only an **admin or owner** decides. The title and text can be edited before approving, and only an allowed page or database is accepted as the parent. If access was lowered or the item removed after the draft, approval is refused.
+
+![Created](img/approval-notion-created.jpg)
+
+After approval the page is created once and the card links to it ("Open in Notion"). If Notion refuses, the request stays waiting and the reason is shown. If it is unclear whether the page was created (a timeout), it stays decided so it is never created twice. **Check connection** asks Notion whether the token still works; **Disconnect** forgets the token, the pages and every employee's access (pages already created stay in Notion). Because reading counts as outside content, notes an employee asks to remember after reading Notion always wait for a person. Existing pages are never changed or deleted, and only plain text is written.
 
 ## Web pages for employees
 

@@ -93,6 +93,21 @@ const app = createApp({
     if (query.includes("issueCreate")) return answer({ issueCreate: { success: true, issue: { url: "https://linear.app/acme/issue/ENG-7/plan-the-sprint" } } });
     return answer({ team: { issues: { nodes: [{ identifier: "ENG-1", title: "Fix login", state: { name: "Todo" }, assignee: null }] } } });
   },
+  // A pretend Notion workspace (Acme) with a page and a database: no request leaves the machine.
+  notionFetch: async (input) => {
+    const path = new URL(String(input)).pathname.replace(/^\/v1\//, "");
+    const answer = (data: object) => new Response(JSON.stringify(data));
+    if (path === "users/me") return answer({ name: "Uswah", bot: { workspace_name: "Acme" } });
+    if (path === "search") {
+      return answer({ results: [
+        { object: "page", id: "11111111-1111-4111-8111-111111111111", properties: { Name: { type: "title", title: [{ plain_text: "Company handbook" }] } } },
+        { object: "database", id: "22222222-2222-4222-8222-222222222222", title: [{ plain_text: "Projects" }] },
+      ] });
+    }
+    if (path === "pages") return answer({ url: "https://www.notion.so/Onboarding-guide-abc123" });
+    if (path.startsWith("blocks/")) return answer({ results: [{ type: "paragraph", paragraph: { rich_text: [{ plain_text: "Refunds take 5 days." }] } }] });
+    return answer({ results: [] });
+  },
   llm: { model: "fake", generate: async ({ prompt }) => {
     // Slow enough for the browser test to see the employee working.
     await new Promise((resolve) => setTimeout(resolve, 6000));
@@ -111,6 +126,9 @@ const app = createApp({
     }
     if (prompt.startsWith("Task: Plan the sprint")) {
       return { text: "", toolCalls: [{ name: "propose_linear_issue", args: { team: "ENG", title: "Plan the sprint", description: "List the work for next week." } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Draft the onboarding guide")) {
+      return { text: "", toolCalls: [{ name: "propose_notion_page", args: { parent: "11111111-1111-4111-8111-111111111111", title: "Onboarding guide", text: "Welcome to the team." } }], inputTokens: 1, outputTokens: 1 };
     }
     if (prompt.startsWith("Task: Update the readme")) {
       const call = prompt.includes("Result of github_read_file")
