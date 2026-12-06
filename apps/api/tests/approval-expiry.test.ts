@@ -102,8 +102,9 @@ describe("approvals that wait too long", () => {
     await mine.agent.post(`${mine.org}/approvals/${decided.id}/decide`).send({ decision: "reject" }).expect(200);
 
     // After a week: the request expires, the task goes to review, and nobody can decide it any more.
+    send.mockClear();
     await sweep(8);
-    const expired = (await mine.approvals()).find((a) => a.taskId === task)!;
+    const expired =(await mine.approvals()).find((a) => a.taskId === task)!;
     expect(expired).toMatchObject({ status: "expired", expiresAt: null, decisionNote: "Nobody decided in time" });
     expect((await mine.approvals()).find((a) => a.taskId === second)!.status).toBe("rejected");
     expect((await mine.agent.get(`${mine.org}/tasks/${task}`)).body.status).toBe("needs_review");
@@ -111,6 +112,19 @@ describe("approvals that wait too long", () => {
     expect((await mine.agent.get(`${mine.org}/projects/${mine.project}/approvals?status=expired`)).body.data).toHaveLength(1);
     const feed = (await mine.agent.get(`${mine.org}/projects/${mine.project}/activity?limit=100`)).body.data as { type: string }[];
     expect(feed.map((entry) => entry.type)).toContain("approval_expired");
+
+    // Everyone who may decide is told once, in their own organization; the rejected request is not part of it.
+    expect(send.mock.calls.map(([message]) => message.to).sort()).toEqual(["alice@example.test", "eve@example.test"]);
+    const [told] = send.mock.calls.find(([message]) => message.to === "alice@example.test")!;
+    expect(told.subject).toBe("Uswah: a request from Mira expired");
+    expect(told.text).toContain("Nothing was changed.");
+    expect(told.text).toContain("Task LA-1: Release");
+    expect(told.text).toContain("- Add 1 subtask");
+    expect(told.text).toContain(`http://web.test/p/${mine.project}/kanban?task=${task}`);
+    expect(told.text).not.toContain("Decided in time");
+    send.mockClear();
+    await sweep(9);
+    expect(send).not.toHaveBeenCalled();
 
     // Each organization expired its own; nothing leaks across.
     expect((await other.approvals()).map((a) => a.status)).toEqual(["expired"]);
@@ -136,5 +150,15 @@ describe("approvals that wait too long", () => {
     // Without email, requests still expire.
     await sweepApprovals(db, registry, { remindAfterMs: DAY_MS, expireAfterMs: 2 * DAY_MS }, undefined, later(3));
     expect((await mine.approvals())[0].status).toBe("expired");
+  });
+
+  it("is not emailed to people who turned the emails off", async () => {
+    const mine = await team("hush");
+    await mine.agent.put(`${mine.org}/me/notifications`).send({ approvalEmails: false }).expect(200);
+    await mine.waiting(await mine.create("Quietly"));
+    send.mockClear();
+    await sweep(8);
+    expect((await mine.approvals())[0].status).toBe("expired");
+    expect(send).not.toHaveBeenCalled();
   });
 });

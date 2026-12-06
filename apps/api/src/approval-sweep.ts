@@ -16,15 +16,26 @@ export async function sweepApprovals(db: Db, registry: ToolRegistry, timing: App
   if (timing.expireAfterMs) {
     const old = await withWorker(db, (tx) => tx.select({ id: approvals.id, organizationId: approvals.organizationId })
       .from(approvals).where(and(eq(approvals.status, "pending"), before(timing.expireAfterMs))));
+    // The ones that expired now, by run, so that people get one email per run.
+    const expired = new Map<string, { orgId: string; runId: string; ids: string[] }>();
     for (const { id, organizationId: orgId } of old) {
       await withOrg(db, orgId, async (tx) => {
         // Locked, so that a person deciding at the same moment wins or loses cleanly.
         const [row] = await tx.select().from(approvals).where(and(eq(approvals.id, id), eq(approvals.organizationId, orgId))).for("update");
         if (!row || row.status !== "pending") return;
+        const run = expired.get(row.runId) ?? { orgId, runId: row.runId, ids: [] };
+        run.ids.push(id);
+        expired.set(row.runId, run);
         await tx.update(approvals).set({ status: "expired", decidedAt: now, decisionNote: "Nobody decided in time" })
           .where(and(eq(approvals.id, id), eq(approvals.organizationId, orgId)));
         await releaseTask(tx, orgId, row.taskId);
       }).catch((error) => console.error("Approval could not be expired", id, error));
+    }
+    // After the commits. Sent once, and not again if sending fails, like the reminder.
+    if (email) {
+      for (const { orgId, runId, ids } of expired.values()) {
+        await emailApprovers(db, registry, email, orgId, runId, { expired: ids }).catch((error) => console.error("Approval expiry email could not be sent", runId, error));
+      }
     }
   }
 
@@ -50,7 +61,7 @@ export async function sweepApprovals(db: Db, registry: ToolRegistry, timing: App
           }
           return count;
         });
-        if (marked) await emailApprovers(db, registry, email, orgId, runId, { expireAfterMs: timing.expireAfterMs });
+        if (marked) await emailApprovers(db, registry, email, orgId, runId, { reminder: { expireAfterMs: timing.expireAfterMs } });
       } catch (error) {
         console.error("Approval reminder could not be sent", runId, error);
       }
