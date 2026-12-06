@@ -2,7 +2,7 @@
 
 // The documents of a real project. The demo project has its own page with files and web pages.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LuBookOpen, LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu";
+import { LuBookOpen, LuGlobe, LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, TimeAgo, toast } from "@/components/ui";
 import { pdfText } from "@/lib/pdf";
 import { useAppState } from "@/lib/store";
@@ -21,6 +21,9 @@ export function ProjectDocuments() {
   const [draftError, setDraftError] = useState("");
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(false);
+  const [address, setAddress] = useState<string>();
+  const [fetching, setFetching] = useState(false);
+  const [addressError, setAddressError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -64,6 +67,22 @@ export function ProjectDocuments() {
     }
   }
 
+  async function fromPage() {
+    if (address === undefined || !address.trim()) return;
+    setFetching(true);
+    setAddressError("");
+    try {
+      const page = await documents.fromUrl(address.trim());
+      setAddress(undefined);
+      // The form shows the text before anything is saved, and says when it is too long.
+      open(page);
+    } catch (e) {
+      setAddressError((e as Error).message);
+    } finally {
+      setFetching(false);
+    }
+  }
+
   async function save() {
     if (!draft) return;
     setSaving(true);
@@ -100,6 +119,7 @@ export function ProjectDocuments() {
         actions={
           <div className="row">
             <button className="btn btn-secondary" disabled={reading} onClick={() => fileRef.current?.click()}><LuUpload /> {reading ? "Reading…" : "Load a file"}</button>
+            <button className="btn btn-secondary" onClick={() => { setAddressError(""); setAddress(""); }}><LuGlobe /> Add a web page</button>
             <button className="btn btn-primary" onClick={() => open({ title: "", content: "" })}><LuPlus /> New document</button>
             <input ref={fileRef} type="file" hidden accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf" aria-label="Text or PDF file" onChange={(e) => {
               const file = e.target.files?.[0];
@@ -110,7 +130,7 @@ export function ProjectDocuments() {
         } />
       {error && <p role="alert" style={{ color: "var(--danger)" }}>{error}</p>}
       <p className="small muted">
-        Do not add passwords or keys: the text is sent to the AI model. From a PDF only the text is kept: check it before saving.
+        Do not add passwords or keys: the text is sent to the AI model. From a PDF only the text is kept: check it before saving. A web page is read once, now; it is not updated later.
         {limits && rows && ` ${used.toLocaleString("en")} of ${limits.projectChars.toLocaleString("en")} characters used. More text makes each run cost more.`}
       </p>
       <div className="card">
@@ -127,6 +147,19 @@ export function ProjectDocuments() {
             </div>
           ))}
       </div>
+      {address !== undefined && (
+        <Modal title="Add a web page" onClose={() => setAddress(undefined)}
+          footer={<>
+            <button className="btn btn-ghost" onClick={() => setAddress(undefined)}>Cancel</button>
+            <button className="btn btn-primary" disabled={fetching || !address.trim()} onClick={() => void fromPage()}>{fetching ? "Reading…" : "Read page"}</button>
+          </>}>
+          <label className="small muted" htmlFor="page-address">Web address</label>
+          <input id="page-address" className="input" style={{ width: "100%" }} placeholder="https://example.com/guide" inputMode="url" autoFocus value={address}
+            onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void fromPage(); }} />
+          <p className="small muted">Only public pages can be read. You check the text before it is saved.</p>
+          {addressError && <p role="alert" style={{ color: "var(--danger)" }}>{addressError}</p>}
+        </Modal>
+      )}
       {draft && (
         <Modal wide title={draft.id ? "Edit document" : "New document"} onClose={() => setDraft(undefined)}
           footer={<>

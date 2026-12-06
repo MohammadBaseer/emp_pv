@@ -6,6 +6,7 @@ import type { Auth } from "./auth.js";
 import { approvalRoutes } from "./approvals.js";
 import { chatRoutes } from "./chat.js";
 import { knowledgeRoutes } from "./knowledge.js";
+import { fetchPage, type PageFetcher } from "./web-page.js";
 import { createGitHub, createVault, githubRoutes } from "./github.js";
 import { createState, githubAppRoutes, type GitHubAppConfig } from "./github-app.js";
 import { appProvider, githubSetupRoutes } from "./github-setup.js";
@@ -65,13 +66,15 @@ export interface AppOptions {
   webOrigin?: string;
   /** Sends invitations and approval notices by email when given. */
   mailer?: Mailer;
+  /** Reads the text of a web page for the Knowledge page; tests give their own. */
+  pageFetcher?: PageFetcher;
 }
 
 export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, secret, githubApp, githubFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer,
+  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, secret, githubApp, githubFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -119,7 +122,7 @@ export function createApp({
     api.use(activityRoutes(db));
     api.use(employeeRoutes(db));
     api.use(memoryRoutes(db));
-    api.use(knowledgeRoutes(db));
+    api.use(knowledgeRoutes(db, pageFetcher));
     api.use(jobDescriptionRoutes(db));
     api.use(taskRoutes(db));
     const github = createGitHub(githubFetch);

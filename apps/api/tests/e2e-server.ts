@@ -9,6 +9,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/auth.js";
 import { seedUser } from "../src/seed.js";
+import { PageError } from "../src/web-page.js";
 
 const port = Number(process.env.PORT ?? 4100);
 const db = drizzle(new PGlite({ extensions: { citext } }));
@@ -63,6 +64,11 @@ const app = createApp({
     return results;
   },
   secret: randomBytes(32).toString("hex"),
+  // A pretend web: no request leaves the machine.
+  pageFetcher: async (url) => {
+    if (url.includes("missing")) throw new PageError("The page answered with status 404.");
+    return { title: "Company handbook", content: "Refunds take 5 days." };
+  },
   // A pretend GitHub: no request leaves the machine. The browser test sets up the app itself.
   githubFetch: async (url, init) => {
     const answer = pretendGitHub(String(url), init?.method);

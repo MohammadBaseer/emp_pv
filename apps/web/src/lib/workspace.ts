@@ -533,6 +533,8 @@ export const documents = {
     id ? api(`/orgs/${current!.orgId}/documents/${id}`, "PATCH", document)
       : api(`/orgs/${current!.orgId}/projects/${current!.projectId}/documents`, "POST", document),
   remove: (id: ID) => api(`/orgs/${current!.orgId}/documents/${id}`, "DELETE"),
+  /** The text of a public web page, for the form. Nothing is saved. */
+  fromUrl: (url: string) => api<{ title: string; content: string }>(`/orgs/${current!.orgId}/projects/${current!.projectId}/documents/from-url`, "POST", { url }),
 };
 
 export interface ChatMessage { id: ID; sender: "user" | "employee"; content: string; createdAt: string }
