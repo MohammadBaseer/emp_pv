@@ -36,3 +36,4 @@ Gmail and Notion tools; Slack and Linear sign-in with a window instead of a past
 | #45 | Web pages for employees |
 | #46–47 | This manual and its CI check |
 | #48 | Slack tool: read channels, draft messages, post after approval |
+| Linear | Linear tool: read open issues, draft issues, create after approval |
