@@ -2,6 +2,7 @@
 // restarts. (docs/08 plans Redis and BullMQ; this stands in until more than runs needs a queue.)
 import { schema, withOrg, withWorker } from "@uswah/db";
 import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { emailApprovers, type ApprovalEmail } from "./approval-email.js";
 import type { Llm } from "./llm.js";
 import { LlmError } from "./llm.js";
 import type { Db } from "./organizations.js";
@@ -27,7 +28,7 @@ export interface Worker {
   stop(): void;
 }
 
-export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDelaysMs = [5_000, 30_000], pollMs = 3_000 } = {}): Worker {
+export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDelaysMs = [5_000, 30_000], pollMs = 3_000, email }: { retryDelaysMs?: number[]; pollMs?: number; email?: ApprovalEmail } = {}): Worker {
   let active = 0;
   let stopped = false;
   let interval: ReturnType<typeof setInterval> | undefined;
@@ -154,7 +155,7 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
       }
     }
 
-    await withOrg(db, orgId, async (tx) => {
+    const waiting = await withOrg(db, orgId, async (tx) => {
       // Recorded even if the run was cancelled meanwhile: the model was still used.
       if (cost) await tx.update(usageRecords).set({ costMicroUsd: cost }).where(eq(usageRecords.runId, runId));
       const finished = retryIn === undefined;
@@ -196,7 +197,10 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
       }
       await tx.update(tasks).set({ status: asks ? "waiting_approval" : outcome.status === "succeeded" ? "needs_review" : "failed" })
         .where(and(own, eq(tasks.status, "in_progress")));
+      return asks;
     });
+    // After the commit and not awaited: a slow mail server must not hold up the queue.
+    if (waiting && email) void emailApprovers(db, registry, email, orgId, runId).catch((error) => console.error("Approval email could not be sent", runId, error));
     if (retryIn !== undefined) setTimeout(wake, retryIn).unref();
   }
 
