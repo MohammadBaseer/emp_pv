@@ -20,6 +20,7 @@ import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "./approval-timing.
 import { createWorker, type Worker } from "./worker.js";
 import { githubCodeTool } from "./tools/github-code.js";
 import { githubIssueTool } from "./tools/github-issue.js";
+import { webPagesTool } from "./tools/web-pages.js";
 import { memoryTool } from "./tools/memory.js";
 import { createToolRegistry } from "./tools/registry.js";
 import { subtasksTool } from "./tools/subtasks.js";
@@ -136,7 +137,7 @@ export function createApp({
     const provider = appProvider(db, vault, github, githubFetch, secret ? githubApp : undefined);
     const state = secret ? createState(secret) : undefined;
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
-    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider })]);
+    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher })]);
     // The server calls start() on this; without that it only works when woken by a new run.
     const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin } });
     app.locals.worker = worker;

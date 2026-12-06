@@ -32,7 +32,7 @@ export function approvalRoutes(db: Db, registry: ToolRegistry, timing: ApprovalT
     decision: z.enum(["approve", "reject"]),
     note: z.string().trim().max(10_000).optional(),
     // Each tool's field replaces what was proposed.
-    ...Object.fromEntries(registry.all.map((tool) => [tool.edit.field, tool.edit.schema.optional()])),
+    ...Object.fromEntries(registry.all.flatMap((tool) => (tool.edit ? [[tool.edit.field, tool.edit.schema.optional()]] : []))),
   });
 
   router.get("/orgs/:orgId/projects/:projectId/approvals", requireRole(db, "viewer"), async (req, res) => {
@@ -77,14 +77,14 @@ export function approvalRoutes(db: Db, registry: ToolRegistry, timing: ApprovalT
       if (approved && project?.archivedAt) return () => sendError(res, 409, "conflict", "This project is archived. Restore it first.");
       const tool = registry.get(approval.action);
       if (!tool) return () => sendError(res, 409, "conflict", "This kind of request is no longer supported");
-      if (registry.all.some((other) => other.edit.field !== tool.edit.field && body[other.edit.field] !== undefined)) {
+      if (registry.all.some((other) => other.edit && other.edit.field !== tool.edit?.field && body[other.edit.field] !== undefined)) {
         return () => sendError(res, 400, "validation_failed", "That edit does not fit this request");
       }
       if (!registry.mayDecide(approval.action, res.locals.role)) {
         return () => sendError(res, 403, "forbidden", "Only an admin or owner can decide this");
       }
 
-      const change = body[tool.edit.field];
+      const change = tool.edit ? body[tool.edit.field] : undefined;
       const edit = approved && change !== undefined ? tool.edited(approval.payload, change) : null;
       let external: ExternalAction | undefined;
       if (approved) {

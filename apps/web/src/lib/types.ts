@@ -19,6 +19,8 @@ export interface Employee {
   status: EmployeeStatus;
   presence: Presence;
   callable: boolean;
+  /** May read the web pages whose addresses the team wrote down. Real projects only. */
+  webAccess?: boolean;
   autonomy: Autonomy;
   focus: string;
   color: string;

@@ -177,6 +177,8 @@ export const aiEmployees = pgTable(
     callable: boolean("callable").notNull().default(true),
     autonomy: autonomyLevel("autonomy").notNull().default("ask_before_external"),
     monthlyBudgetCents: integer("monthly_budget_cents"),
+    /** May read the web pages whose addresses the team wrote down (tools/web-pages.ts). */
+    webAccess: boolean("web_access").notNull().default(false),
     hiredAt: timestamptz("hired_at"),
     pausedAt: timestamptz("paused_at"),
     firedAt: timestamptz("fired_at"),

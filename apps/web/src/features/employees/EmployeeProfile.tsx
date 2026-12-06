@@ -271,10 +271,39 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
         <div className="actions"><Link href={routes.tools(projectId)} className="btn btn-secondary btn-sm"><LuPlus /> Manage connection</Link></div>
       </div>
       {github.error && <p className="error-text" role="alert">{github.error}</p>}
-      {github.connection && (github.connection.repo
-        ? <div className="tool-grid"><GitHubAccess employee={e} github={github} /></div>
-        : <div className="card"><EmptyState icon={<LuPlug />} title="No apps connected" body="An admin connects GitHub on the Tools page first." /></div>)}
+      <div className="tool-grid">
+        <WebAccess e={e} />
+        {github.connection?.repo && <GitHubAccess employee={e} github={github} />}
+      </div>
+      {github.connection && !github.connection.repo && <p className="small muted">GitHub is not connected. An admin connects it on the Tools page.</p>}
     </section>
+  );
+}
+
+/** Reading public web pages: only the addresses people wrote in a task, comment, note or document. */
+function WebAccess({ e }: { e: Employee }) {
+  const [busy, setBusy] = useState(false);
+  const on = !!e.webAccess;
+  const change = async (value: boolean) => {
+    setBusy(true);
+    try {
+      await team.update(e.id, { webAccess: value });
+      toast(value ? `${e.name} may read web pages` : `${e.name} may no longer read web pages`);
+    } catch (error) {
+      toast((error as Error).message, "error");
+    }
+    setBusy(false);
+  };
+  return (
+    <div className={clsx("tool-card", on && "on")} data-testid="web-access">
+      <div className="row" style={{ gap: 14 }}>
+        <div style={{ flex: 1 }}>
+          <div className="tool-name">Web pages</div>
+          <div className="small muted">{on ? `Reads public pages whose addresses your team wrote in a task, comment, note or document. Nothing else is opened and nothing is changed.` : "No access"}</div>
+        </div>
+        <Switch checked={on} disabled={busy || e.status === "fired"} label={`Web page access for ${e.name}`} onChange={(v) => void change(v)} />
+      </div>
+    </div>
   );
 }
 

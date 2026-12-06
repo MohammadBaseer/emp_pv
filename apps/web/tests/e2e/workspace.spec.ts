@@ -297,6 +297,15 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByTestId("github-access-Robin")).toContainText("Reads and drafts issues in acme/web");
   await page.goto(`${profile.split("?")[0]}?tab=tools`);
   await expect(page.getByLabel("GitHub access for Robin")).toHaveValue("write");
+  // Reading web pages is switched on per employee, and stays on after a reload.
+  const web = page.getByRole("switch", { name: "Web page access for Robin" });
+  await expect(web).toHaveAttribute("aria-checked", "false");
+  await web.click();
+  await expect(page.getByTestId("web-access")).toContainText("Reads public pages whose addresses your team wrote");
+  await page.reload();
+  await expect(web).toHaveAttribute("aria-checked", "true");
+  await web.click();
+  await expect(web).toHaveAttribute("aria-checked", "false");
   await page.goto(`${base}/employees`);
   await expect(page.getByRole("img", { name: "GitHub: read and write" })).toBeVisible();
 

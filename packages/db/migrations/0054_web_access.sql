@@ -1,0 +1,1 @@
+ALTER TABLE "ai_employees" ADD COLUMN "web_access" boolean DEFAULT false NOT NULL;
