@@ -31,7 +31,7 @@ const send = (by: typeof owner, method: "post" | "patch", url: string, body: obj
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path("migrations") });
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
   [owner, viewer, outsider] = [await person("owner"), await person("viewer"), await person("outsider")];
   org = `/api/v1/orgs/${(await send(owner, "post", "/api/v1/orgs", { name: "Acme", slug: "acme" })).body.id}`;
   const link = (await send(owner, "post", `${org}/invitations`, { email: "viewer@example.test", role: "viewer" })).body.url as string;

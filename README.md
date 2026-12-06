@@ -42,7 +42,7 @@ PostgreSQL, accessed with Drizzle ([`packages/db`](packages/db)). Tables so far 
 1. Fill in `apps/api/.env` (see `apps/api/.env.example`).
 2. Apply migrations: `pnpm --filter @uswah/db run db:migrate`
 
-Run migrations with an owner account. The application must connect with a separate account that has neither `SUPERUSER` nor `BYPASSRLS`, otherwise row-level security does not apply.
+Run migrations with an owner account. The application must connect with a separate account that has neither `SUPERUSER` nor `BYPASSRLS`, otherwise row-level security does not apply. Create it with [`app-role.sql`](packages/db/sql/app-role.sql) (`uswah_app`), then run `pnpm --filter @uswah/db run db:app-password`: it sets a random password and saves it in `apps/api/.env`.
 
 Tests (`pnpm test:unit`) use an in-process Postgres and need no server.
 

@@ -21,7 +21,7 @@ const path = (relative: string) => fileURLToPath(new URL(`../../../packages/db/$
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path("migrations") });
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
 });
 afterAll(async () => {
   await client.close();
@@ -100,7 +100,7 @@ describe("invitations to start an organization", () => {
     await auth.api.signUpEmail({ body: { name: "Second root", email: "second@platform.test", password: pw } });
     await client.exec("RESET ROLE");
     await client.query("insert into platform_admins (user_id, role) select id, 'admin' from users where email = 'second@platform.test'");
-    await client.exec("SET ROLE crew_app");
+    await client.exec("SET ROLE uswah_app");
     await root.post("/api/auth/sign-in/email").set("origin", origin).send({ email: "second@platform.test", password: pw }).expect(200);
     const customer = await account("plain@customer.test");
     await customer.post("/api/v1/orgs").send({ name: "Plain", slug: "plain" }).expect(201);
@@ -159,7 +159,7 @@ describe("invitations to start an organization", () => {
     const late = (await invite("late@fresh.test")).body;
     await client.exec("RESET ROLE");
     await client.query("update platform_invitations set expires_at = now() - interval '1 minute' where id = $1", [late.id]);
-    await client.exec("SET ROLE crew_app");
+    await client.exec("SET ROLE uswah_app");
     expect((await accept(tokenOf(late.url), { name: "L", password, organizationName: "L" })).body.error.code).toBe("invitation_expired");
 
     const list = async (query: object) => (await root.get("/api/v1/admin/invitations").query(query)).body.data.map((i: { email: string }) => i.email);

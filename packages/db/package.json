@@ -12,6 +12,7 @@
     "test": "pnpm run test:unit",
     "test:unit": "vitest run",
     "db:generate": "drizzle-kit generate",
+    "db:app-password": "tsx --env-file-if-exists=../../apps/api/.env src/set-app-password.ts",
     "db:migrate": "tsx --env-file-if-exists=../../apps/api/.env src/migrate.ts"
   },
   "dependencies": {

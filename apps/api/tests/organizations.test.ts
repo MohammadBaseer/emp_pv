@@ -33,7 +33,7 @@ beforeAll(async () => {
   await migrate(db, { migrationsFolder: path("migrations") });
   // Also checks that the documented role script is valid.
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
   alice = await signedIn("alice@example.test");
   bob = await signedIn("bob@example.test");
 });
@@ -73,7 +73,7 @@ describe("organizations and projects", () => {
   it("lets a viewer read but not create", async () => {
     await client.exec("RESET ROLE");
     await client.query("insert into memberships (organization_id, user_id, role) select $1, id, 'viewer' from users where email = 'bob@example.test'", [orgId]);
-    await client.exec("SET ROLE crew_app");
+    await client.exec("SET ROLE uswah_app");
     expect((await bob.get(`/api/v1/orgs/${orgId}/projects`)).status).toBe(200);
     expect((await bob.post(`/api/v1/orgs/${orgId}/projects`).send({ name: "Nope", key: "NO" })).status).toBe(403);
   });

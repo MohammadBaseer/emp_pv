@@ -29,7 +29,7 @@ async function signedIn(name: string) {
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path("migrations") });
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
 });
 afterAll(async () => {
   await client.close();
@@ -86,7 +86,7 @@ describe("chat", () => {
     const bobId = (await bob.get("/api/v1/me")).body.id;
     await client.exec("RESET ROLE");
     await client.query("insert into memberships (organization_id, user_id, role) values ($1, $2, 'owner')", [orgId, bobId]);
-    await client.exec("SET ROLE crew_app");
+    await client.exec("SET ROLE uswah_app");
     expect((await bob.get(chat).expect(200)).body.data).toEqual([]);
     await bob.delete(chat).expect(204);
     expect((await alice.get(chat)).body.data).toHaveLength(4);

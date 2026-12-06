@@ -40,7 +40,7 @@ let orgId: string;
 beforeAll(async () => {
   await migrate(db, { migrationsFolder: path("migrations") });
   await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
-  await client.exec("SET ROLE crew_app");
+  await client.exec("SET ROLE uswah_app");
   [owner, admin, worker, outsider] = [await person("owner"), await person("admin"), await person("worker"), await person("outsider")];
   orgId = (await owner.agent.post("/api/v1/orgs").set("origin", origin).send({ name: "Acme", slug: "acme" })).body.id;
   await join(owner, admin, "admin");
@@ -96,7 +96,7 @@ describe("members", () => {
 
     await client.exec("RESET ROLE");
     const { rows } = await client.query<{ action: string }>("select action from audit_log where organization_id = $1", [orgId]);
-    await client.exec("SET ROLE crew_app");
+    await client.exec("SET ROLE uswah_app");
     expect(rows.map((r) => r.action)).toEqual(expect.arrayContaining(["member.joined", "member.role_changed", "member.removed", "member.left"]));
     // Entries cannot be changed or deleted by the application.
     await client.query("select set_config('app.org_id', $1, false)", [orgId]);

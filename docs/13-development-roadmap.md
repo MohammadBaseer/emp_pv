@@ -8,7 +8,7 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (â
 |---|---|
 | Frontend on a local demo store (`apps/web`) | Merged to `main` ([PR #1](https://github.com/MohammadBaseer/emp_pv/pull/1)) |
 | API scaffold (`apps/api`) and database package | Merged to `main` ([PR #2](https://github.com/MohammadBaseer/emp_pv/pull/2)) |
-| Database, tenancy and row-level security (`packages/db`) | Merged to `main`; tables are listed in [09](09-database-schema.md). The API connects with the restricted `crew_app` account, so row-level security applies. All migrations through 0047 are applied to the server |
+| Database, tenancy and row-level security (`packages/db`) | Merged to `main`; tables are listed in [09](09-database-schema.md). The API connects with the restricted `uswah_app` account, so row-level security applies. All migrations through 0047 are applied to the server |
 | Email and password login (Better Auth) | Merged to `main`, including web sign-in and sign-out ([PR #3](https://github.com/MohammadBaseer/emp_pv/pull/3)) |
 | Invite-only onboarding: sign-up switch, invitations, Members page, platform admin (create customers) | Merged to `main` ([PR #7](https://github.com/MohammadBaseer/emp_pv/pull/7), [docs/17](17-admin-controls-and-access.md) phase A) |
 | Platform admins in the database, admin audit log, first platform dashboard | Merged to `main` ([PR #13](https://github.com/MohammadBaseer/emp_pv/pull/13)) |
