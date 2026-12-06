@@ -31,7 +31,8 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 - Coolify (the owner's server) runs two applications from `main`: `uswah-api` (port 4000, health check `/api/v1/health`) and `uswah-web` (port 3000, `API_URL` points at the API address). Addresses and secrets live in Coolify and in the repository's GitHub secrets, never in this repository. The apps are built with Railpack from the public repository.
 - The API's database settings are set in Coolify: `DATABASE_HOST` is the PostgreSQL resource's internal name. The API connects as the restricted account `uswah_app`.
 - After tests pass on a push to `main`, the `deploy` job in `.github/workflows/ci.yml` asks Coolify to deploy both apps (Coolify API, `GET /api/v1/deploy?uuid=...`). It needs four GitHub secrets: `COOLIFY_URL`, `COOLIFY_TOKEN`, `COOLIFY_API_UUID`, `COOLIFY_WEB_UUID`. Without them the job is skipped and nothing deploys.
-- Migrations are not run by the pipeline: apply them with `pnpm --filter @uswah/db run db:migrate` before merging code that needs them (ask first, as the database is shared), or set a post-deployment command on the API once the owner agrees.
+- Migrations run on every API deploy: `uswah-api` has the Coolify post-deployment command `pnpm --filter @uswah/db run db:migrate` (it runs in the new container after the health check passes; tested on 7 December 2026, the log says "Migrations applied"). Migrations must stay additive and safe to run while the old version is still serving, because the new code starts a moment before they finish. A failed migration shows as a failed step in the deploy log.
+- Coolify itself is reached over https on its own address under the owner's domain (set as the instance URL in Coolify's settings); `COOLIFY_URL` should be that https address, not the IP.
 
 ## Done and merged to `main`
 
