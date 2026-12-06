@@ -1,5 +1,27 @@
 import { expect, test } from "@playwright/test";
 
+/** A one-page PDF holding `text`; with none it stands for a scan. */
+function tinyPdf(text: string): Buffer {
+  const content = text ? `BT /F1 12 Tf 20 100 Td (${text}) Tj ET` : "";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((object, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return at;
+  });
+  const table = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((at) => `${String(at).padStart(10, "0")} 00000 n \n`).join("")}`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
+  return Buffer.from(pdf);
+}
+
 test("a real workspace is created and its employees are saved in the database", async ({ page }) => {
   // A long journey: it passed 90 seconds on a busy machine.
   test.setTimeout(180_000);
@@ -117,7 +139,17 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("button", { name: "Edit Style guide" }).click();
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("We write in British English.");
   await page.getByRole("button", { name: "Cancel" }).click();
-  await page.getByLabel("Text file").setInputFiles({ name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# Notes") });
+  // The text of a PDF is shown for checking before anything is saved.
+  const file = page.getByLabel("Text or PDF file");
+  await file.setInputFiles({ name: "Handbook.pdf", mimeType: "application/pdf", buffer: tinyPdf("We ship on Fridays") });
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Handbook");
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("We ship on Fridays");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await file.setInputFiles({ name: "Scan.pdf", mimeType: "application/pdf", buffer: tinyPdf("") });
+  await expect(page.getByText("Scan.pdf has no text to take out")).toBeVisible();
+  await file.setInputFiles({ name: "Broken.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a pdf") });
+  await expect(page.getByText("Broken.pdf could not be read as a PDF")).toBeVisible();
+  await file.setInputFiles({ name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# Notes") });
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("notes");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByTestId("document-row")).toHaveCount(2);

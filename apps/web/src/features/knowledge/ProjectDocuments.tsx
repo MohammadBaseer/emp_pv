@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LuBookOpen, LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, TimeAgo, toast } from "@/components/ui";
+import { pdfText } from "@/lib/pdf";
 import { useAppState } from "@/lib/store";
 import { documents, type DocumentLimits, type DocumentSummary } from "@/lib/workspace";
 
@@ -19,6 +20,7 @@ export function ProjectDocuments() {
   const [error, setError] = useState("");
   const [draftError, setDraftError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [reading, setReading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -46,10 +48,20 @@ export function ProjectDocuments() {
   }
 
   async function fromFile(file: File) {
-    // A character takes at most four bytes, so a larger file cannot fit.
-    if (limits && file.size > limits.documentChars * 4) return setError(`${file.name} is too large. A document can hold ${limits.documentChars} characters.`);
+    const pdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
+    // A character takes at most four bytes, so a larger text file cannot fit. A PDF holds far more than its text.
+    if (!pdf && limits && file.size > limits.documentChars * 4) return setError(`${file.name} is too large. A document can hold ${limits.documentChars} characters.`);
     setError("");
-    open({ title: file.name.replace(/\.(txt|md|markdown)$/i, "").slice(0, 200), content: await file.text() });
+    setReading(pdf);
+    try {
+      const content = pdf ? await pdfText(file) : await file.text();
+      // The form shows the text before anything is saved, and says when it is too long.
+      open({ title: file.name.replace(/\.(txt|md|markdown|pdf)$/i, "").slice(0, 200), content });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setReading(false);
+    }
   }
 
   async function save() {
@@ -87,9 +99,9 @@ export function ProjectDocuments() {
       <PageHeader crumb={`${state.project.name} / Knowledge`} title="Knowledge" subtitle="Documents your employees are given on every task in this project."
         actions={
           <div className="row">
-            <button className="btn btn-secondary" onClick={() => fileRef.current?.click()}><LuUpload /> Load a text file</button>
+            <button className="btn btn-secondary" disabled={reading} onClick={() => fileRef.current?.click()}><LuUpload /> {reading ? "Reading…" : "Load a file"}</button>
             <button className="btn btn-primary" onClick={() => open({ title: "", content: "" })}><LuPlus /> New document</button>
-            <input ref={fileRef} type="file" hidden accept=".txt,.md,.markdown,text/plain,text/markdown" aria-label="Text file" onChange={(e) => {
+            <input ref={fileRef} type="file" hidden accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf" aria-label="Text or PDF file" onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) void fromFile(file);
               e.target.value = "";
@@ -98,7 +110,7 @@ export function ProjectDocuments() {
         } />
       {error && <p role="alert" style={{ color: "var(--danger)" }}>{error}</p>}
       <p className="small muted">
-        Do not add passwords or keys: the text is sent to the AI model.
+        Do not add passwords or keys: the text is sent to the AI model. From a PDF only the text is kept: check it before saving.
         {limits && rows && ` ${used.toLocaleString("en")} of ${limits.projectChars.toLocaleString("en")} characters used. More text makes each run cost more.`}
       </p>
       <div className="card">
