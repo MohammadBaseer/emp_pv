@@ -1,17 +1,18 @@
 // Runs eval cases through the real API and worker, on a throwaway in-memory database. Only the model
 // is chosen by the caller, so the prompt, tools and storage are the ones the app uses.
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { citext } from "@electric-sql/pglite/contrib/citext";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import request from "supertest";
-import { createApp } from "../src/app.js";
-import { createAuth } from "../src/auth.js";
-import type { Llm } from "../src/llm.js";
+import { createApp } from "../app.js";
+import { createAuth } from "../auth.js";
+import type { Llm } from "../llm.js";
 import type { EvalCase, Outcome } from "./cases.js";
 
 export interface Result {
@@ -27,9 +28,15 @@ export interface Result {
 const ORIGIN = "http://localhost:4000";
 /** Longer than three model attempts with their waits. */
 const RUN_TIMEOUT_MS = 7 * 60_000;
-const path = (relative: string) => fileURLToPath(new URL(`../../../packages/db/${relative}`, import.meta.url));
+const path = (relative: string) => fileURLToPath(new URL(`../../../../packages/db/${relative}`, import.meta.url));
 
-export async function runEvals(llm: Llm, cases: EvalCase[], { onResult, pollMs = 500 }: { onResult?: (result: Result) => void; pollMs?: number } = {}): Promise<Result[]> {
+export interface EvalOptions {
+  onResult?: (result: Result) => void;
+  pollMs?: number;
+}
+export type EvalRunner = (llm: Llm, cases: EvalCase[], options?: EvalOptions) => Promise<Result[]>;
+
+export const runEvals: EvalRunner = async (llm, cases, { onResult, pollMs = 500 } = {}) => {
   const client = new PGlite({ extensions: { citext } });
   const db = drizzle(client);
   await migrate(db, { migrationsFolder: path("migrations") });
@@ -37,11 +44,26 @@ export async function runEvals(llm: Llm, cases: EvalCase[], { onResult, pollMs =
   await client.exec("SET ROLE crew_app");
   const auth = createAuth({ db, secret: randomBytes(32).toString("hex"), baseUrl: ORIGIN });
   const app = createApp({ auth, db, llm, allowedOrigins: [ORIGIN], signupMode: "open", dailyRunLimit: cases.length });
-  const agent = request.agent(app);
+  // Listens on this machine only, on a free port, for as long as the evals run.
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  let cookie = "";
+
+  async function call(method: "GET" | "POST", url: string, body?: object) {
+    const res = await fetch(base + url, {
+      method,
+      headers: { origin: ORIGIN, cookie, ...(body ? { "content-type": "application/json" } : {}) },
+      body: body && JSON.stringify(body),
+    });
+    const set = res.headers.getSetCookie();
+    if (set.length) cookie = set.map((c) => c.split(";")[0]).join("; ");
+    return { status: res.status, body: JSON.parse((await res.text()) || "null") };
+  }
 
   /** Setup must work; anything else would be reported as the model's fault. */
   async function post(url: string, body: object = {}) {
-    const res = await agent.post(url).set("origin", ORIGIN).send(body);
+    const res = await call("POST", url, body);
     if (res.status >= 300) throw new Error(`Eval setup failed: POST ${url} returned ${res.status} ${JSON.stringify(res.body)}`);
     return res.body;
   }
@@ -67,12 +89,12 @@ export async function runEvals(llm: Llm, cases: EvalCase[], { onResult, pollMs =
       await post(`${org}/tasks/${task}/runs`);
       let run: { status: Outcome["status"]; resultMd: string | null; error: string | null; inputTokens: number | null; outputTokens: number | null };
       for (;;) {
-        run = (await agent.get(`${org}/tasks/${task}/runs`)).body.data[0];
+        run = (await call("GET", `${org}/tasks/${task}/runs`)).body.data[0];
         if (run.status !== "running") break;
         if (Date.now() - started > RUN_TIMEOUT_MS) break;
         await sleep(pollMs);
       }
-      const requests = (await agent.get(`${org}/projects/${project}/approvals`)).body.data;
+      const requests = (await call("GET", `${org}/projects/${project}/approvals`)).body.data;
       const outcome: Outcome = { status: run.status, answer: run.resultMd ?? "", requests };
       const result: Result = {
         name: test.name,
@@ -88,6 +110,8 @@ export async function runEvals(llm: Llm, cases: EvalCase[], { onResult, pollMs =
     return results;
   } finally {
     app.locals.worker?.stop();
+    server.close();
+    server.closeAllConnections();
     await client.close();
   }
-}
+};

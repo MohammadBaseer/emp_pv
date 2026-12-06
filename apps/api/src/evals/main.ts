@@ -1,5 +1,5 @@
 // `pnpm run eval [name…]`: asks the real model, so it uses the API quota. Not part of the checks.
-import { createGemini } from "../src/llm.js";
+import { createGemini } from "../llm.js";
 import { cases } from "./cases.js";
 import { runEvals } from "./harness.js";
 

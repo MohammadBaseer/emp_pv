@@ -7,6 +7,7 @@ import { ConfirmDialog, EmptyState, PageHeader, Toaster, toast } from "@/compone
 import { formatDate } from "@/lib/format";
 import { api, ApiError, slugify, type Me } from "@/lib/api";
 import { AuditLog } from "./AuditLog";
+import { Evals } from "./Evals";
 import { OrganizationDetail } from "./OrganizationDetail";
 import { OrganizationInvitations } from "./OrganizationInvitations";
 import { Overview } from "./Overview";
@@ -26,6 +27,7 @@ const TABS = {
   users: { label: "Users", subtitle: "Everyone with an account. Disabling signs a person out and blocks sign-in; nothing is deleted." },
   admins: { label: "Platform admins", subtitle: "The people who help you run the platform. This gives no access to customers' work." },
   log: { label: "Audit log", subtitle: "What platform admins did. Entries cannot be edited or deleted." },
+  evals: { label: "Evals", subtitle: "Small tests of how the AI model behaves. Run them after changing the model or the instructions." },
   settings: { label: "Settings", subtitle: "How this server is set up. These are read-only here." },
 };
 type Tab = keyof typeof TABS;
@@ -119,6 +121,7 @@ export function AdminPage() {
       {tab === "users" && <Users me={me} />}
       {tab === "admins" && <PlatformAdmins me={me} />}
       {tab === "log" && <AuditLog />}
+      {tab === "evals" && <Evals me={me} />}
       {tab === "customers" && opened && <OrganizationDetail id={opened} onBack={() => { setOpened(undefined); void reload(); }} />}
       {tab === "customers" && !opened && <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) 380px", alignItems: "start" }}>
         <div className="stack">

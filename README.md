@@ -31,7 +31,9 @@ The frontend has two modes. `/p/northstar` is a **local demo** (seeded data, sim
 
 ## Evals
 
-`pnpm --filter @uswah/api run eval` asks the real model (needs `GEMINI_API_KEY`) to do 8 small tasks and reports which went wrong. Name cases to run only those. It uses an in-memory database, so your data is not touched, but it does use your API quota. Cases are in `apps/api/evals/cases.ts`.
+`pnpm --filter @uswah/api run eval` asks the real model (needs `GEMINI_API_KEY`) to do 8 small tasks and reports which went wrong. Name cases to run only those. It uses an in-memory database, so your data is not touched, but it does use your API quota. Cases are in `apps/api/src/evals/cases.ts`.
+
+A super admin can also run them at `/admin` > Evals, where past results are kept.
 
 ## Database
 

@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "seed:user": "pnpm --filter @uswah/db run build && tsx --env-file-if-exists=.env src/seed-user.ts",
-    "eval": "pnpm --filter @uswah/db run build && tsx --env-file-if-exists=.env evals/main.ts",
+    "eval": "pnpm --filter @uswah/db run build && tsx --env-file-if-exists=.env src/evals/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "pnpm run test:unit",
     "test:unit": "vitest run"
@@ -17,7 +17,6 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.1",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.7",
     "@types/nodemailer": "^8.0.2",
@@ -29,6 +28,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@uswah/db": "workspace:*",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",

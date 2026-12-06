@@ -56,6 +56,12 @@ function pretendGitHub(url: string, method?: string): unknown {
 const app = createApp({
   auth,
   db,
+  // Pretend results: the real evals have their own test.
+  evalRunner: async (_model, chosen, options) => {
+    const results = chosen.map((c, i) => ({ name: c.name, expects: c.expects, problem: i === 0 ? undefined : i === 1 ? "the run did not succeed (failed): quota used up" : "the fact is missing", answer: "A pretend answer.", seconds: 1, tokens: 2 }));
+    for (const result of results) options?.onResult?.(result);
+    return results;
+  },
   secret: randomBytes(32).toString("hex"),
   // A pretend GitHub: no request leaves the machine. The browser test sets up the app itself.
   githubFetch: async (url, init) => {

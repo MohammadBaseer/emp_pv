@@ -1,7 +1,7 @@
 // The eval harness with a fake model, so that it keeps working. The real evals are `pnpm run eval`.
 import { describe, expect, it } from "vitest";
-import { cases } from "../evals/cases.js";
-import { runEvals } from "../evals/harness.js";
+import { cases } from "../src/evals/cases.js";
+import { runEvals } from "../src/evals/harness.js";
 
 describe("evals", () => {
   it("runs every case through the app and judges what was stored", async () => {
