@@ -2,13 +2,22 @@
 
 // The documents of a real project. The demo project has its own page with files and web pages.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LuBookOpen, LuGlobe, LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu";
+import { LuBookOpen, LuGlobe, LuPencil, LuPlus, LuSearch, LuTrash2, LuUpload } from "react-icons/lu";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, TimeAgo, toast } from "@/components/ui";
 import { pdfText } from "@/lib/pdf";
 import { useAppState } from "@/lib/store";
-import { documents, type DocumentLimits, type DocumentSummary } from "@/lib/workspace";
+import { documents, type DocumentHit, type DocumentLimits, type DocumentSummary } from "@/lib/workspace";
 
 interface Draft { id?: string; title: string; content: string }
+
+/** The text with the searched words marked. */
+function Marked({ text, terms }: { text: string; terms: string[] }) {
+  // Only letters and digits are used in the pattern, so nothing in it can act as a pattern character.
+  const safe = terms.filter((t) => /^[\p{L}\p{N}]+$/u.test(t));
+  if (!safe.length) return <>{text}</>;
+  const pattern = new RegExp(`(${safe.join("|")})`, "giu");
+  return <>{text.split(pattern).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}</>;
+}
 
 export function ProjectDocuments() {
   const state = useAppState();
@@ -25,6 +34,9 @@ export function ProjectDocuments() {
   const [fetching, setFetching] = useState(false);
   const [addressError, setAddressError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<{ query: string; data: DocumentHit[]; terms: string[] }>();
+  const [searchError, setSearchError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -38,10 +50,26 @@ export function ProjectDocuments() {
   }, []);
   useEffect(() => { void load(); }, [load, projectId]);
 
+  // Searches a moment after the last key. An answer for an older question is ignored.
+  const asked = query.trim();
+  useEffect(() => {
+    if (!asked) { setFound(undefined); setSearchError(""); return; }
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const { data, terms } = await documents.search(asked);
+        if (current) { setFound({ query: asked, data, terms }); setSearchError(""); }
+      } catch (e) {
+        if (current) setSearchError((e as Error).message);
+      }
+    }, 250);
+    return () => { current = false; clearTimeout(timer); };
+  }, [asked, projectId, rows]);
+
   const used = rows?.reduce((total, d) => total + d.chars, 0) ?? 0;
   const open = (next: Draft) => { setDraftError(""); setDraft(next); };
 
-  async function edit(row: DocumentSummary) {
+  async function edit(row: { id: string }) {
     try {
       const { title, content } = await documents.get(row.id);
       open({ id: row.id, title, content });
@@ -133,6 +161,29 @@ export function ProjectDocuments() {
         Do not add passwords or keys: the text is sent to the AI model. From a PDF only the text is kept: check it before saving. A web page is read once, now; it is not updated later.
         {limits && rows && ` ${used.toLocaleString("en")} of ${limits.projectChars.toLocaleString("en")} characters used. A run is given all of it while it is short, and the parts that match its task when it is long.`}
       </p>
+      {!!rows?.length && (
+        <div className="row" style={{ position: "relative", marginBottom: 12 }}>
+          <LuSearch aria-hidden style={{ position: "absolute", left: 10, opacity: 0.6 }} />
+          <input className="input" style={{ width: "100%", paddingLeft: 32 }} type="search" aria-label="Search documents" placeholder="Search your documents"
+            maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+      )}
+      {asked && rows?.length ? (
+        <div className="card" data-testid="search-results">
+          {searchError ? <p role="alert" style={{ color: "var(--danger)", padding: 16 }}>{searchError}</p>
+            : !found || found.query !== asked ? <p className="muted" style={{ padding: 16 }}>Searching…</p>
+            : found.data.length === 0 ? <EmptyState icon={<LuSearch />} title="No document matches" body="Only words are searched. Try other words, or a shorter question." />
+            : found.data.map((hit) => (
+              <button key={hit.id} className="list-row" data-testid="search-hit" style={{ width: "100%", textAlign: "left", cursor: "pointer", background: "none", border: 0, alignItems: "flex-start" }} onClick={() => void edit(hit)}>
+                <LuBookOpen style={{ marginTop: 3 }} />
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+                  <strong>{hit.title}</strong>
+                  <span className="small muted" style={{ display: "block" }}><Marked text={hit.snippet} terms={found.terms} /></span>
+                </span>
+              </button>
+            ))}
+        </div>
+      ) : (
       <div className="card">
         {!rows ? !error && <p className="muted" style={{ padding: 16 }}>Loading…</p>
           : rows.length === 0 ? <EmptyState icon={<LuBookOpen />} title="No documents yet" body="Add what your team should know, such as product facts, a style guide or how you work." />
@@ -147,6 +198,7 @@ export function ProjectDocuments() {
             </div>
           ))}
       </div>
+      )}
       {address !== undefined && (
         <Modal title="Add a web page" onClose={() => setAddress(undefined)}
           footer={<>

@@ -520,6 +520,7 @@ export async function loadActivity({ employeeId, before, limit }: { employeeId?:
 }
 
 export interface DocumentSummary { id: ID; title: string; chars: number; updatedAt: string }
+export interface DocumentHit { id: ID; title: string; snippet: string }
 export interface DocumentLimits { documents: number; documentChars: number; projectChars: number }
 
 /** The open project's documents. Only real projects; the demo has its own knowledge list. */
@@ -533,6 +534,8 @@ export const documents = {
     id ? api(`/orgs/${current!.orgId}/documents/${id}`, "PATCH", document)
       : api(`/orgs/${current!.orgId}/projects/${current!.projectId}/documents`, "POST", document),
   remove: (id: ID) => api(`/orgs/${current!.orgId}/documents/${id}`, "DELETE"),
+  /** The documents that match what was typed, each with the best passage; `terms` are the words to mark. */
+  search: (q: string) => api<{ data: DocumentHit[]; terms: string[] }>(`/orgs/${current!.orgId}/projects/${current!.projectId}/documents/search?${new URLSearchParams({ q })}`),
   /** The text of a public web page, for the form. Nothing is saved. */
   fromUrl: (url: string) => api<{ title: string; content: string }>(`/orgs/${current!.orgId}/projects/${current!.projectId}/documents/from-url`, "POST", { url }),
 };
