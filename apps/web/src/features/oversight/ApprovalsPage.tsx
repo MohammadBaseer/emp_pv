@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LuCheck, LuShieldCheck, LuX } from "react-icons/lu";
 import { AppTile, Avatar, EmptyState, PageHeader, TimeAgo, toast } from "@/components/ui";
 import { routes } from "@/lib/routes";
@@ -9,7 +9,7 @@ import { lineDiff } from "@/lib/diff";
 import { byId, taskKey } from "@/lib/selectors";
 import { useAppState } from "@/lib/store";
 import type { Approval } from "@/lib/types";
-import { agent, decideApproval, isDemo, proposedSubtasks } from "@/lib/workspace";
+import { agent, decideApproval, isDemo, notifications, proposedSubtasks } from "@/lib/workspace";
 
 export function ApprovalsPage({ projectId }: { projectId: string }) {
   const state = useAppState();
@@ -23,6 +23,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
       ) : (
         <div className="stack">{pending.map((a) => <ApprovalCard key={a.id} a={a} projectId={projectId} />)}</div>
       )}
+      {!isDemo(state.project.id) && <EmailChoice projectId={projectId} />}
       {decided.length > 0 && (
         <>
           <h2 className="overline" style={{ margin: "32px 0 12px" }}>Recently decided</h2>
@@ -38,6 +39,33 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
         </>
       )}
     </>
+  );
+}
+
+/** The person's own choice, for this organization. Not shown to viewers, who get none. */
+function EmailChoice({ projectId }: { projectId: string }) {
+  const [choice, setChoice] = useState<Awaited<ReturnType<typeof notifications.load>>>();
+  useEffect(() => {
+    // Wrapped, so that a workspace that is not loaded yet only hides the box.
+    Promise.resolve().then(notifications.load).then(setChoice, () => {});
+  }, [projectId]);
+  if (!choice?.canDecide) return null;
+  const change = async (approvalEmails: boolean) => {
+    try {
+      setChoice(await notifications.save(approvalEmails));
+      toast(approvalEmails ? "You will be emailed" : "Emails turned off");
+    } catch (error) {
+      toast((error as Error).message, "error");
+    }
+  };
+  return (
+    <div style={{ marginTop: 20 }}>
+      <label className="row small">
+        <input type="checkbox" checked={choice.approvalEmails} onChange={(ev) => change(ev.target.checked)} />
+        Email me when a request is waiting for me in this organization
+      </label>
+      {!choice.emailSetUp && <p className="small faint" style={{ margin: "4px 0 0" }}>This server has no email set up, so nothing is sent yet.</p>}
+    </div>
   );
 }
 

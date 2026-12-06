@@ -33,6 +33,7 @@ import { orgDashboardRoutes } from "./org-dashboard.js";
 import { platformDashboardRoutes } from "./platform-dashboard.js";
 import { suspensionRoutes } from "./suspension.js";
 import { memberRoutes } from "./members.js";
+import { notificationRoutes } from "./notifications.js";
 import { listMemberships, organizationRoutes, type Db } from "./organizations.js";
 
 export interface AppOptions {
@@ -113,6 +114,7 @@ export function createApp({
     });
     api.use(organizationRoutes(db));
     api.use(memberRoutes(db));
+    api.use(notificationRoutes(db, !!mailer));
     api.use(orgDashboardRoutes(db, dailyRunLimit));
     api.use(activityRoutes(db));
     api.use(employeeRoutes(db));

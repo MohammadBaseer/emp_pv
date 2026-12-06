@@ -26,7 +26,7 @@ export async function emailApprovers(db: Db, registry: ToolRegistry, email: Appr
     if (!waiting.length) return null;
     const people = await tx.select({ email: users.email, role: memberships.role }).from(memberships)
       .innerJoin(users, eq(users.id, memberships.userId))
-      .where(and(eq(memberships.organizationId, orgId), isNull(users.disabledAt)));
+      .where(and(eq(memberships.organizationId, orgId), eq(memberships.approvalEmails, true), isNull(users.disabledAt)));
     return { waiting, people };
   });
   if (!found) return;
@@ -42,6 +42,7 @@ export async function emailApprovers(db: Db, registry: ToolRegistry, email: Appr
         `Task ${first.key}-${first.number}: ${first.title}`,
         theirs.map((request) => `- ${request.summary}`).join("\n"),
         `Review and decide: ${email.webOrigin}/p/${first.projectId}/approvals`,
+        "To stop these emails, untick the box on that page.",
       ].join("\n\n"),
     })] : [];
   }));

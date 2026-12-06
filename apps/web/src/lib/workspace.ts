@@ -340,6 +340,14 @@ export async function setKillSwitch(on: boolean) {
   appStore.mutate((s) => { s.killSwitch = on; });
 }
 
+interface EmailSettings { approvalEmails: boolean; emailSetUp: boolean; canDecide: boolean }
+
+/** What the signed-in person is emailed about in the current organization. */
+export const notifications = {
+  load: () => api<EmailSettings>(`/orgs/${current!.orgId}/me/notifications`),
+  save: (approvalEmails: boolean) => api<EmailSettings>(`/orgs/${current!.orgId}/me/notifications`, "PUT", { approvalEmails }),
+};
+
 export const board = {
   async create(input: TaskInput) {
     if (!current) return actions.createTask(input);

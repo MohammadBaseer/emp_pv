@@ -45,6 +45,8 @@ export const memberships = pgTable(
     organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     role: orgRole("role").notNull().default("member"),
+    /** The person's own choice: an email when a request they may decide is waiting. */
+    approvalEmails: boolean("approval_emails").notNull().default(true),
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.userId] })],
 );
