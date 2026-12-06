@@ -1,0 +1,36 @@
+---
+title: Limits, known gaps and history
+---
+
+## Known gaps
+
+- Approvals expire after the same number of days for the whole server.
+- Only code access reads a selected branch; a pull request replaces whole files and cannot delete or rename.
+- GitHub webhooks are not received.
+- No drag reordering inside a Kanban column.
+- Hiring is allowed without an approved job description.
+- A hire that fails partway can leave a draft behind.
+
+## Not built yet
+
+Slack, Gmail, Notion and Linear tools; organization-wide activity; rollback; calls and group chat; scanned PDFs; script-built web pages; scheduled page refresh; Google sign-in and 2FA; required email verification; production deployment and billing.
+
+## History of main additions
+
+| PR | Added |
+|---|---|
+| #25 | Name Uswah, `@uswah/*` packages |
+| #26 | Activity feed |
+| #27 | Knowledge documents |
+| #28–29 | Chat and chat-to-task |
+| #30–31 | Evals (terminal and admin page) |
+| #33 | Kill switch |
+| #34 | Approval autonomy levels |
+| #35–36 | Approval emails and opt-out |
+| #37–38 | PDF and web page documents |
+| #39 | Document search for runs |
+| #40 | Memory search |
+| #41–42 | Approval reminder and expiry |
+| #43 | Search by meaning |
+| #44 | Knowledge search box |
+| #45 | Web pages for employees |

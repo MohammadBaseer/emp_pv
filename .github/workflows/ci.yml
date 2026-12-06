@@ -56,3 +56,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec turbo run typecheck test:unit build --filter=@uswah/api --filter=@uswah/db
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The built manual is committed, so it must match its text.
+      - run: node uswah-docs/build.mjs
+      - run: git diff --exit-code -- uswah-docs/site
+      - run: node scripts/harness/docs-check.mjs
+        if: github.event_name != 'pull_request' || contains(github.event.pull_request.title, '[no-docs]')
+      - run: node scripts/harness/docs-check.mjs
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.title, '[no-docs]')
+        env:
+          DOCS_BASE: origin/${{ github.base_ref }}
