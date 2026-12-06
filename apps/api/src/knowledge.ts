@@ -1,5 +1,5 @@
 // A project's documents: text people add, given to every run in the project (runs.ts).
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";

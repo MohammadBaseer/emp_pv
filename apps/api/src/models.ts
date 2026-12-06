@@ -1,6 +1,6 @@
 // The models a project can choose from. Tiers and prices are copied from Google's Gemini API
 // pricing page and change over time: check it and update PRICES_AS_OF when editing.
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";

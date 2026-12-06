@@ -1,6 +1,6 @@
 // Disabling accounts and suspending organizations. Platform admins only, and every action is audited.
 // Nothing is deleted: enabling and reactivating give everything back.
-import { schema, withOrg, withPlatformAdmin } from "@crew/db";
+import { schema, withOrg, withPlatformAdmin } from "@uswah/db";
 import { and, count, desc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { Router, type RequestHandler, type Response } from "express";
 import { z } from "zod";

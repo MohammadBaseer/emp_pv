@@ -1,6 +1,6 @@
 // Who runs the platform, and the record of what they did. A platform admin is not a member of customer
 // organizations: nothing here opens a customer's work.
-import { schema, withPlatformAdmin } from "@crew/db";
+import { schema, withPlatformAdmin } from "@uswah/db";
 import { and, desc, eq, ilike, lt } from "drizzle-orm";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";

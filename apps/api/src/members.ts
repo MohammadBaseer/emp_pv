@@ -1,5 +1,5 @@
 // Changing roles and removing members. An organization always keeps at least one owner.
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, count, eq, isNull, or } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";

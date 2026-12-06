@@ -1,6 +1,6 @@
 // Outside Uswah: the project's GitHub. With "read" an employee sees open issues; with "write" it may also
 // draft one, which is created only after an admin or owner approves.
-import { withOrg } from "@crew/db";
+import { withOrg } from "@uswah/db";
 import { z } from "zod";
 import { employeeRepo, type GitHub } from "../github.js";
 import type { AppProvider } from "../github-setup.js";

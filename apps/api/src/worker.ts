@@ -1,6 +1,6 @@
 // Runs queued agent work. The queue is a PostgreSQL table, so waiting and interrupted runs survive
 // restarts. (docs/08 plans Redis and BullMQ; this stands in until more than runs needs a queue.)
-import { schema, withOrg, withWorker } from "@crew/db";
+import { schema, withOrg, withWorker } from "@uswah/db";
 import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Llm } from "./llm.js";
 import { LlmError } from "./llm.js";

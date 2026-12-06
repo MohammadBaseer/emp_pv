@@ -1,5 +1,5 @@
 // Spending controls for agent runs. Costs are estimates from the list prices in models.ts.
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, count, eq, gte, sum } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router } from "express";

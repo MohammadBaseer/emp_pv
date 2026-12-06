@@ -1,4 +1,4 @@
-import { schema } from "@crew/db";
+import { schema } from "@uswah/db";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";

@@ -1,4 +1,4 @@
-import { schema, type withOrg } from "@crew/db";
+import { schema, type withOrg } from "@uswah/db";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 type Tx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];

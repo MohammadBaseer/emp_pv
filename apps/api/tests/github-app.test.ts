@@ -41,7 +41,7 @@ function pretendGitHub() {
     const headers = init.headers as Record<string, string>;
     state.calls.push({ url, auth: headers.authorization ?? "", body: init.body as string | undefined });
     const at = url.replace(/\?.*$/, "");
-    if (at === "https://api.github.com/app-manifests/good-code/conversions") return json({ id: 1, slug: "crew-test", client_id: "cid", client_secret: "csecret", pem: keys.privateKey }, 201);
+    if (at === "https://api.github.com/app-manifests/good-code/conversions") return json({ id: 1, slug: "uswah-test", client_id: "cid", client_secret: "csecret", pem: keys.privateKey }, 201);
     if (at.includes("/app-manifests/")) return json({ message: "Not Found" }, 404);
     if (at === "https://github.com/login/oauth/access_token") return json({ access_token: "user-token" });
     if (at.endsWith("/user/installations")) return json({ installations: [{ id: 7, account: { login: "acme", avatar_url: "https://avatars.example/a" } }] });
@@ -112,7 +112,7 @@ describe("GitHub", () => {
     // Connecting the project.
     expect((await eve.agent.post(`${eve.org}/projects/${project}/github/authorize`)).status).toBe(404);
     const started = (await agent.post(`${url}/authorize`)).body;
-    expect(started.installUrl).toContain("https://github.com/apps/crew-test/installations/new?state=");
+    expect(started.installUrl).toContain("https://github.com/apps/uswah-test/installations/new?state=");
     const state = new URL(started.url).searchParams.get("state")!;
     const callback = (who: typeof agent, query: Record<string, string>) => who.get("/api/v1/github/callback").query(query);
     expect((await callback(agent, { state: setupState, code: "c" })).headers.location).toContain("github=invalid");

@@ -2,7 +2,7 @@
 // repositories and branches here. Nothing long-lived from GitHub is stored; short-lived installation
 // tokens are made on the server when needed.
 import { createHmac, createSign, hkdfSync, timingSafeEqual } from "node:crypto";
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
@@ -71,7 +71,7 @@ export function createGitHubApp(config: GitHubAppConfig, github: GitHub, fetcher
     async accountsFor(code: string): Promise<Account[]> {
       const res = await fetcher("https://github.com/login/oauth/access_token", {
         method: "POST",
-        headers: { accept: "application/json", "content-type": "application/json", "user-agent": "crew-app" },
+        headers: { accept: "application/json", "content-type": "application/json", "user-agent": "uswah-app" },
         body: JSON.stringify({ client_id: config.clientId, client_secret: config.clientSecret, code }),
         signal: AbortSignal.timeout(20_000),
         redirect: "error",

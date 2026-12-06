@@ -1,5 +1,5 @@
 // Inside Uswah: an employee asks for a task to be split into subtasks.
-import { schema } from "@crew/db";
+import { schema } from "@uswah/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ToolCall } from "../llm.js";

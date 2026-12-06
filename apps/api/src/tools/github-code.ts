@@ -1,7 +1,7 @@
 // Outside Uswah: the code in the project's GitHub. With "code" access an employee reads files on the
 // selected branch and may draft a pull request, which is opened only after an admin or owner approves.
 import { randomBytes } from "node:crypto";
-import { withOrg } from "@crew/db";
+import { withOrg } from "@uswah/db";
 import { z } from "zod";
 import { employeeRepo, GitHubError, MAX_FILE_CHARS, readablePath, writablePath, type GitHub } from "../github.js";
 import type { AppProvider } from "../github-setup.js";

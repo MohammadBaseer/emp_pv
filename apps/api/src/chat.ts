@@ -1,7 +1,7 @@
 // A private text chat between a person and an employee. The employee only answers: it has no tools here,
 // so work that changes something still goes through a task. A reply counts like a run (usage.ts).
 import { randomUUID } from "node:crypto";
-import { schema, withOrg } from "@crew/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";
