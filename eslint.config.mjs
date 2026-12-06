@@ -4,7 +4,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/", "**/dist/", "**/.next/", "**/.turbo/", "**/next-env.d.ts", "**/test-results/", "**/playwright-report/"] },
+  { ignores: ["**/node_modules/", "**/dist/", "**/.next/", "**/.turbo/", "**/next-env.d.ts", "**/test-results/", "**/playwright-report/", "uswah-docs/site/", "uswah-docs/assets/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
