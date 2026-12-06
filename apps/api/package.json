@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "seed:user": "pnpm --filter @crew/db run build && tsx --env-file-if-exists=.env src/seed-user.ts",
+    "eval": "pnpm --filter @crew/db run build && tsx --env-file-if-exists=.env evals/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "pnpm run test:unit",
     "test:unit": "vitest run"

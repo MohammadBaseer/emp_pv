@@ -29,6 +29,10 @@ pnpm run test:e2e     # builds, starts Next.js, runs the Playwright suite
 
 The frontend has two modes. `/p/northstar` is a **local demo** (seeded data, simulated agent runs, saved in `localStorage`). Your own projects (`/p/<project id>`) load the organization, project, employees, job descriptions and tasks from the API and save changes to them to the database; other features there are not connected yet and are lost on reload.
 
+## Evals
+
+`pnpm --filter @crew/api run eval` asks the real model (needs `GEMINI_API_KEY`) to do 8 small tasks and reports which went wrong. Name cases to run only those. It uses an in-memory database, so your data is not touched, but it does use your API quota. Cases are in `apps/api/evals/cases.ts`.
+
 ## Database
 
 PostgreSQL, accessed with Drizzle ([`packages/db`](packages/db)). Tables so far are listed in [docs/09](docs/09-database-schema.md); tenant tables have row-level security.
