@@ -56,3 +56,27 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec turbo run typecheck test:unit build --filter=@uswah/api --filter=@uswah/db
+
+  # After a merge to main, once every check above has passed, Coolify builds and deploys both apps.
+  # The four secrets are set in the repository settings; without them nothing is deployed.
+  deploy:
+    needs: [lint, web, api]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+      UUIDS: ${{ secrets.COOLIFY_API_UUID }},${{ secrets.COOLIFY_WEB_UUID }}
+    steps:
+      - name: Deploy on Coolify
+        run: |
+          if [ -z "$COOLIFY_URL" ] || [ -z "$COOLIFY_TOKEN" ] || [ "$UUIDS" = "," ]; then
+            echo "Deployment secrets are not set; nothing was deployed."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 60             -H "Authorization: Bearer $COOLIFY_TOKEN"             "$COOLIFY_URL/api/v1/deploy?uuid=$UUIDS&force=false"
+          echo
+          echo "Deployment requested."
