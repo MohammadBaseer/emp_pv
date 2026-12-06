@@ -4,6 +4,7 @@ import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
+import { searchDocuments } from "./knowledge-search.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import type { Tx } from "./tools/types.js";
 import { PageError, type PageFetcher } from "./web-page.js";
@@ -21,6 +22,7 @@ const fields = {
 };
 const newDocument = z.strictObject(fields);
 const fromUrl = z.strictObject({ url: z.string().trim().min(1).max(2000) });
+const searchQuery = z.strictObject({ q: z.string().trim().min(1).max(200) });
 const changes = z.strictObject(fields).partial().refine((c) => Object.keys(c).length > 0, { message: "Nothing to change" });
 
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
@@ -61,6 +63,24 @@ export function knowledgeRoutes(db: Db, readPage: PageFetcher) {
       : null;
     if (!data) return notFound(res, "Project");
     res.json({ data, limits: { documents: MAX_DOCUMENTS, documentChars: MAX_DOCUMENT_CHARS, projectChars: MAX_PROJECT_CHARS } });
+  });
+
+  // The search box: the best passage of each document that matches, best document first.
+  router.get("/orgs/:orgId/projects/:projectId/documents/search", requireRole(db, "viewer"), async (req, res) => {
+    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+    const input = parse(res, searchQuery, req.query);
+    if (!input) return;
+    const rows = isId(projectId)
+      ? await withOrg(db, orgId, async (tx) => {
+          if (!(await tx.select({ id: projects.id }).from(projects).where(project(orgId, projectId))).length) return null;
+          return tx.select({ id: documents.id, title: documents.title, content: documents.content }).from(documents)
+            .where(and(eq(documents.organizationId, orgId), eq(documents.projectId, projectId)))
+            .orderBy(asc(documents.createdAt));
+        })
+      : null;
+    if (!rows) return notFound(res, "Project");
+    const { hits, terms } = searchDocuments(rows, input.q);
+    res.json({ data: hits.map((h) => ({ id: rows[h.doc].id, title: rows[h.doc].title, snippet: h.snippet })), terms });
   });
 
   // Reads a page for the form; nothing is saved until the person saves the document.

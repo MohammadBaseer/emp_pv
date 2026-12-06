@@ -146,6 +146,41 @@ export function chooseKnowledge(docs: Doc[], query: string, budget = PROMPT_BUDG
   });
 }
 
+export interface Hit { doc: number; score: number; snippet: string }
+const SNIPPET_CHARS = 260;
+
+/** About `SNIPPET_CHARS` of `text`, around the first place where one of the (cut) words of the question appears. */
+export function snippet(text: string, terms: string[]): string {
+  const lower = text.toLowerCase();
+  const at = terms.map((t) => lower.indexOf(t)).filter((i) => i >= 0).sort((a, b) => a - b)[0] ?? 0;
+  if (text.length <= SNIPPET_CHARS) return text;
+  let start = Math.max(0, at - 80);
+  // Begin at a word, not in the middle of one.
+  if (start > 0) start = (text.indexOf(" ", start) + 1) || start;
+  const end = Math.min(text.length, start + SNIPPET_CHARS);
+  return `${start > 0 ? "…" : ""}${text.slice(start, end).trim()}${end < text.length ? "…" : ""}`;
+}
+
+/**
+ * The passages that best match a question typed into the search box: the best passage of each document, best document
+ * first. Only words count (BM25, as for runs); a document whose title matches is found even if its text does not.
+ */
+export function searchDocuments(docs: Doc[], query: string, limit = 20): { hits: Hit[]; terms: string[] } {
+  const terms = [...new Set(words(query))];
+  if (!terms.length) return { hits: [], terms };
+  const all = docs.flatMap((d, doc) => passages(d.content).map((text) => ({
+    doc, text, tokens: [...words(text), ...words(d.title), ...words(d.title)],
+  })));
+  const scores = bm25(all.map((p) => p.tokens), query);
+  const best = new Map<number, Hit>();
+  all.forEach((p, i) => {
+    if (scores[i] <= 0) return;
+    const have = best.get(p.doc);
+    if (!have || scores[i] > have.score) best.set(p.doc, { doc: p.doc, score: scores[i], snippet: snippet(p.text, terms) });
+  });
+  return { hits: [...best.values()].sort((a, b) => b.score - a.score || a.doc - b.doc).slice(0, limit), terms };
+}
+
 /** What goes into a prompt: the titles to record, the block of text, and a line for the system message. */
 export function describeKnowledge(picked: Picked[]) {
   const partial = picked.some((d) => !d.whole);

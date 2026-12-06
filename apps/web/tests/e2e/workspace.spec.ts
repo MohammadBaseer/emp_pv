@@ -167,6 +167,19 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("button", { name: "Delete notes" }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByTestId("document-row")).toHaveCount(1);
+  // The search box shows the matching passage with the word marked, and opens the document.
+  await page.getByLabel("Search documents").fill("british");
+  await expect(page.getByTestId("search-hit")).toHaveCount(1);
+  await expect(page.getByTestId("search-hit")).toContainText("Style guide");
+  await expect(page.getByTestId("search-hit").locator("mark")).toHaveText("British");
+  await page.getByLabel("Search documents").fill("unicorn");
+  await expect(page.getByText("No document matches")).toBeVisible();
+  await page.getByLabel("Search documents").fill("english");
+  await page.getByTestId("search-hit").click();
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("We write in British English.");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByLabel("Search documents").fill("");
+  await expect(page.getByTestId("document-row")).toHaveCount(1);
   await page.goto(taskUrl);
 
   // The employee (a fake model here) works on the task, and a person accepts the answer.
