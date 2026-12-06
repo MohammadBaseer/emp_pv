@@ -9,6 +9,7 @@ import { formatDateTime } from "@/lib/format";
 interface Entry { id: string; actorEmail: string; action: string; details: Record<string, string>; createdAt: string }
 const PAGE = 50;
 const ACTIONS: Record<string, string> = {
+  "evals.started": "Started evals",
   "organization.created": "Created an organization",
   "invitation.sent": "Invited a new owner",
   "invitation.resent": "Resent an invitation",

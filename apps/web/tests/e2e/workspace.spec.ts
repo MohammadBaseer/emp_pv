@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 test("a real workspace is created and its employees are saved in the database", async ({ page }) => {
-  test.slow();
+  // A long journey: it passed 90 seconds on a busy machine.
+  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 

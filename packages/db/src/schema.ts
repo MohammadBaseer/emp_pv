@@ -530,6 +530,23 @@ export const adminAuditLog = pgTable(
   (t) => [index().on(t.createdAt), index().on(t.organizationId)],
 );
 
+// Evals an admin started from /admin. About the server's AI model, not about any customer.
+export const evalRuns = pgTable(
+  "eval_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    startedBy: uuid("started_by").references(() => users.id, { onDelete: "set null" }),
+    model: text("model").notNull(),
+    status: text("status", { enum: ["running", "finished", "failed"] }).notNull().default("running"),
+    cases: jsonb("cases").$type<string[]>().notNull(),
+    results: jsonb("results").$type<{ name: string; expects: string; problem?: string; answer: string; seconds: number; tokens: number }[]>().notNull().default([]),
+    error: text("error"),
+    createdAt: createdAt(),
+    finishedAt: timestamptz("finished_at"),
+  },
+  (t) => [index().on(t.createdAt)],
+);
+
 // An invitation to start a new organization: sent by a platform admin to an email address. The
 // organization is created when it is accepted, and the person who accepts becomes its owner.
 export const platformInvitations = pgTable(

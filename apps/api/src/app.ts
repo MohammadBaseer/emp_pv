@@ -10,6 +10,8 @@ import { createGitHub, createVault, githubRoutes } from "./github.js";
 import { createState, githubAppRoutes, type GitHubAppConfig } from "./github-app.js";
 import { appProvider, githubSetupRoutes } from "./github-setup.js";
 import { taskRoutes } from "./tasks.js";
+import { evalRoutes } from "./eval-routes.js";
+import type { EvalRunner } from "./evals/harness.js";
 import type { Llm } from "./llm.js";
 import { runRoutes } from "./runs.js";
 import { createWorker, type Worker } from "./worker.js";
@@ -38,6 +40,8 @@ export interface AppOptions {
   db?: Db;
   /** Model behind agent runs; without it, starting a run is refused. */
   llm?: Llm;
+  /** Runs the evals started from /admin. Passed in, because it builds an app of its own. */
+  evalRunner?: EvalRunner;
   /** Agent runs each organization may start per UTC day. */
   dailyRunLimit?: number;
   retryDelaysMs?: number[];
@@ -66,7 +70,7 @@ export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, llm, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, secret, githubApp, githubFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer,
+  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, secret, githubApp, githubFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -135,6 +139,7 @@ export function createApp({
     api.use(modelRoutes(db, llm));
     api.use(invitationRoutes(db, { auth, webOrigin, platform, mailer }));
     api.use(platformRoutes(db, platform));
+    api.use(evalRoutes(db, platform, llm, evalRunner));
     api.use(suspensionRoutes(db, platform));
     api.use(platformDashboardRoutes(db, platform, {
       signupMode, dailyRunLimit, model: llm?.model ?? null, email: !!mailer, githubReady: async () => !!(await provider()),
