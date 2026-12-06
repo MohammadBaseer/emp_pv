@@ -73,10 +73,21 @@ jobs:
     steps:
       - name: Deploy on Coolify
         run: |
-          if [ -z "$COOLIFY_URL" ] || [ -z "$COOLIFY_TOKEN" ] || [ "$UUIDS" = "," ]; then
-            echo "Deployment secrets are not set; nothing was deployed."
+          # Say which secrets are present (names only, never values), so a missing one is easy to see.
+          for name in COOLIFY_URL COOLIFY_TOKEN COOLIFY_API_UUID COOLIFY_WEB_UUID; do
+            case "$name" in
+              COOLIFY_URL) value="$COOLIFY_URL" ;;
+              COOLIFY_TOKEN) value="$COOLIFY_TOKEN" ;;
+              COOLIFY_API_UUID) value="${UUIDS%%,*}" ;;
+              COOLIFY_WEB_UUID) value="${UUIDS#*,}" ;;
+            esac
+            if [ -z "$value" ]; then echo "::error title=Missing secret::$name is empty or not set"; missing=1; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning title=Nothing deployed::Add the missing secrets in Settings, Secrets and variables, Actions."
             exit 0
           fi
-          curl --fail --silent --show-error --max-time 60             -H "Authorization: Bearer $COOLIFY_TOKEN"             "$COOLIFY_URL/api/v1/deploy?uuid=$UUIDS&force=false"
-          echo
-          echo "Deployment requested."
+          status=$(curl --silent --show-error --max-time 60 --output response.json --write-out '%{http_code}' -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$UUIDS&force=false")
+          body=$(head -c 400 response.json | tr -s '[:space:]' ' ')
+          echo "::notice title=Coolify answered::HTTP $status $body"
+          case "$status" in 2*) ;; *) echo "::error title=Deploy request failed::HTTP $status"; exit 1 ;; esac
