@@ -21,6 +21,7 @@ const WHAT: Record<string, [string, "person" | "employee"]> = {
   approval_approved: ["approved a request on", "person"],
   approval_automatic: ["saved without asking on", "employee"],
   approval_rejected: ["rejected a request on", "person"],
+  approval_expired: ["had a request expire (nobody decided) on", "employee"],
   task_created: ["created", "person"],
   task_done: ["moved to Done:", "person"],
   comment: ["commented on", "person"],

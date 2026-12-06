@@ -362,7 +362,7 @@ export const taskRuns = pgTable(
   ],
 );
 
-export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "edited_approved", "rejected"]);
+export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "edited_approved", "rejected", "expired"]);
 type Proposal = {
   /** Saved without asking, because of the employee's autonomy level. */
   automatic?: boolean;
@@ -392,6 +392,8 @@ export const approvals = pgTable(
     decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamptz("decided_at"),
     decisionNote: text("decision_note"),
+    /** When the reminder email was sent; one per request. */
+    remindedAt: timestamptz("reminded_at"),
     createdAt: createdAt(),
   },
   (t) => [

@@ -365,6 +365,13 @@
       "when": 1796525531949,
       "tag": "0051_approval_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796532730748,
+      "tag": "0052_approval_expiry",
+      "breakpoints": true
     }
   ]
 }

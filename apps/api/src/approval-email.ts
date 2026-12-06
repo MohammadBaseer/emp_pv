@@ -2,6 +2,7 @@
 // link to the Approvals page. What was proposed stays in the app.
 import { schema, withOrg } from "@uswah/db";
 import { and, eq, isNull } from "drizzle-orm";
+import { expiresAt } from "./approval-timing.js";
 import type { Mailer } from "./mailer.js";
 import type { Db } from "./organizations.js";
 import type { ToolRegistry } from "./tools/registry.js";
@@ -13,10 +14,15 @@ export interface ApprovalEmail {
   webOrigin: string;
 }
 
-export async function emailApprovers(db: Db, registry: ToolRegistry, email: ApprovalEmail, orgId: string, runId: string) {
+/** `reminder`: sent again because nobody decided yet; `expireAfterMs` is 0 when requests never expire. */
+export interface Reminder {
+  expireAfterMs: number;
+}
+
+export async function emailApprovers(db: Db, registry: ToolRegistry, email: ApprovalEmail, orgId: string, runId: string, reminder?: Reminder) {
   const found = await withOrg(db, orgId, async (tx) => {
     const waiting = await tx.select({
-      action: approvals.action, summary: approvals.summary, projectId: approvals.projectId,
+      action: approvals.action, summary: approvals.summary, projectId: approvals.projectId, createdAt: approvals.createdAt,
       employee: aiEmployees.name, project: projects.name, key: projects.key, number: tasks.number, title: tasks.title,
     }).from(approvals)
       .innerJoin(aiEmployees, eq(aiEmployees.id, approvals.employeeId))
@@ -36,14 +42,15 @@ export async function emailApprovers(db: Db, registry: ToolRegistry, email: Appr
     const theirs = found.waiting.filter((request) => registry.mayDecide(request.action, person.role));
     return theirs.length ? [email.send({
       to: person.email,
-      subject: `Uswah: ${first.employee} is waiting for your approval`,
+      subject: `Uswah: ${reminder ? "reminder, " : ""}${first.employee} is waiting for your approval`,
       text: [
-        `${first.employee} is waiting for a decision in the project ${first.project}.`,
+        `${first.employee} is ${reminder ? "still " : ""}waiting for a decision in the project ${first.project}.`,
         `Task ${first.key}-${first.number}: ${first.title}`,
         theirs.map((request) => `- ${request.summary}`).join("\n"),
+        reminder?.expireAfterMs ? `If nobody decides, the request expires on ${expiresAt(first.createdAt, reminder)!.toISOString().slice(0, 10)} (UTC) and the employee will have to ask again.` : "",
         `Review and decide: ${email.webOrigin}/p/${first.projectId}/approvals`,
         "To stop these emails, untick the box on that page.",
-      ].join("\n\n"),
+      ].filter(Boolean).join("\n\n"),
     })] : [];
   }));
   const failed = results.filter((result) => result.status === "rejected");

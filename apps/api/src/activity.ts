@@ -20,7 +20,7 @@ const query = z.strictObject({
 
 export type ActivityType =
   | "run_started" | "run_succeeded" | "run_failed" | "run_cancelled"
-  | "approval_requested" | "approval_approved" | "approval_rejected" | "approval_automatic"
+  | "approval_requested" | "approval_approved" | "approval_rejected" | "approval_expired" | "approval_automatic"
   | "task_created" | "task_done" | "comment" | "employee_hired" | "employee_fired";
 
 interface Entry {
@@ -102,7 +102,7 @@ export function activityRoutes(db: Db) {
           .orderBy(...p.order).limit(limit);
         entries.push(...rows.map(({ id, at, status, summary, url, payload, actor, ...row }) => entry(kind, id, {
           ...row, at: at!,
-          type: !decided ? "approval_requested" : payload.automatic ? "approval_automatic" : status === "rejected" ? "approval_rejected" : "approval_approved",
+          type: !decided ? "approval_requested" : payload.automatic ? "approval_automatic" : status === "rejected" ? "approval_rejected" : status === "expired" ? "approval_expired" : "approval_approved",
           actor: decided ? actor : null,
           url: decided ? url : null,
           text: summary,

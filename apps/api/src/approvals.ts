@@ -4,6 +4,7 @@ import { schema, withOrg } from "@uswah/db";
 import { and, desc, eq } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";
+import { DEFAULT_APPROVAL_TIMING, expiresAt, type ApprovalTiming } from "./approval-timing.js";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import type { ToolRegistry } from "./tools/registry.js";
@@ -16,7 +17,16 @@ const listQuery = z.object({ status: z.enum(schema.approvalStatus.enumValues).op
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
 const notFound = (res: Response, what: string) => sendError(res, 404, "not_found", `${what} not found`);
 
-export function approvalRoutes(db: Db, registry: ToolRegistry) {
+/** The task goes to review once nothing is waiting. If a person moved the card meanwhile, their choice stays. */
+export async function releaseTask(tx: Tx, orgId: string, taskId: string) {
+  const [waiting] = await tx.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.taskId, taskId), eq(approvals.status, "pending")));
+  if (!waiting) {
+    await tx.update(tasks).set({ status: "needs_review" })
+      .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId), eq(tasks.status, "waiting_approval")));
+  }
+}
+
+export function approvalRoutes(db: Db, registry: ToolRegistry, timing: ApprovalTiming = DEFAULT_APPROVAL_TIMING) {
   const router = Router();
   const decision = z.strictObject({
     decision: z.enum(["approve", "reject"]),
@@ -24,15 +34,6 @@ export function approvalRoutes(db: Db, registry: ToolRegistry) {
     // Each tool's field replaces what was proposed.
     ...Object.fromEntries(registry.all.map((tool) => [tool.edit.field, tool.edit.schema.optional()])),
   });
-
-  /** The task goes to review once nothing is waiting. If a person moved the card meanwhile, their choice stays. */
-  async function release(tx: Tx, orgId: string, taskId: string) {
-    const [waiting] = await tx.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.taskId, taskId), eq(approvals.status, "pending")));
-    if (!waiting) {
-      await tx.update(tasks).set({ status: "needs_review" })
-        .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId), eq(tasks.status, "waiting_approval")));
-    }
-  }
 
   router.get("/orgs/:orgId/projects/:projectId/approvals", requireRole(db, "viewer"), async (req, res) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
@@ -46,7 +47,11 @@ export function approvalRoutes(db: Db, registry: ToolRegistry) {
             .where(and(eq(approvals.organizationId, orgId), eq(approvals.projectId, projectId), query.status ? eq(approvals.status, query.status) : undefined))
             .orderBy(desc(approvals.createdAt)).limit(100);
           // Everyone in the project sees a request; `canDecide` says whether this person may answer it.
-          return rows.map((row) => ({ ...row, canDecide: registry.mayDecide(row.action, res.locals.role) }));
+          return rows.map((row) => ({
+            ...row, canDecide: registry.mayDecide(row.action, res.locals.role),
+            // Only while it waits; null when requests never expire.
+            expiresAt: row.status === "pending" ? expiresAt(row.createdAt, timing) : null,
+          }));
         })
       : null;
     if (!data) return notFound(res, "Project");
@@ -97,7 +102,7 @@ export function approvalRoutes(db: Db, registry: ToolRegistry) {
       // A comment, so that the employee reads it on the next run.
       if (body.note) await tx.insert(taskComments).values({ organizationId: orgId, taskId: approval.taskId, authorUserId: res.locals.user.id, bodyMd: body.note });
       if (!external) {
-        await release(tx, orgId, approval.taskId);
+        await releaseTask(tx, orgId, approval.taskId);
         return () => res.json(decided);
       }
       // Outside work cannot be rolled back, so the decision is saved first and the call is made afterwards.
@@ -110,7 +115,7 @@ export function approvalRoutes(db: Db, registry: ToolRegistry) {
           if (!(error instanceof ActionError)) throw error;
           if (error.unsure) {
             // Approving again could do it twice, so it stays decided.
-            await withOrg(db, orgId, (tx) => release(tx, orgId, approval.taskId));
+            await withOrg(db, orgId, (tx) => releaseTask(tx, orgId, approval.taskId));
             return sendError(res, 502, `${service}_unsure`, `${error.message}. ${unsureHint}`);
           }
           await withOrg(db, orgId, (tx) => tx.update(approvals).set({ status: "pending", editedPayload: null, decidedBy: null, decidedAt: null, decisionNote: null }).where(own));
@@ -118,7 +123,7 @@ export function approvalRoutes(db: Db, registry: ToolRegistry) {
         }
         const [saved] = await withOrg(db, orgId, async (tx) => {
           const rows = await tx.update(approvals).set({ resultUrl: url }).where(own).returning();
-          await release(tx, orgId, approval.taskId);
+          await releaseTask(tx, orgId, approval.taskId);
           return rows;
         });
         res.json(saved);

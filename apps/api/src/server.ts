@@ -6,6 +6,7 @@ import { createGemini } from "./llm.js";
 import { createGmailMailer } from "./mailer.js";
 import { createApp, SIGNUP_MODES, type SignupMode } from "./app.js";
 import { createAuth } from "./auth.js";
+import { DAY_MS } from "./approval-timing.js";
 
 const port = Number(process.env.PORT ?? 4000);
 const pool = new pg.Pool(databaseConfig());
@@ -42,8 +43,15 @@ const platformAdminEmails = (process.env.PLATFORM_ADMIN_EMAILS ?? "").split(",")
 const dailyRunLimit = process.env.DAILY_RUN_LIMIT ? Number(process.env.DAILY_RUN_LIMIT) : undefined;
 if (dailyRunLimit !== undefined && !(Number.isInteger(dailyRunLimit) && dailyRunLimit >= 0)) throw new Error("DAILY_RUN_LIMIT must be a whole number, 0 or more");
 
+// Days a request waits for a person before a reminder email, and before it expires. 0 turns a step off.
+const days = (name: string, fallback: number) => {
+  const value = process.env[name] ? Number(process.env[name]) : fallback;
+  if (!(Number.isFinite(value) && value >= 0)) throw new Error(`${name} must be a number of days, 0 or more`);
+  return value * DAY_MS;
+};
+const approvalTiming = { remindAfterMs: days("APPROVAL_REMIND_DAYS", 2), expireAfterMs: days("APPROVAL_EXPIRE_DAYS", 7) };
 
-const app = createApp({ evalRunner: runEvals, mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
+const app = createApp({ approvalTiming, evalRunner: runEvals, mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
 // Picks up runs that were waiting or interrupted when the API last stopped.
 app.locals.worker?.start();
 const server = app.listen(port, (error?: Error) => {

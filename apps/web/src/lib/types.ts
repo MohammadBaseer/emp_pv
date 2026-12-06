@@ -149,7 +149,7 @@ export interface Task {
   order: number;
 }
 
-export type ApprovalStatus = "pending" | "approved" | "rejected";
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired";
 export interface Approval {
   id: ID;
   taskId: ID;
@@ -170,6 +170,8 @@ export interface Approval {
   status: ApprovalStatus;
   createdAt: number;
   decidedAt?: number;
+  /** When a waiting request expires, if requests expire on this server. */
+  expiresAt?: number;
   /** Saved without asking, because of the employee's autonomy level. */
   automatic?: boolean;
 }
