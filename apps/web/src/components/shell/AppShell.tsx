@@ -129,6 +129,9 @@ export function AppShell({ projectId, children }: { projectId: string; children:
                   <LuRotateCcw size={16} /> Reset demo data
                 </button>
               )}
+              <button role="menuitem" onClick={() => { setMenuOpen(false); router.push(routes.security()); }}>
+                <LuShieldCheck size={16} /> Security
+              </button>
               <button role="menuitem" onClick={async () => { if (await signOut()) router.push(routes.login()); else toast("Could not sign out. Try again."); }}>
                 <LuLogOut size={16} /> Sign out
               </button>

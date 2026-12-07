@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { shot } from "./shots";
+import { codeFor } from "./totp";
 
 test.skip(!process.env.DOCS_SHOTS, "Only when the manual's pictures are made: DOCS_SHOTS=1");
 
@@ -109,6 +110,37 @@ test("pictures for the manual", async ({ page, browser }) => {
   await visitor.getByLabel("New password").fill("a-long-new-password");
   await visitor.getByLabel("Repeat the password").fill("a-long-new-password");
   await shot(visitor, "reset-password");
+
+  // ---------- Two-factor sign-in, on its own account because it signs in and out ----------
+  const tess = await (await browser.newContext({ baseURL: origin, storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } })).newPage();
+  const tessSignIn = async () => {
+    await tess.goto("/login");
+    await tess.getByLabel("Email").fill("twofactor@example.test");
+    await tess.getByLabel("Password").fill("tess-test-password-1");
+    await tess.getByRole("button", { name: "Sign in", exact: true }).click();
+  };
+  await tessSignIn();
+  await expect(tess).not.toHaveURL(/login/);
+  await tess.goto("/account/security");
+  await tess.getByLabel("Your password").fill("tess-test-password-1");
+  await shot(tess, "security-off");
+  await tess.getByRole("button", { name: "Set up two-factor sign-in" }).click();
+  await expect(tess.getByAltText("Setup picture for the authenticator app")).toBeVisible();
+  const key = (await tess.locator("code").innerText()).trim();
+  await tess.getByLabel(/Enter the 6-digit code/).fill("123456");
+  await shot(tess, "security-setup");
+  await tess.getByLabel(/Enter the 6-digit code/).fill(codeFor(key));
+  await tess.getByRole("button", { name: "Turn it on" }).click();
+  await expect(tess.getByRole("status")).toContainText("Two-factor sign-in is on");
+  await shot(tess, "security-codes");
+  await tess.getByRole("button", { name: "I saved them" }).click();
+  await shot(tess, "security-on");
+  await tess.context().clearCookies();
+  await tessSignIn();
+  await expect(tess.getByRole("heading", { name: "Second step" })).toBeVisible();
+  await tess.getByLabel("Code").fill("123456");
+  await shot(tess, "login-second-step");
+  await tess.close();
 
   // ---------- A platform admin creates an organization for a customer ----------
   await page.goto("/admin?tab=customers");

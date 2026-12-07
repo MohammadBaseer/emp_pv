@@ -104,6 +104,20 @@ export const accounts = pgTable("accounts", {
   updatedAt: updatedAt(),
 }, (t) => [index().on(t.userId)]);
 
+// The second step of signing in (Better Auth two-factor plugin). The secret and the backup codes are encrypted by it.
+export const twoFactors = pgTable("two_factors", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: userId(),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  /** False until the person proved the app works by giving a first code. */
+  verified: boolean("verified").notNull().default(true),
+  failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+  lockedUntil: timestamptz("locked_until"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index().on(t.userId)]);
+
 export const verifications = pgTable("verifications", {
   id: uuid("id").primaryKey().defaultRandom(),
   identifier: text("identifier").notNull(),

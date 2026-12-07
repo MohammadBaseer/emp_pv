@@ -149,9 +149,9 @@ export function createApp({
     const api = express.Router();
     api.use(checkOrigin(allowedOrigins), requireUser(auth));
     api.get("/me", async (_req, res) => {
-      const { id, email, name, emailVerified } = res.locals.user;
+      const { id, email, name, emailVerified, twoFactorEnabled } = res.locals.user;
       const platformRole = await platform.roleOf({ id, email });
-      res.json({ id, email, name, emailVerified, isPlatformAdmin: !!platformRole, platformRole: platformRole ?? null, organizations: await listMemberships(db, id) });
+      res.json({ id, email, name, emailVerified, twoFactorEnabled: !!twoFactorEnabled, isPlatformAdmin: !!platformRole, platformRole: platformRole ?? null, organizations: await listMemberships(db, id) });
     });
     api.use(organizationRoutes(db));
     api.use(memberRoutes(db));

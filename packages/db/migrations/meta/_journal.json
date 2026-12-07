@@ -435,6 +435,13 @@
       "when": 1796679618512,
       "tag": "0061_confirm_existing_users",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796682469140,
+      "tag": "0062_two_factor",
+      "breakpoints": true
     }
   ]
 }

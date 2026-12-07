@@ -3,6 +3,7 @@ export const routes = {
   signup: () => "/signup",
   invite: (token: string) => `/invite/${token}`,
   admin: () => "/admin",
+  security: () => "/account/security",
   dashboard: (p: string) => `/p/${p}`,
   team: (p: string) => `/p/${p}/team`,
   kanban: (p: string) => `/p/${p}/kanban`,

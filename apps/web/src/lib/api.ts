@@ -26,6 +26,7 @@ export interface Me {
   id: string;
   email: string;
   name: string;
+  twoFactorEnabled?: boolean;
   isPlatformAdmin: boolean;
   platformRole?: PlatformRole | null;
   organizations: { id: string; name: string; slug: string; role: OrgRole; status: "active" | "suspended" | "archived" }[];
