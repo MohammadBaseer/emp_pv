@@ -196,7 +196,9 @@ export function gmailRoutes(db: Db, vault: Vault | undefined, gmail: Gmail, stat
   });
 
   // Google sends the browser back here after the sign-in.
-  router.get("/google/callback", async (req, res) => {
+  router.get("/google/callback", async (req, res, next) => {
+    // A Calendar or Drive sign-in carries a service in its state: google-accounts.ts answers it.
+    if (state?.read(req.query.state)?.service) return next();
     const back = (projectId: string | undefined, outcome: string) => res.redirect(`${urls.web}${projectId ? `/p/${projectId}/tools` : "/start"}?gmail=${outcome}`);
     const signed = state?.read(req.query.state);
     const { userId, orgId, projectId, employeeId } = signed ?? {};

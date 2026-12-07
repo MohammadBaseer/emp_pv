@@ -517,7 +517,10 @@ test("a real workspace is created and its employees are saved in the database", 
   const gmail = page.getByTestId("gmail-access-Robin");
   await page.route("https://accounts.google.com/**", (route) => {
     const sent = new URL(route.request().url());
-    const back = `${sent.searchParams.get("redirect_uri")}?code=good&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
+    // The permissions asked for say which service this is; the pretend Google gives that service's account.
+    const asked = sent.searchParams.get("scope") ?? "";
+    const code = asked.includes("calendar") ? "cal" : asked.includes("drive") ? "drive" : "good";
+    const back = `${sent.searchParams.get("redirect_uri")}?code=${code}&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
     return route.fulfill({ status: 302, headers: { location: back } });
   });
   await gmail.getByRole("button", { name: "Connect with Google" }).click();
@@ -550,6 +553,60 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByTestId("gmail-access-Robin").getByRole("button", { name: "Disconnect" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
   await expect(page.getByTestId("gmail-access-Robin")).toContainText("No Gmail account");
+
+  // Calendar and Drive: each employee has an account of their own; the same Google sign-in (pretended) serves both.
+  await page.goto(`${base}/tools`);
+  const calendarTool = page.getByTestId("calendar-tool");
+  const calendar = page.getByTestId("calendar-access-Robin");
+  await calendar.getByRole("button", { name: "Connect with Google" }).click();
+  await expect(calendar).toContainText("robin.cal@acme.test", { timeout: 15_000 });
+  await expect(calendarTool).toContainText("Google Calendar connected.");
+  await page.getByLabel("Calendar access for Robin").selectOption("write");
+  await expect(page.getByTestId("calendar-access-Robin")).toContainText("reads events and drafts events");
+  const driveTool = page.getByTestId("drive-tool");
+  const drive = page.getByTestId("drive-access-Robin");
+  await drive.getByRole("button", { name: "Connect with Google" }).click();
+  await expect(drive).toContainText("robin.drive@acme.test", { timeout: 15_000 });
+  await expect(driveTool).toContainText("Google Drive connected.");
+  await page.getByTestId("drive-access-Robin").getByLabel(/Folder Robin may read/).fill("https://drive.google.com/drive/folders/FOLDER1AAAAAAAA?usp=sharing");
+  await page.getByTestId("drive-access-Robin").getByRole("button", { name: "Save folder" }).click();
+  await expect(page.getByTestId("drive-access-Robin")).toContainText("reads the folder Shared folder");
+  await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "Calendar: read and draft events" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Drive: read a folder" })).toBeVisible();
+  // A drafted event waits for approval, can be edited, and is added only then.
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Book a meeting");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Book a meeting").click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  const event = page.getByTestId("approval-card");
+  await expect(event).toContainText("Add a calendar event: Budget talk");
+  await event.getByLabel("Place (optional)").fill("Room 5");
+  await event.getByRole("button", { name: "Approve edited" }).click();
+  await expect(event).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open in Calendar" })).toBeVisible();
+  // The employee reads a file from the chosen folder.
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Check the shared folder");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Check the shared folder").click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await expect(page.getByTestId("run")).toContainText("Read drive:Refund policy", { timeout: 40_000 });
+  await expect(page.getByTestId("run")).toContainText("The policy says refunds take 5 days.", { timeout: 40_000 });
+  await page.goto(`${base}/tools`);
+  for (const [id, name] of [["calendar-access-Robin", "Calendar"], ["drive-access-Robin", "Drive"]] as const) {
+    await page.getByTestId(id).getByRole("button", { name: "Disconnect" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+    await expect(page.getByTestId(id)).toContainText(`No ${name} account`);
+  }
 
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);

@@ -173,6 +173,8 @@ export interface Approval {
   notion?: { parent: string; title: string };
   /** Set on requests to send an email; `payload` is then its body. */
   email?: { to: string; subject: string };
+  /** Set on requests to add a calendar event; `payload` is then its description. */
+  calendar?: { title: string; start: string; end: string; location: string };
   /** False when this person's role may not decide. */
   canDecide?: boolean;
   /** Link to what was created. */

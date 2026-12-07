@@ -400,6 +400,7 @@ type Proposal = {
   linear?: { team: string; title: string; description: string };
   notion?: { parent: string; title: string; text: string };
   email?: { to: string; subject: string; body: string };
+  calendar?: { title: string; start: string; end: string; description: string; location: string };
   pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] };
 };
 
@@ -716,6 +717,36 @@ export const oauthApps = pgTable("oauth_apps", {
   clientSecretEncrypted: text("client_secret_encrypted").notNull(),
   createdAt: createdAt(),
 });
+
+// An employee's own Google account for Calendar or Drive, connected by an admin through Google's sign-in (the same
+// server app as Gmail). One row per employee and service. Only the refresh token is kept, encrypted.
+export const googleConnections = pgTable(
+  "google_connections",
+  {
+    employeeId: uuid("employee_id").notNull(),
+    service: text("service", { enum: ["calendar", "drive"] }).notNull(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** The Google address this employee uses. */
+    email: text("email").notNull(),
+    refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
+    /** Calendar: "read" or "write" (may draft events). Drive: always "read". */
+    level: text("level", { enum: ["read", "write"] }).notNull().default("read"),
+    /** Drive: the folder the employee may read, as "<id>" and its name; empty until an admin chooses one. */
+    folderId: text("folder_id"),
+    folderName: text("folder_name"),
+    /** "connected", or "revoked" once Google refuses the token. */
+    status: text("status").notNull().default("connected"),
+    checkedAt: timestamptz("checked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.employeeId, t.service] }),
+    foreignKey({ name: "google_connections_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
+    foreignKey({ name: "google_connections_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId),
+  ],
+);
 
 // One row per started run, kept when the task is deleted so that limits and budgets cannot be reset.
 export const usageRecords = pgTable(
