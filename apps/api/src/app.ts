@@ -76,6 +76,8 @@ export interface AppOptions {
   notionFetch?: typeof fetch;
   /** Replaces fetch for Google, for the same reason. */
   googleFetch?: typeof fetch;
+  /** Called after the Google app is entered or removed, so that "Sign in with Google" follows without a restart. */
+  onGoogleAppChanged?: () => Promise<void>;
   /** Search by meaning for documents and notes; without it, search uses words only. */
   embedder?: Embedder;
   /** How long a request may wait for a person before a reminder email and before it expires. */
@@ -107,7 +109,7 @@ export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, notionFetch, oauthApps, googleFetch, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
+  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, notionFetch, oauthApps, googleFetch, onGoogleAppChanged, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -123,7 +125,8 @@ export function createApp({
     app.all("/api/auth/sign-up/*splat", (_req, res) => sendError(res, 403, "signup_closed", "Sign-up is by invitation only"));
   }
   // Better Auth reads the raw body, so it is mounted before express.json().
-  if (auth) app.all("/api/auth/*splat", toNodeHandler(auth));
+  // Looked up on every request, because the auth instance changes when the Google app is entered or removed.
+  if (auth) app.all("/api/auth/*splat", (req, res) => toNodeHandler(auth)(req, res));
   app.use(express.json());
 
   // Liveness only: does not check Postgres or Redis yet.
@@ -134,7 +137,9 @@ export function createApp({
   // Public: lets the web app show or hide its sign-up page.
   app.get("/api/v1/auth-config", (_req, res) => {
     // `email`: whether password reset and confirmation emails can be sent.
-    res.json({ signupMode, email: !!auth?.options.emailAndPassword && "sendResetPassword" in auth.options.emailAndPassword });
+    // `google`: whether "Sign in with Google" is offered (a super admin entered the Google app).
+    const google = !!(auth?.options as { socialProviders?: { google?: unknown } } | undefined)?.socialProviders?.google;
+    res.json({ signupMode, email: !!auth?.options.emailAndPassword && "sendResetPassword" in auth.options.emailAndPassword, google });
   });
 
   if (auth && db) {
@@ -185,7 +190,7 @@ export function createApp({
     api.use(gmailRoutes(db, vault, gmail, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }));
     api.use(googleAccountRoutes(db, vault, google, drive, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
-    api.use(oauthAppRoutes(db, vault, platform, apps, webOrigin));
+    api.use(oauthAppRoutes(db, vault, platform, apps, webOrigin, onGoogleAppChanged));
     api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));
     api.use(approvalRoutes(db, tools, approvalTiming));
     api.use(usageRoutes(db, dailyRunLimit));

@@ -8,6 +8,9 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/auth.js";
+import { createAuthHolder } from "../src/auth-holder.js";
+import { createVault } from "../src/github.js";
+import { createOAuthApps } from "../src/oauth-apps.js";
 import { seedUser } from "../src/seed.js";
 import { PageError } from "../src/web-page.js";
 
@@ -16,17 +19,26 @@ const db = drizzle(new PGlite({ extensions: { citext } }));
 await migrate(db, { migrationsFolder: fileURLToPath(new URL("../../../packages/db/migrations", import.meta.url)) });
 // Account emails are kept here, so that the browser test can follow their links.
 const sent: { to: string; subject: string; text: string }[] = [];
-const auth = createAuth({
-  email: { send: async (message) => void sent.push(message), webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000" },
-  db,
-  secret: randomBytes(32).toString("hex"),
-  baseUrl: `http://localhost:${port}`,
-  trustedOrigins: [process.env.WEB_ORIGIN ?? "http://localhost:3000"],
-});
+const appSecret = randomBytes(32).toString("hex");
+const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
+const googleApp = createOAuthApps(db, createVault(appSecret));
+// Like the real server: the sign-in is rebuilt when the Google app is entered or removed.
+const holder = createAuthHolder(
+  (google) => createAuth({
+    email: { send: async (message) => void sent.push(message), webOrigin },
+    db,
+    secret: appSecret,
+    baseUrl: `http://localhost:${port}`,
+    trustedOrigins: [webOrigin],
+    google: google && { ...google, redirectURI: `${webOrigin}/api/auth/callback/google` },
+  }),
+  () => googleApp.get("google"),
+);
+await holder.refresh();
+const auth = holder.auth;
 await seedUser(auth);
 // Its own account, because a reset signs the account out everywhere.
 await seedUser(auth, { SEED_USER_NAME: "Rita", SEED_USER_EMAIL: "reset@example.test", SEED_USER_PASSWORD: randomBytes(12).toString("hex") });
-const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
 const repo = (id: number, name: string, isPrivate: boolean) => ({
   id, name, full_name: `acme/${name}`, owner: { login: "acme" }, private: isPrivate, description: `The ${name} code`, default_branch: "main", has_issues: true,
@@ -63,7 +75,8 @@ const app = createApp({
     for (const result of results) options?.onResult?.(result);
     return results;
   },
-  secret: randomBytes(32).toString("hex"),
+  secret: appSecret,
+  onGoogleAppChanged: holder.refresh,
   // A pretend web: no request leaves the machine.
   pageFetcher: async (url) => {
     if (url.includes("missing")) throw new PageError("The page answered with status 404.");

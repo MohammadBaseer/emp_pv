@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog, toast } from "@/components/ui";
 import { api, type Me } from "@/lib/api";
 
-interface AppRow { service: string; label: string; clientId: string | null; redirect: string }
+interface AppRow { service: string; label: string; clientId: string | null; redirect: string; alsoRedirect?: string }
 
 /** The apps this server has with Google, Slack, Linear and Notion. Customers sign in through them; only a super admin enters them. */
 export function SignInApps({ me }: { me: Me }) {
@@ -65,6 +65,7 @@ export function SignInApps({ me }: { me: Me }) {
             <span className={row.clientId ? "badge success" : "badge"}>{row.clientId ? "Set up" : "Not set up"}</span>
           </div>
           <div className="small faint" style={{ overflowWrap: "anywhere" }}>Redirect address to register: <span className="mono">{row.redirect}</span></div>
+          {row.alsoRedirect && <div className="small faint" style={{ overflowWrap: "anywhere" }}>And, so that people can sign in to Uswah with Google: <span className="mono">{row.alsoRedirect}</span></div>}
           {row.clientId && <div className="small">Client ID: <span className="mono">{row.clientId}</span></div>}
           {editing === row.service ? (
             <form className="stack" onSubmit={(e) => { e.preventDefault(); void save(row.service); }}>

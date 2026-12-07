@@ -418,7 +418,11 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
       if (!created.ok) return sendError(res, 400, "sign_up_failed", "Could not create the account");
       const body = (await created.json()) as { user: { id: string } };
       userId = body.user.id;
-      for (const cookie of created.headers.getSetCookie()) res.append("Set-Cookie", cookie);
+      // The link was sent to this address, so opening it confirmed the address. Without email set up nothing is required.
+      await db.update(users).set({ emailVerified: true }).where(eq(users.id, userId));
+      // Signing up does not sign in when a confirmed address is required, so the new account signs in here.
+      const signedIn = await auth.api.signInEmail({ body: { email: invitation.email, password: input.password }, asResponse: true });
+      for (const cookie of signedIn.headers.getSetCookie()) res.append("Set-Cookie", cookie);
     }
 
     if (invitation.newOrganization) {

@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { FcGoogle } from "react-icons/fc";
 import { LuSparkles } from "react-icons/lu";
 import { api, safeNext } from "@/lib/api";
-import { signIn } from "@/lib/auth";
+import { signIn, signInWithGoogle } from "@/lib/auth";
 import { routes } from "@/lib/routes";
 
 export function LoginPage({ next }: { next?: string } = {}) {
@@ -15,9 +16,23 @@ export function LoginPage({ next }: { next?: string } = {}) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [signupOpen, setSignupOpen] = useState(false);
+  const [google, setGoogle] = useState(false);
   useEffect(() => {
-    api<{ signupMode: string }>("/auth-config").then((r) => setSignupOpen(r.signupMode === "open"), () => setSignupOpen(false));
+    api<{ signupMode: string; google?: boolean }>("/auth-config").then((r) => { setSignupOpen(r.signupMode === "open"); setGoogle(!!r.google); }, () => setSignupOpen(false));
+    // Google sends the browser back here when it could not sign the person in.
+    if (new URLSearchParams(window.location.search).get("google") === "error") {
+      setError("That Google account could not sign in. It must use the same email address as your Uswah account, and the address must be confirmed. If you have no account yet, ask for an invitation.");
+    }
   }, []);
+  const withGoogle = async () => {
+    setError("");
+    setBusy(true);
+    const failure = await signInWithGoogle(safeNext(next) ?? undefined);
+    if (failure) {
+      setBusy(false);
+      setError(failure);
+    }
+  };
   const submit = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter a valid email address.");
     if (!password) return setError("Enter your password.");
@@ -45,6 +60,12 @@ export function LoginPage({ next }: { next?: string } = {}) {
           <Link className="link-btn small" href="/forgot-password">Forgot your password?</Link>
           {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
           <button className="btn btn-primary" type="submit" disabled={busy}>Sign in</button>
+          {google && (
+            <>
+              <div className="row small faint" style={{ gap: 10 }}><hr style={{ flex: 1, border: 0, borderTop: "1px solid var(--border)" }} /> or <hr style={{ flex: 1, border: 0, borderTop: "1px solid var(--border)" }} /></div>
+              <button className="btn btn-secondary" type="button" disabled={busy} onClick={withGoogle}><FcGoogle size={18} aria-hidden /> Continue with Google</button>
+            </>
+          )}
           <p className="small muted" style={{ margin: 0, textAlign: "center" }}>
             {signupOpen ? <>New here? <Link className="link-btn" href={routes.signup()}>Create an account</Link></> : "Got an invitation? Open the link you received."}
           </p>

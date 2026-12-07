@@ -14,12 +14,19 @@ export interface AuthOptions {
   trustedOrigins?: string[];
   /** Without it there are no password reset or confirmation emails. Links point at the web app. */
   email?: { send: Mailer; webOrigin: string };
+  /**
+   * With email set up, signing in needs a confirmed address (default). It cannot be required without email, because
+   * nobody could confirm. Turned off only by tests of the older behaviour.
+   */
+  requireVerification?: boolean;
+  /** The server's app with Google (entered on the admin page): "Sign in with Google" is offered when given. */
+  google?: { clientId: string; clientSecret: string; redirectURI: string };
 }
 
 /** How long a password reset link works. */
 const RESET_SECONDS = 60 * 60;
 
-export function createAuth({ db, secret, baseUrl, trustedOrigins = [], email }: AuthOptions) {
+export function createAuth({ db, secret, baseUrl, trustedOrigins = [], email, requireVerification = true, google }: AuthOptions) {
   // Not awaited: how long a request takes must not tell whether the address has an account.
   // The message holds a secret link, so it is never logged.
   const send = (to: string, subject: string, lines: string[]) => {
@@ -34,6 +41,8 @@ export function createAuth({ db, secret, baseUrl, trustedOrigins = [], email }: 
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 12,
+      // Signing in needs a confirmed address: a new link is sent each time someone tries before confirming.
+      requireEmailVerification: !!email && requireVerification,
       ...(email && {
         resetPasswordTokenExpiresIn: RESET_SECONDS,
         revokeSessionsOnPasswordReset: true,
@@ -50,10 +59,13 @@ export function createAuth({ db, secret, baseUrl, trustedOrigins = [], email }: 
         },
       }),
     },
-    // Confirming an address is offered, not required: accounts made before this would be locked out.
+    // Accounts made before this were confirmed by migration 0061, so nobody is locked out.
     ...(email && {
       emailVerification: {
         sendOnSignUp: true,
+        sendOnSignIn: true,
+        // Opening the link signs the person in.
+        autoSignInAfterVerification: true,
         sendVerificationEmail: async ({ user, token }: { user: { email: string }; token: string }) => {
           send(user.email, "Confirm your email for Uswah", [
             "Confirm that this address is yours.",
@@ -62,6 +74,13 @@ export function createAuth({ db, secret, baseUrl, trustedOrigins = [], email }: 
           ]);
         },
       },
+    }),
+    // Sign in with Google only for people who already have an account (an invitation made it): no new accounts. Google is
+    // deliberately not a "trusted provider": linking needs Google to say the address is confirmed, and the Uswah account's
+    // own address must be confirmed too, so nobody can take over an address by registering it with Google first.
+    ...(google && {
+      socialProviders: { google: { clientId: google.clientId, clientSecret: google.clientSecret, redirectURI: google.redirectURI, disableSignUp: true } },
+      account: { accountLinking: { enabled: true } },
     }),
     advanced: { database: { generateId: "uuid" } },
     telemetry: { enabled: false },

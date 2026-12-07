@@ -46,7 +46,7 @@ export type OAuthApps = ReturnType<typeof createOAuthApps>;
 const body = z.strictObject({ clientId: z.string().trim().min(1).max(300), clientSecret: z.string().trim().min(1).max(500) });
 const isService = (value: string): value is OAuthService => (OAUTH_SERVICES as readonly string[]).includes(value);
 
-export function oauthAppRoutes(db: Db, vault: Vault | undefined, platform: Platform, apps: OAuthApps, webOrigin: string) {
+export function oauthAppRoutes(db: Db, vault: Vault | undefined, platform: Platform, apps: OAuthApps, webOrigin: string, onGoogleChanged?: () => Promise<void>) {
   const router = Router();
 
   // Every platform admin sees which apps are set up (the id, never the secret) and the address to register.
@@ -58,6 +58,8 @@ export function oauthAppRoutes(db: Db, vault: Vault | undefined, platform: Platf
       data: OAUTH_SERVICES.map((service) => ({
         service, label: LABELS[service], clientId: rows.find((r) => r.service === service)?.clientId ?? null,
         redirect: `${webOrigin}/api/v1/${CALLBACKS[service]}/callback`,
+        // Google also signs people in to Uswah itself, through another address.
+        ...(service === "google" ? { alsoRedirect: `${webOrigin}/api/auth/callback/google` } : {}),
       })),
     });
   });
@@ -76,6 +78,7 @@ export function oauthAppRoutes(db: Db, vault: Vault | undefined, platform: Platf
       await tx.insert(stored).values({ service, ...values }).onConflictDoUpdate({ target: stored.service, set: values });
       await record(tx, res.locals.user, { action: "oauth_app.saved", targetType: "oauth_app", details: { service } });
     });
+    if (service === "google") await onGoogleChanged?.();
     res.json({ service, clientId: input.clientId });
   });
 
@@ -91,6 +94,7 @@ export function oauthAppRoutes(db: Db, vault: Vault | undefined, platform: Platf
       await tx.delete(stored).where(eq(stored.service, service));
       await record(tx, res.locals.user, { action: "oauth_app.removed", targetType: "oauth_app", details: { service } });
     });
+    if (service === "google") await onGoogleChanged?.();
     res.status(204).end();
   });
 

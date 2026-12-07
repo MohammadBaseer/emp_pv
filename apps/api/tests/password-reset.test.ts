@@ -43,11 +43,18 @@ describe("account emails", () => {
     const [first, second] = [randomBytes(12).toString("hex"), randomBytes(12).toString("hex")];
     const alice = request.agent(app);
     await post(alice, "sign-up/email", { name: "Alice", email: "alice@example.test", password: first }).expect(200);
-    expect((await alice.get("/api/v1/me")).body.emailVerified).toBe(false);
-
+    // Signing up does not sign in: the address must be confirmed first.
+    expect((await alice.get("/api/v1/me")).status).toBe(401);
+    const blocked = await post(alice, "sign-in/email", { email: "alice@example.test", password: first });
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.code).toBe("EMAIL_NOT_VERIFIED");
+    // Trying again sent a new link; opening it confirms the address and signs the person in.
+    await vi.waitFor(() => expect(sent.filter((m) => /Confirm/.test(m.subject) && m.to === "alice@example.test").length).toBeGreaterThanOrEqual(2));
     const confirmation = (await mail(/Confirm/)).text.match(/http:\/\/web\.test(\S+)/)![1];
-    await request(app).get(confirmation).expect(302);
-    expect((await alice.get("/api/v1/me")).body.emailVerified).toBe(true);
+    await alice.get(confirmation).expect(302);
+    const me = await alice.get("/api/v1/me");
+    expect(me.status).toBe(200);
+    expect(me.body.emailVerified).toBe(true);
 
     // An unknown address gets the same answer and no email.
     const stranger = request.agent(app);

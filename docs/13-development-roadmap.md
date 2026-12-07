@@ -19,7 +19,8 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (โ
 | Customer dashboard: organization overview, rename, history | Merged to `main` |
 | Production email service, plans, terms | Planned ([docs/17 ยง8](17-admin-controls-and-access.md)); invitations can already go through Gmail |
 | Password reset and email verification | Merged to `main` ([PR #24](https://github.com/MohammadBaseer/emp_pv/pull/24)): needs email to be set up; confirming is offered, not required. Not yet tried with a real email account |
-| Required email verification, Google sign-in, 2FA | Planned |
+| Required email verification and Sign in with Google | Built, not yet merged (`feat/verify-and-google-sign-in`): an address must be confirmed before signing in when the server can send email (invitations count as confirmed; existing accounts were confirmed by migration 0061); Google sign-in for people who already have an account, using the Google app a super admin enters on the admin page. Not yet tried with real Google |
+| 2FA, accepting an invitation with Google | Planned |
 | Organizations, roles and projects API | Merged to `main` ([PR #4](https://github.com/MohammadBaseer/emp_pv/pull/4)) |
 | Employees API (create, edit, lifecycle) | Merged to `main` ([PR #5](https://github.com/MohammadBaseer/emp_pv/pull/5)) |
 | Job descriptions API (versions and approval) | Merged to `main` ([PR #8](https://github.com/MohammadBaseer/emp_pv/pull/8)); web pages connected on `main` |
