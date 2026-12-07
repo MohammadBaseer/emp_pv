@@ -520,7 +520,10 @@ test("pictures for the manual", async ({ page, browser }) => {
   await shot(owner, "tools-gmail-connect");
   await owner.route("https://accounts.google.com/**", (route) => {
     const sent = new URL(route.request().url());
-    const back = `${sent.searchParams.get("redirect_uri")}?code=good&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
+    // The permissions asked for say which service this is; the pretend Google gives that service's account.
+    const asked = sent.searchParams.get("scope") ?? "";
+    const code = asked.includes("calendar") ? "cal" : asked.includes("drive") ? "drive" : "good";
+    const back = `${sent.searchParams.get("redirect_uri")}?code=${code}&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
     return route.fulfill({ status: 302, headers: { location: back } });
   });
   await gmailCard.getByRole("button", { name: "Connect with Google" }).click();
@@ -545,6 +548,41 @@ test("pictures for the manual", async ({ page, browser }) => {
   await owner.getByRole("button", { name: "Approve" }).click();
   await expect(owner.getByRole("link", { name: "Open in Gmail" })).toBeVisible();
   await shot(owner, "approval-gmail-sent");
+  await owner.waitForTimeout(1000);
+
+  // ---------- Google Calendar and Drive: an account of their own for each employee ----------
+  await owner.goto(`${base}/tools`);
+  const calendarCard = owner.getByTestId("calendar-access-Robin");
+  const calendarTool = owner.getByTestId("calendar-tool");
+  await calendarTool.scrollIntoViewIfNeeded();
+  await shot(owner, "tools-calendar-connect");
+  await calendarCard.getByRole("button", { name: "Connect with Google" }).click();
+  await expect(calendarCard).toContainText("robin.cal@acme.test", { timeout: 15_000 });
+  await owner.getByLabel("Calendar access for Robin").selectOption("write");
+  await expect(owner.getByTestId("calendar-access-Robin")).toContainText("drafts events");
+  const driveCard = owner.getByTestId("drive-access-Robin");
+  await driveCard.scrollIntoViewIfNeeded();
+  await shot(owner, "tools-drive-connect");
+  await driveCard.getByRole("button", { name: "Connect with Google" }).click();
+  await expect(driveCard).toContainText("robin.drive@acme.test", { timeout: 15_000 });
+  await owner.getByTestId("drive-access-Robin").getByLabel(/Folder Robin may read/).fill("https://drive.google.com/drive/folders/FOLDER1AAAAAAAA?usp=sharing");
+  await owner.getByTestId("drive-access-Robin").getByRole("button", { name: "Save folder" }).click();
+  await expect(owner.getByTestId("drive-access-Robin")).toContainText("reads the folder Shared folder");
+  await owner.getByTestId("drive-access-Robin").scrollIntoViewIfNeeded();
+  await shot(owner, "tools-drive-connected");
+  await owner.goto(`${base}/kanban`);
+  await owner.getByRole("button", { name: "New task" }).click();
+  await owner.getByLabel("Title", { exact: true }).fill("Book a meeting");
+  await owner.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await owner.getByRole("button", { name: "Create task" }).click();
+  await owner.getByText("Book a meeting").click();
+  await owner.waitForTimeout(1500);
+  await owner.getByRole("button", { name: "Start work" }).click();
+  await owner.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  await expect(owner.getByTestId("approval-card")).toContainText("Add a calendar event: Budget talk");
+  await shot(owner, "approval-calendar-event");
+  await owner.getByTestId("approval-card").getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(owner.getByTestId("approval-card")).toHaveCount(0);
   await owner.waitForTimeout(1000);
 
   // ---------- Autonomy: above "Suggest only", subtasks are saved without asking ----------

@@ -25,6 +25,9 @@ import { NotionAccess } from "@/features/tools/NotionAccess";
 import { useNotion } from "@/features/tools/useNotion";
 import { GmailAccess } from "@/features/tools/GmailAccess";
 import { useGmail } from "@/features/tools/useGmail";
+import { CalendarAccess } from "@/features/tools/CalendarAccess";
+import { DriveAccess } from "@/features/tools/DriveAccess";
+import { useGoogleAccounts } from "@/features/tools/useGoogleAccounts";
 import { useGitHub } from "@/features/tools/useGitHub";
 import type { ApprovalRule, AppState, Autonomy, Employee, MemoryType } from "@/lib/types";
 import { team, isDemo, memory } from "@/lib/workspace";
@@ -273,6 +276,7 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
   const linear = useLinear();
   const notion = useNotion();
   const gmail = useGmail();
+  const google = useGoogleAccounts();
   return (
     <section>
       <div className="section-head">
@@ -290,6 +294,8 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
         {linear.connection?.connected && linear.connection.teams.length > 0 && <LinearAccess employee={e} linear={linear} />}
         {notion.connection?.connected && notion.connection.items.length > 0 && <NotionAccess employee={e} notion={notion} />}
         {gmail.connection?.available && <GmailAccess employee={e} gmail={gmail} />}
+        {google.connection?.available && <CalendarAccess employee={e} google={google} />}
+        {google.connection?.available && <DriveAccess employee={e} google={google} />}
       </div>
       {github.connection && !github.connection.repo && <p className="small muted">GitHub is not connected. An admin connects it on the Tools page.</p>}
     </section>

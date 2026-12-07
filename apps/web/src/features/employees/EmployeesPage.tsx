@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { FaSlack } from "react-icons/fa";
-import { SiGmail, SiLinear, SiNotion } from "react-icons/si";
+import { SiGmail, SiGooglecalendar, SiGoogledrive, SiLinear, SiNotion } from "react-icons/si";
 import { SiGithub } from "react-icons/si";
 import { LuArchive, LuPlus, LuSearch, LuUsers } from "react-icons/lu";
 import { AppTile, Avatar, ConfirmDialog, EmptyState, PageHeader, StatusLabel, TimeAgo, toast } from "@/components/ui";
@@ -14,6 +14,7 @@ import { useSlack } from "@/features/tools/useSlack";
 import { useLinear } from "@/features/tools/useLinear";
 import { useNotion } from "@/features/tools/useNotion";
 import { useGmail } from "@/features/tools/useGmail";
+import { useGoogleAccounts } from "@/features/tools/useGoogleAccounts";
 import { grantsFor, OPEN } from "./shared";
 import { actions, DEMO_PROJECT_ID, useAppState } from "@/lib/store";
 import type { EmployeeStatus } from "@/lib/types";
@@ -32,6 +33,7 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
   const linear = useLinear().connection;
   const notion = useNotion().connection;
   const gmail = useGmail().connection;
+  const google = useGoogleAccounts().connection;
 
   const teammates = state.employees.filter((e) => e.kind === "teammate");
   const fired = teammates.filter((e) => e.status === "fired").length;
@@ -87,6 +89,8 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                 const allTools = state.grants.filter((g) => g.employeeId === e.id).map((g) => state.integrations.find((i) => i.id === g.integrationId)!);
                 const shown = e.status === "fired" ? allTools : tools;
                 const level = e.status === "fired" ? undefined : github?.access.find((a) => a.employeeId === e.id)?.level;
+                const calendarLevel = e.status === "fired" ? undefined : google?.accounts.find((a) => a.employeeId === e.id && a.service === "calendar" && a.status === "connected")?.level;
+                const driveOn = e.status !== "fired" && !!google?.accounts.find((a) => a.employeeId === e.id && a.service === "drive" && a.status === "connected" && a.folderId);
                 const gmailLevel = e.status === "fired" ? undefined : gmail?.accounts.find((a) => a.employeeId === e.id && a.status === "connected")?.level;
                 const notionLevel = e.status === "fired" ? undefined : notion?.access.find((a) => a.employeeId === e.id)?.level;
                 const linearLevel = e.status === "fired" ? undefined : linear?.access.find((a) => a.employeeId === e.id)?.level;
@@ -130,7 +134,17 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                             <SiGmail size={20} aria-hidden />
                           </span>
                         )}
-                        {shown.length === 0 && !level && !slackLevel && !linearLevel && !notionLevel && !gmailLevel && <span className="small faint">None</span>}
+                        {calendarLevel && (
+                          <span role="img" aria-label={calendarLevel === "write" ? "Calendar: read and draft events" : "Calendar: read"} title={calendarLevel === "write" ? "Calendar: read and draft events" : "Calendar: read"}>
+                            <SiGooglecalendar size={20} aria-hidden />
+                          </span>
+                        )}
+                        {driveOn && (
+                          <span role="img" aria-label="Drive: read a folder" title="Drive: read a folder">
+                            <SiGoogledrive size={20} aria-hidden />
+                          </span>
+                        )}
+                        {shown.length === 0 && !level && !slackLevel && !linearLevel && !notionLevel && !gmailLevel && !calendarLevel && !driveOn && <span className="small faint">None</span>}
                       </div>
                     </td>
                     <td className="small">{money(e.spentCents)} <span className="faint">/ {money(e.monthlyBudgetCents)}</span></td>

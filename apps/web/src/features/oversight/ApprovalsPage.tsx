@@ -21,7 +21,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
       {pending.length === 0 ? (
         <div className="card"><EmptyState icon={<LuShieldCheck />} title="Nothing to approve" body={isDemo(state.project.id) ? "When an employee wants to write to one of your apps, the request appears here." : "When an employee asks to add subtasks, remember a note, create a GitHub issue, open a pull request or post in Slack, the request appears here."} /></div>
       ) : (
-        <div className="stack">{pending.map((a) => <ApprovalCard key={a.id} a={a} projectId={projectId} />)}</div>
+        <div className="stack">{pending.map((a) => (a.calendar ? <CalendarApprovalCard key={a.id} a={a} projectId={projectId} /> : <ApprovalCard key={a.id} a={a} projectId={projectId} />))}</div>
       )}
       {!isDemo(state.project.id) && <EmailChoice projectId={projectId} />}
       {decided.length > 0 && (
@@ -30,7 +30,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
           <div className="card">
             {decided.map((a) => (
               <div key={a.id} className="list-row">
-                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : a.email ? "Open in Gmail" : "Open on GitHub"}</a></>}</span>
+                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : a.email ? "Open in Gmail" : a.calendar ? "Open in Calendar" : "Open on GitHub"}</a></>}</span>
                 <span className={`badge ${a.status === "approved" ? "success" : a.status === "expired" ? "warning" : "danger"}`}>{a.automatic ? "saved without asking" : a.status === "expired" ? "expired, nobody decided" : a.status}</span>
                 <span className="small faint"><TimeAgo at={a.decidedAt} /></span>
               </div>
@@ -92,6 +92,71 @@ function FileChange({ before, after }: { before?: string | null; after: string }
         ))}
       </pre>
     </>
+  );
+}
+
+/** A drafted calendar event: its title, times, place and description can be edited before it is added. */
+function CalendarApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
+  const state = useAppState();
+  const e = byId(state, a.employeeId);
+  const task = state.tasks.find((t) => t.id === a.taskId);
+  const event = a.calendar!;
+  const [title, setTitle] = useState(event.title);
+  const [start, setStart] = useState(event.start);
+  const [end, setEnd] = useState(event.end);
+  const [location, setLocation] = useState(event.location);
+  const [description, setDescription] = useState(a.payload);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const mayDecide = a.canDecide !== false;
+  const edited = title !== event.title || start !== event.start || end !== event.end || location !== event.location || description !== a.payload;
+  const decide = async (decision: "approve" | "reject") => {
+    setBusy(true);
+    setFailure("");
+    try {
+      await decideApproval(a.id, decision, decision === "approve" && edited ? { title, body: description, start, end, location } : undefined, "calendar");
+      toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
+    } catch (error) {
+      // Stays on the card: these messages are long and say what to do.
+      setFailure((error as Error).message);
+    }
+    setBusy(false);
+  };
+  const field = (id: string, label: string, value: string, set: (v: string) => void, placeholder?: string) => (
+    <div className="field" style={{ marginBottom: 10 }}>
+      <label htmlFor={`${id}-${a.id}`}>{label}</label>
+      <input id={`${id}-${a.id}`} className="input" value={value} readOnly={!mayDecide} placeholder={placeholder} onChange={(ev) => set(ev.target.value)} />
+    </div>
+  );
+  return (
+    <article className="card card-pad" data-testid="approval-card">
+      <div className="row" style={{ marginBottom: 14, flexWrap: "wrap" }}>
+        {e && <Avatar employee={e} size={38} />}
+        <div style={{ flex: 1 }}>
+          <strong style={{ color: "var(--text-strong)" }}>{a.summary}</strong>
+          <div className="small muted">
+            {task && <Link className="link-btn" href={`${routes.kanban(projectId)}?task=${task.id}`}>{taskKey(state, task)} {task.title}</Link>} · waiting <TimeAgo at={a.createdAt} />
+            {a.expiresAt && <> · expires {new Date(a.expiresAt).toLocaleDateString()} if nobody decides</>}
+          </div>
+        </div>
+      </div>
+      {field("event-title", "Event title", title, setTitle)}
+      {field("event-start", "Starts (date and time with a UTC offset, like 2026-12-10T15:00:00+01:00)", start, setStart)}
+      {field("event-end", "Ends", end, setEnd)}
+      {field("event-location", "Place (optional)", location, setLocation)}
+      <div className="field">
+        <label htmlFor={`event-text-${a.id}`}>Description (you can edit it)</label>
+        <textarea id={`event-text-${a.id}`} className="textarea mono" value={description} readOnly={!mayDecide} onChange={(ev) => setDescription(ev.target.value)} />
+      </div>
+      <p className="small muted">{mayDecide ? "This will be added to the employee's own Google Calendar. Nobody is invited." : "Only an admin or owner can decide this."}</p>
+      {failure && <p className="error-text" role="alert">{failure}</p>}
+      <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
+        <button className="btn btn-ghost" disabled={busy || !mayDecide} onClick={() => decide("reject")}><LuX /> Reject</button>
+        <button className="btn btn-primary" disabled={busy || !title.trim() || !start.trim() || !end.trim() || !mayDecide} onClick={() => decide("approve")}>
+          <LuCheck /> {edited ? "Approve edited" : "Approve"}
+        </button>
+      </div>
+    </article>
   );
 }
 

@@ -28,6 +28,12 @@ import { createLinear, linearRoutes } from "./linear.js";
 import { notionTool } from "./tools/notion.js";
 import { createNotion, notionRoutes } from "./notion.js";
 import { gmailTool } from "./tools/gmail.js";
+import { calendarTool } from "./tools/calendar.js";
+import { driveTool } from "./tools/drive.js";
+import { createGoogle } from "./google-api.js";
+import { createCalendar } from "./calendar.js";
+import { createDrive } from "./drive.js";
+import { googleAccountRoutes } from "./google-accounts.js";
 import { createGmail, gmailRoutes } from "./gmail.js";
 import { createOAuthApps, oauthAppRoutes, type OAuthService } from "./oauth-apps.js";
 import { webPagesTool } from "./tools/web-pages.js";
@@ -161,8 +167,12 @@ export function createApp({
     const linear = createLinear(linearFetch, apps.lookup("linear"));
     const notion = createNotion(notionFetch, apps.lookup("notion"));
     const gmail = createGmail(apps.lookup("google"), googleFetch);
+    // Calendar and Drive use the same Google app as Gmail and their own small client.
+    const google = createGoogle(apps.lookup("google"), googleFetch);
+    const calendar = createCalendar(google);
+    const drive = createDrive(google);
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
-    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault })]);
+    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault })]);
     // The server calls start() on this; without that it only works when woken by a new run.
     const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin } });
     app.locals.worker = worker;
@@ -173,6 +183,7 @@ export function createApp({
     api.use(linearRoutes(db, vault, linear, state, webOrigin));
     api.use(notionRoutes(db, vault, notion, state, webOrigin));
     api.use(gmailRoutes(db, vault, gmail, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }));
+    api.use(googleAccountRoutes(db, vault, google, drive, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
     api.use(oauthAppRoutes(db, vault, platform, apps, webOrigin));
     api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));

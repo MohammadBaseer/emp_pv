@@ -112,14 +112,30 @@ const app = createApp({
     return answer({ results: [] });
   },
   // The apps with Google, Slack, Linear and Notion are entered by the browser test on the admin page; the pretend services answer.
-  googleFetch: async (input) => {
+  googleFetch: async (input, init) => {
     const url = new URL(String(input));
     const answer = (data: object) => new Response(JSON.stringify(data));
     const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
+    // Calendar and Drive: a code says which service the sign-in was for; each has its own account.
+    const calScope = "https://www.googleapis.com/auth/calendar.events";
+    const driveScope = "https://www.googleapis.com/auth/drive.readonly";
     if (url.pathname === "/token") {
+      const form = new URLSearchParams(String(init?.body ?? ""));
+      if (form.get("code") === "cal") return answer({ refresh_token: "1//e2e-cal", access_token: "ya29.cal", scope: `openid email ${calScope}` });
+      if (form.get("code") === "drive") return answer({ refresh_token: "1//e2e-drive", access_token: "ya29.drive", scope: `openid email ${driveScope}` });
+      if (form.get("refresh_token") === "1//e2e-cal") return answer({ access_token: "ya29.cal" });
+      if (form.get("refresh_token") === "1//e2e-drive") return answer({ access_token: "ya29.drive" });
       return answer({ refresh_token: "1//e2e-refresh", access_token: "ya29.e2e", scope: "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send" });
     }
     if (url.pathname === "/revoke") return answer({});
+    if (url.host === "openidconnect.googleapis.com") return answer({ email: String(new Headers(init?.headers).get("authorization")).endsWith("drive") ? "robin.drive@acme.test" : "robin.cal@acme.test" });
+    if (url.pathname === "/calendar/v3/calendars/primary/events") {
+      if (init?.method === "POST") return answer({ id: "e1", htmlLink: "https://www.google.com/calendar/event?eid=e2e" });
+      return answer({ timeZone: "Europe/Berlin", items: [{ summary: "Team sync", start: { dateTime: "2026-12-08T10:00:00+01:00" }, end: { dateTime: "2026-12-08T11:00:00+01:00" } }] });
+    }
+    if (url.pathname === "/drive/v3/files/FOLDER1AAAAAAAA") return answer({ id: "FOLDER1AAAAAAAA", name: "Shared folder", mimeType: "application/vnd.google-apps.folder" });
+    if (url.pathname === "/drive/v3/files") return answer({ files: (url.searchParams.get("q") ?? "").includes("FOLDER1AAAAAAAA") ? [{ id: "FILEDOC1AAAAAAA", name: "Refund policy", mimeType: "application/vnd.google-apps.document", modifiedTime: "2026-12-01T10:00:00Z" }] : [] });
+    if (url.pathname === "/drive/v3/files/FILEDOC1AAAAAAA/export") return new Response("Refunds take 5 days.");
     if (url.pathname.endsWith("/profile")) return answer({ emailAddress: "ops@acme.test" });
     if (url.pathname.endsWith("/messages/send")) return answer({ id: "m9", threadId: "t9" });
     if (url.pathname.endsWith("/messages")) return answer({ messages: [{ id: "m1" }] });
@@ -149,6 +165,14 @@ const app = createApp({
     }
     if (prompt.startsWith("Task: Answer the client")) {
       return { text: "", toolCalls: [{ name: "propose_email", args: { to: "sam@client.test", subject: "Your refund", body: "It is on its way." } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Book a meeting")) {
+      return { text: "", toolCalls: [{ name: "propose_calendar_event", args: { title: "Budget talk", start: "2026-12-09T15:00:00+01:00", end: "2026-12-09T16:00:00+01:00", description: "Prepare the numbers", location: "Room 4" } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Check the shared folder")) {
+      return prompt.includes("Result of read_drive_file")
+        ? { text: "The policy says refunds take 5 days.", inputTokens: 1, outputTokens: 1 }
+        : { text: "", toolCalls: [{ name: "read_drive_file", args: { id: "FILEDOC1AAAAAAA" } }], inputTokens: 1, outputTokens: 1 };
     }
     if (prompt.startsWith("Task: Update the readme")) {
       const call = prompt.includes("Result of github_read_file")
