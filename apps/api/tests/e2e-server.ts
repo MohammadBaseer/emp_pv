@@ -39,6 +39,8 @@ const auth = holder.auth;
 await seedUser(auth);
 // Its own account, because a reset signs the account out everywhere.
 await seedUser(auth, { SEED_USER_NAME: "Rita", SEED_USER_EMAIL: "reset@example.test", SEED_USER_PASSWORD: randomBytes(12).toString("hex") });
+// Its own account for the two-factor test, which signs in and out. A made-up password for a throwaway test database.
+await seedUser(auth, { SEED_USER_NAME: "Tess", SEED_USER_EMAIL: "twofactor@example.test", SEED_USER_PASSWORD: "tess-test-password-1" });
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
 const repo = (id: number, name: string, isPrivate: boolean) => ({
   id, name, full_name: `acme/${name}`, owner: { login: "acme" }, private: isPrivate, description: `The ${name} code`, default_branch: "main", has_issues: true,

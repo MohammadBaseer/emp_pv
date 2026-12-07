@@ -1,6 +1,8 @@
 import { schema } from "@uswah/db";
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { deleteSessionCookie } from "better-auth/cookies";
+import { twoFactor } from "better-auth/plugins";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { eq } from "drizzle-orm";
 import type { Mailer } from "./mailer.js";
@@ -82,6 +84,24 @@ export function createAuth({ db, secret, baseUrl, trustedOrigins = [], email, re
       socialProviders: { google: { clientId: google.clientId, clientSecret: google.clientSecret, redirectURI: google.redirectURI, disableSignUp: true } },
       account: { accountLinking: { enabled: true } },
     }),
+    plugins: [
+      // An authenticator app (TOTP) and one-time backup codes. Turning it on or off asks for the password.
+      twoFactor({ issuer: "Uswah", backupCodeOptions: { amount: 10, length: 10 } }),
+    ],
+    hooks: {
+      // The plugin asks for the code after a password sign-in only. The confirmation link and Google would each open a
+      // session without it, so for an account with 2FA they do not sign in: the person uses the password and the code.
+      after: createAuthMiddleware(async (ctx) => {
+        const path = ctx.path ?? "";
+        if (path !== "/verify-email" && !path.startsWith("/callback/")) return;
+        const made = ctx.context.newSession;
+        if (!made?.user.twoFactorEnabled) return;
+        deleteSessionCookie(ctx, true);
+        await ctx.context.internalAdapter.deleteSession(made.session.token);
+        ctx.context.setNewSession(null);
+        throw ctx.redirect(`${email?.webOrigin ?? trustedOrigins[0] ?? ctx.context.baseURL}/login?twofactor=1`);
+      }),
+    },
     advanced: { database: { generateId: "uuid" } },
     telemetry: { enabled: false },
     databaseHooks: {

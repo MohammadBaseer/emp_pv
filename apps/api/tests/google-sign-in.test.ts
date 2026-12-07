@@ -132,6 +132,17 @@ describe("Sign in with Google", () => {
     google.verified = true;
     expect((await (await viaGoogle()).agent.get("/api/v1/me")).body).toMatchObject({ email: "frank@example.test" });
 
+    // An account with two-factor is not signed in by Google: it must give its password and the code.
+    await client.exec("RESET ROLE");
+    await client.query("update users set two_factor_enabled = true where email = 'frank@example.test'");
+    await client.exec("SET ROLE uswah_app");
+    const guarded = await viaGoogle();
+    expect(guarded.location).toBe(`${webOrigin}/login?twofactor=1`);
+    expect((await guarded.agent.get("/api/v1/me")).status).toBe(401);
+    await client.exec("RESET ROLE");
+    await client.query("update users set two_factor_enabled = false where email = 'frank@example.test'");
+    await client.exec("SET ROLE uswah_app");
+
     // A disabled account gets no session, whichever way it signs in.
     await client.exec("RESET ROLE");
     await client.query("update users set disabled_at = now() where email = 'erin@example.test'");
