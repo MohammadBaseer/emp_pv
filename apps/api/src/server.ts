@@ -7,6 +7,9 @@ import { createGemini } from "./llm.js";
 import { createGmailMailer } from "./mailer.js";
 import { createApp, SIGNUP_MODES, type SignupMode } from "./app.js";
 import { createAuth } from "./auth.js";
+import { createAuthHolder } from "./auth-holder.js";
+import { createVault } from "./github.js";
+import { createOAuthApps } from "./oauth-apps.js";
 import { DAY_MS } from "./approval-timing.js";
 
 const port = Number(process.env.PORT ?? 4000);
@@ -29,13 +32,23 @@ const baseUrl = process.env.BETTER_AUTH_URL ?? `http://localhost:${port}`;
 const { EMAIL_USER, EMAIL_PASS } = process.env;
 if (!EMAIL_USER !== !EMAIL_PASS) console.warn("WARNING: email is off; set both EMAIL_USER and EMAIL_PASS");
 const mailer = EMAIL_USER && EMAIL_PASS ? createGmailMailer(EMAIL_USER, EMAIL_PASS) : undefined;
-const auth = createAuth({
-  email: mailer && { send: mailer, webOrigin },
-  db,
-  secret: process.env.BETTER_AUTH_SECRET ?? "",
-  baseUrl,
-  trustedOrigins: [webOrigin],
-});
+// "Sign in with Google" uses the Google app a super admin entered on the admin page; it comes and goes without a restart.
+const secret = process.env.BETTER_AUTH_SECRET ?? "";
+const googleApp = createOAuthApps(db, secret ? createVault(secret) : undefined);
+const holder = createAuthHolder(
+  (google: { clientId: string; clientSecret: string } | undefined) => createAuth({
+    email: mailer && { send: mailer, webOrigin },
+    db,
+    secret,
+    baseUrl,
+    trustedOrigins: [webOrigin],
+    // Google sends the browser back through the web address, so the session cookie lands on the web app.
+    google: google && { ...google, redirectURI: `${webOrigin}/api/auth/callback/google` },
+  }),
+  () => googleApp.get("google"),
+);
+await holder.refresh();
+const auth = holder.auth;
 
 const signupMode = (process.env.SIGNUP_MODE ?? "invite_only") as SignupMode;
 if (!SIGNUP_MODES.includes(signupMode)) throw new Error(`SIGNUP_MODE must be one of: ${SIGNUP_MODES.join(", ")}`);
@@ -56,7 +69,7 @@ const apiKey = process.env.GEMINI_API_KEY;
 // Search by meaning uses the same key. EMBEDDINGS=off keeps search to words only.
 const embedder = apiKey && process.env.EMBEDDINGS !== "off" ? createGeminiEmbedder({ apiKey, model: process.env.GEMINI_EMBEDDING_MODEL || undefined }) : undefined;
 
-const app = createApp({ embedder, approvalTiming, evalRunner: runEvals, mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
+const app = createApp({ onGoogleAppChanged: holder.refresh, embedder, approvalTiming, evalRunner: runEvals, mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
 // Picks up runs that were waiting or interrupted when the API last stopped.
 app.locals.worker?.start();
 const server = app.listen(port, (error?: Error) => {

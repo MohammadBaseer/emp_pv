@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LuSparkles } from "react-icons/lu";
 import { api } from "@/lib/api";
+import { sessionStatus } from "@/lib/auth";
 import { routes } from "@/lib/routes";
 
 /** Public sign-up. Only usable when the API runs with SIGNUP_MODE=open; otherwise explains invitations. */
@@ -16,6 +17,7 @@ export function SignupPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
 
   useEffect(() => {
     api<{ signupMode: "open" | "invite_only" }>("/auth-config").then((r) => setMode(r.signupMode), () => setMode("unavailable"));
@@ -40,6 +42,11 @@ export function SignupPage() {
     if (status !== 200) {
       setBusy(false);
       return setError(status === 422 ? "An account with this email already exists. Sign in instead." : status === 403 ? "Sign-up is by invitation only." : "Could not create your account. Try again.");
+    }
+    // When the server needs a confirmed address, signing up does not sign in: a link was sent instead.
+    if ((await sessionStatus()) !== "signed-in") {
+      setBusy(false);
+      return setSent(true);
     }
     // Signed in now; the start page asks for the organization and first project names.
     router.push("/start");
@@ -67,6 +74,7 @@ export function SignupPage() {
             <div className="field"><label htmlFor="su-email">Work email</label><input id="su-email" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
             <div className="field"><label htmlFor="su-password">Password</label><input id="su-password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /><span className="small faint">At least 12 characters.</span></div>
             {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
+            {sent && <p role="status" style={{ margin: 0 }}>We sent a link to {email.trim()}. Open it to confirm your address, then sign in.</p>}
             <button className="btn btn-primary" type="submit" disabled={busy}>Create account</button>
             <p className="small muted" style={{ margin: 0, textAlign: "center" }}>Already have an account? <Link className="link-btn" href={routes.login()}>Sign in</Link></p>
           </form>

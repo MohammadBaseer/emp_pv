@@ -8,6 +8,10 @@ export async function signIn(email: string, password: string): Promise<string | 
     const res = await post("/api/auth/sign-in/email", { email, password });
     if (res.ok) return null;
     if (res.status === 401) return "Wrong email or password.";
+    // A new confirmation link was sent by the server when it refused.
+    if (res.status === 403 && ((await res.clone().json().catch(() => null)) as { code?: string } | null)?.code === "EMAIL_NOT_VERIFIED") {
+      return "Please confirm your email address first. We have just sent you a new link: open it, and you are signed in.";
+    }
     if (res.status === 403 && ((await res.json().catch(() => null)) as { code?: string } | null)?.code === "ACCOUNT_DISABLED") {
       return "This account is disabled. Contact the people who run Uswah.";
     }
@@ -15,6 +19,22 @@ export async function signIn(email: string, password: string): Promise<string | 
     return "Sign-in is unavailable. Check that the API is running.";
   } catch {
     return "Sign-in is unavailable. Check that the API is running.";
+  }
+}
+
+/** Sends the browser to Google, which returns it to the web app. Returns an error message when it cannot start. */
+export async function signInWithGoogle(next?: string): Promise<string | null> {
+  try {
+    const origin = window.location.origin;
+    const res = await post("/api/auth/sign-in/social", {
+      provider: "google", callbackURL: `${origin}${next ?? "/start"}`, errorCallbackURL: `${origin}/login?google=error`, disableRedirect: true,
+    });
+    const body = (await res.json().catch(() => null)) as { url?: string } | null;
+    if (!res.ok || !body?.url) return "Sign in with Google is not available right now.";
+    window.location.assign(body.url);
+    return null;
+  } catch {
+    return "Sign in with Google is unavailable. Check that the API is running.";
   }
 }
 

@@ -48,7 +48,7 @@ async function pretendSignIns(page: import("@playwright/test").Page) {
   }
 }
 
-test("a real workspace is created and its employees are saved in the database", async ({ page }) => {
+test("a real workspace is created and its employees are saved in the database", async ({ page, browser }) => {
   // A long journey: it passed 90 seconds on a busy machine.
   test.setTimeout(300_000);
   const errors: string[] = [];
@@ -400,6 +400,11 @@ test("a real workspace is created and its employees are saved in the database", 
 
   // Slack is connected through its sign-in window (pretended here); the employee drafts a message and it is posted only after approval.
   await enterSignInApps(page);
+  // With the Google app entered, a visitor without a session is offered Google on the sign-in page, with no restart.
+  const guest = await browser.newPage();
+  await guest.goto(`${new URL(page.url()).origin}/login`);
+  await expect(guest.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await guest.close();
   await page.goto(`${base}/tools`);
   await pretendSignIns(page);
   const slack = page.getByTestId("slack-tool");

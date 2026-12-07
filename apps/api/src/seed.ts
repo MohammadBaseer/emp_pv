@@ -11,5 +11,7 @@ export async function seedUser(auth: Auth, env: Record<string, string | undefine
   const context = await auth.$context;
   if (await context.internalAdapter.findUserByEmail(body.email.toLowerCase())) return "exists" as const;
   await auth.api.signUpEmail({ body });
+  // The account is the owner's own, made on purpose by whoever runs the server.
+  await context.internalAdapter.updateUserByEmail(body.email.toLowerCase(), { emailVerified: true });
   return "created" as const;
 }
