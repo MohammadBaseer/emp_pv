@@ -4,6 +4,7 @@ import { schema, withOrg, withWorker } from "@uswah/db";
 import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { emailApprovers, type ApprovalEmail } from "./approval-email.js";
 import { sweepApprovals } from "./approval-sweep.js";
+import { notifyApprovers, notifyBudget, notifyRunEnded } from "./inbox.js";
 import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "./approval-timing.js";
 import type { Llm } from "./llm.js";
 import { LlmError } from "./llm.js";
@@ -12,7 +13,7 @@ import type { ToolRegistry } from "./tools/registry.js";
 import type { AgentTool, Settings } from "./tools/types.js";
 import { runCost } from "./usage.js";
 
-const { aiEmployees, approvals, organizations, runJobs, taskRuns, tasks, usageRecords } = schema;
+const { aiEmployees, approvals, organizations, runJobs, taskComments, taskRuns, tasks, usageRecords } = schema;
 
 export const MAX_ATTEMPTS = 3;
 /** How long one attempt owns a job. Longer than the model request timeout. */
@@ -34,7 +35,7 @@ export interface Worker {
 
 const SWEEP_EVERY_MS = 60_000;
 
-export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDelaysMs = [5_000, 30_000], pollMs = 3_000, email, approvalTiming = DEFAULT_APPROVAL_TIMING }: { retryDelaysMs?: number[]; pollMs?: number; email?: ApprovalEmail; approvalTiming?: ApprovalTiming } = {}): Worker {
+export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDelaysMs = [5_000, 30_000], pollMs = 3_000, email, approvalTiming = DEFAULT_APPROVAL_TIMING, schedule }: { retryDelaysMs?: number[]; pollMs?: number; email?: ApprovalEmail; approvalTiming?: ApprovalTiming; schedule?: (now: Date) => Promise<void> } = {}): Worker {
   let active = 0;
   let stopped = false;
   let interval: ReturnType<typeof setInterval> | undefined;
@@ -205,9 +206,26 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
       }
       await tx.update(tasks).set({ status: asks ? "waiting_approval" : outcome.status === "succeeded" ? "needs_review" : "failed" })
         .where(and(own, eq(tasks.status, "in_progress")));
+      // A colleague who did a subtask handed over by another employee reports back on the parent task, where the team sees it.
+      if (outcome.status === "succeeded") {
+        const [child] = await tx.select({ parentTaskId: tasks.parentTaskId, title: tasks.title }).from(tasks).where(own);
+        const [parent] = child?.parentTaskId ? await tx.select({ assignee: tasks.assigneeEmployeeId }).from(tasks).where(and(eq(tasks.id, child.parentTaskId), eq(tasks.organizationId, orgId))) : [];
+        if (child?.parentTaskId && parent?.assignee && parent.assignee !== updated.employeeId) {
+          const resultText = String(outcome.resultMd ?? "");
+          await tx.insert(taskComments).values({
+            organizationId: orgId, taskId: child.parentTaskId, authorEmployeeId: updated.employeeId,
+            bodyMd: `Finished "${child.title}"${asks ? " (waiting for approval of a request)" : ""}:
+
+${resultText.slice(0, 800)}${resultText.length > 800 ? "…" : ""}`,
+          });
+        }
+      }
       return asks;
     });
-    // After the commit and not awaited: a slow mail server must not hold up the queue.
+    // The bell first (it needs no mail server), then email. Neither holds up the queue.
+    if (waiting === true) void notifyApprovers(db, registry, orgId, runId).catch((error) => console.error("Notification could not be saved", runId, error));
+    else if (waiting === false && (outcome.status === "succeeded" || outcome.status === "failed")) void notifyRunEnded(db, orgId, runId).catch((error) => console.error("Notification could not be saved", runId, error));
+    if (cost) void notifyBudget(db, orgId, run.employeeId).catch((error) => console.error("Notification could not be saved", runId, error));
     if (waiting && email) void emailApprovers(db, registry, email, orgId, runId).catch((error) => console.error("Approval email could not be sent", runId, error));
     if (retryIn !== undefined) setTimeout(wake, retryIn).unref();
   }
@@ -246,6 +264,7 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
     sweeping = true;
     try {
       await sweepApprovals(db, registry, approvalTiming, email, now);
+      await schedule?.(now);
     } finally {
       sweeping = false;
     }

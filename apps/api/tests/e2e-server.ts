@@ -156,7 +156,15 @@ const app = createApp({
     if (url.pathname.endsWith("/messages")) return answer({ messages: [{ id: "m1" }] });
     return answer({ internalDate: "1700000000000", payload: { headers: [{ name: "From", value: "Sam <sam@client.test>" }, { name: "Subject", value: "Refund question" }], parts: [{ mimeType: "text/plain", body: { data: b64("When will my refund arrive?") } }] } });
   },
-  llm: { model: "fake", generate: async ({ prompt }) => {
+  llm: { model: "fake",
+    // Chat answers arrive in two pieces, a moment apart, so the browser test can see the answer being written.
+    stream: async (_input, onText) => {
+      onText("Here is the finished ");
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      onText("release plan.");
+      return { text: "Here is the finished release plan.", inputTokens: 1, outputTokens: 1 };
+    },
+    generate: async ({ prompt }) => {
     // Slow enough for the browser test to see the employee working.
     await new Promise((resolve) => setTimeout(resolve, 6000));
     if (prompt.includes("Carry on with what is left")) return { text: "Carried on after the approval.", inputTokens: 1, outputTokens: 1 };

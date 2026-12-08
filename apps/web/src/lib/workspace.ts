@@ -1,13 +1,13 @@
 // Real workspaces: the organization, project and employees come from the API.
 // The "northstar" project stays the local demo. Everything without an API yet is empty and in memory only.
-import { api, ApiError } from "./api";
+import { api, ApiError, apiStream } from "./api";
 import { createSeed, jdMarkdown } from "./seed";
 import { actions, appStore, DEMO_PROJECT_ID, showDemo } from "./store";
 import type { HireInput, TaskInput } from "./store/actions";
-import type { AppState, Approval, Autonomy, Employee, ID, JDStatus, JobDescription, Memory, MemoryType, Priority, Task, TaskStatus } from "./types";
+import type { AppState, Approval, Autonomy, Employee, ID, JDStatus, JobDescription, Memory, Notification, MemoryType, Priority, Task, TaskStatus } from "./types";
 
 export interface Org { id: string; name: string; role: string }
-export interface ApiProject { id: string; name: string; key: string; archivedAt: string | null; stoppedAt: string | null }
+export interface ApiProject { id: string; name: string; key: string; archivedAt: string | null; stoppedAt: string | null; brief?: string | null }
 interface Me { name: string; email: string; organizations: Org[] }
 interface ApiVersion { id: string; version: number; contentMd: string; status: JDStatus; createdAt: string; approvedBy: string | null; approvedAt: string | null }
 interface ApiEmployee {
@@ -76,7 +76,7 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
   }));
 }
 
-interface Subtask { title: string; description?: string }
+interface Subtask { title: string; description?: string; assigneeEmployeeId?: string; assigneeName?: string }
 interface Note { content: string; type: MemoryType }
 interface Proposal { automatic?: boolean; calendar?: { title: string; start: string; end: string; description: string; location: string }; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string }; linear?: { team: string; title: string; description: string }; notion?: { parent: string; title: string; text: string }; email?: { to: string; subject: string; body: string } }
 interface ApiApproval {
@@ -162,7 +162,7 @@ export async function openWorkspace(projectId: string): Promise<boolean> {
   ]);
   const empty: AppState = {
     ...createSeed(Date.now()),
-    project: { id: project.id, name: project.name, key: project.key, brief: "", sprint: 1, teamLabel: "Your team", orgName: project.org.name,
+    project: { id: project.id, name: project.name, key: project.key, brief: project.brief ?? "", sprint: 1, teamLabel: "Your team", orgName: project.org.name,
       workspaces: me.organizations.map((o) => ({
         id: o.id, name: o.name, canCreate: canCreateProjects(o),
         projects: projects.filter((p) => p.org.id === o.id).map((p) => ({ id: p.id, name: p.name, key: p.key })),
@@ -250,14 +250,8 @@ export const team = {
   },
   async fire(id: ID, reassignTo?: ID) {
     if (!current) return actions.fireEmployee(id, reassignTo);
-    // The API unassigns open tasks of the employee and their subagents; hand them to the chosen colleague.
-    const { employees, tasks: all } = appStore.get();
-    const leaving = new Set([id, ...employees.filter((e) => e.parentId === id).map((e) => e.id)]);
-    const open = reassignTo ? all.filter((t) => t.assigneeId && leaving.has(t.assigneeId) && t.status !== "done") : [];
-    await saved(async (base) => {
-      await api(`${base}/${id}/fire`, "POST");
-      for (const t of open) await api(taskUrl(t.id), "PATCH", { assigneeEmployeeId: reassignTo });
-    });
+    // One step on the server: the employee leaves, running work stops, and open tasks (also those of their subagents) go to the colleague or become unassigned.
+    await saved((base) => api(`${base}/${id}/fire`, "POST", { reassignTo: reassignTo ?? null }));
   },
   async rehire(id: ID, managerId?: ID) {
     if (!current) return actions.rehireEmployee(id, managerId);
@@ -345,6 +339,14 @@ export async function setKillSwitch(on: boolean) {
   appStore.mutate((s) => { s.killSwitch = on; });
 }
 
+/** Saves the project brief. The demo keeps it in the store; a real project saves it on the server, for admins and owners. */
+export async function saveBrief(brief: string) {
+  if (!current) return actions.updateBrief(brief);
+  const { orgId, projectId } = current;
+  await saved(() => api(`/orgs/${orgId}/projects/${projectId}`, "PATCH", { brief }));
+  actions.updateBrief(brief);
+}
+
 interface EmailSettings { approvalEmails: boolean; emailSetUp: boolean; canDecide: boolean }
 
 /** What the signed-in person is emailed about in the current organization. */
@@ -396,7 +398,7 @@ export const board = {
     if (!current) return;
     const { orgId } = current;
     const [comments, members, me] = await Promise.all([
-      api<{ data: { id: string; authorUserId: string | null; bodyMd: string; createdAt: string }[] }>(`${taskUrl(taskId)}/comments`),
+      api<{ data: { id: string; authorUserId: string | null; authorEmployeeId?: string | null; bodyMd: string; createdAt: string }[] }>(`${taskUrl(taskId)}/comments`),
       api<{ data: { userId: string; name: string }[] }>(`/orgs/${orgId}/members`),
       api<{ id: string }>("/me"),
     ]);
@@ -404,8 +406,8 @@ export const board = {
       const t = s.tasks.find((x) => x.id === taskId);
       if (!t) return;
       t.comments = comments.data.map((c) => ({
-        id: c.id, author: "user", body: c.bodyMd, at: Date.parse(c.createdAt),
-        authorName: c.authorUserId === me.id ? undefined : members.data.find((m) => m.userId === c.authorUserId)?.name ?? "Former member",
+        id: c.id, author: c.authorEmployeeId ?? "user", body: c.bodyMd, at: Date.parse(c.createdAt),
+        authorName: c.authorEmployeeId ? undefined : c.authorUserId === me.id ? undefined : members.data.find((m) => m.userId === c.authorUserId)?.name ?? "Former member",
       }));
     });
   },
@@ -473,7 +475,7 @@ export async function decideApproval(approvalId: ID, decision: "approve" | "reje
   const notes = suggested.get(approvalId) ?? [];
   const change = !lines ? {}
     : kind === "memory" ? { memories: lines.map((content, i) => ({ content, type: notes.find((n) => n.content === content)?.type ?? notes[i]?.type ?? "fact" })) }
-    : { subtasks: lines.map((title) => ({ title, description: before.find((s) => s.title === title)?.description })) };
+    : { subtasks: lines.map((title) => { const old = before.find((s) => s.title === title); return { title, description: old?.description, assigneeEmployeeId: old?.assigneeEmployeeId, assigneeName: old?.assigneeName }; }) };
   await saved(() => api(`/orgs/${orgId}/approvals/${approvalId}/decide`, "POST", { decision, ...change, ...text }));
 }
 
@@ -482,12 +484,18 @@ export async function syncLive() {
   if (!current) return;
   const { orgId, projectId } = current;
   const before = changes;
-  const [tasks, approvals, { data: active }] = await Promise.all([
+  const [tasks, approvals, { data: active }, inboxItems] = await Promise.all([
     fetchTasks(orgId, projectId, appStore.get().tasks),
     fetchApprovals(orgId, projectId),
     api<{ data: { id: string; taskId: string; employeeId: string; startedAt: string }[] }>(`/orgs/${orgId}/projects/${projectId}/active-runs`),
+    // The bell must never break the board: if it cannot be read, the old one stays.
+    api<{ data: ApiInboxItem[] }>(`/orgs/${orgId}/me/inbox`).then((r) => r.data, () => undefined),
   ]);
   if (current?.projectId !== projectId || before !== changes) return;
+  if (inboxItems) {
+    const mapped: Notification[] = inboxItems.map((i) => ({ id: i.id, text: i.title, body: i.body ?? undefined, link: i.link ?? undefined, at: Date.parse(i.createdAt), read: i.read }));
+    if (JSON.stringify(mapped) !== JSON.stringify(appStore.get().notifications)) appStore.mutate((s) => { s.notifications = mapped; });
+  }
 
   const state = appStore.get();
   const finished: ID[] = [];
@@ -511,6 +519,16 @@ export async function syncLive() {
   }
   // Loads the answer, and reloads employees so their spending is current.
   for (const taskId of finished) await agent.loadRuns(taskId);
+}
+
+interface ApiInboxItem { id: string; kind: string; title: string; body: string | null; link: string | null; read: boolean; createdAt: string }
+
+/** Marks the person's bell items read: on the server for a real project, in the store for the demo. */
+export async function markNotificationsRead() {
+  if (!current) return actions.markNotificationsRead();
+  const { orgId } = current;
+  await api(`/orgs/${orgId}/me/inbox/read`, "POST", {});
+  appStore.mutate((s) => s.notifications.forEach((n) => (n.read = true)));
 }
 
 export interface ActivityEntry {
@@ -547,11 +565,45 @@ export const documents = {
 };
 
 export interface ChatMessage { id: ID; sender: "user" | "employee"; content: string; createdAt: string }
+/** A conversation the person archived. */
+export interface ArchivedChat { archivedAt: string; messages: ChatMessage[] }
 
 /** The person's own chat with an employee, in a real project. */
 export const chat = {
   load: async (employeeId: ID) => (await api<{ data: ChatMessage[] }>(`/orgs/${current!.orgId}/employees/${employeeId}/chat`)).data,
   /** Returns the saved message and its answer. */
   send: async (employeeId: ID, message: string) => (await api<{ data: ChatMessage[] }>(`/orgs/${current!.orgId}/employees/${employeeId}/chat`, "POST", { message })).data,
+  /** Like `send`, but `onText` gets each piece of the answer as it is written. */
+  sendStreaming: async (employeeId: ID, message: string, onText: (piece: string) => void) =>
+    (await apiStream<{ data: ChatMessage[] }>(`/orgs/${current!.orgId}/employees/${employeeId}/chat?stream=1`, { message }, onText)).data,
   clear: (employeeId: ID) => api(`/orgs/${current!.orgId}/employees/${employeeId}/chat`, "DELETE"),
+  /** Keeps the current conversation in the archive and empties the chat. */
+  archive: (employeeId: ID) => api(`/orgs/${current!.orgId}/employees/${employeeId}/chat/archive`, "POST"),
+  archived: async (employeeId: ID) => (await api<{ data: ArchivedChat[] }>(`/orgs/${current!.orgId}/employees/${employeeId}/chat/archive`)).data,
+  deleteArchived: (employeeId: ID) => api(`/orgs/${current!.orgId}/employees/${employeeId}/chat/archive`, "DELETE"),
+};
+
+export interface RecurringTask {
+  id: ID; title: string; descriptionMd: string; priority: string; assigneeEmployeeId: ID | null;
+  frequency: "daily" | "weekly" | "monthly"; hour: number; minute: number; weekday: number | null; dayOfMonth: number | null;
+  timezone: string; autoRun: boolean; enabled: boolean; nextRunAt: string; lastRunAt: string | null;
+}
+export type RecurringInput = Omit<RecurringTask, "id" | "nextRunAt" | "lastRunAt">;
+
+/** The open project's recurring tasks. Only real projects. */
+const here = () => {
+  if (!current) throw new Error("This page lost track of its project. Reload the page and try again.");
+  return current;
+};
+export const recurring = {
+  async list() {
+    const { orgId, projectId } = here();
+    return (await api<{ data: RecurringTask[] }>(`/orgs/${orgId}/projects/${projectId}/recurring-tasks`)).data;
+  },
+  create(input: RecurringInput) {
+    const { orgId, projectId } = here();
+    return api<RecurringTask>(`/orgs/${orgId}/projects/${projectId}/recurring-tasks`, "POST", input);
+  },
+  update: (id: ID, changes: Partial<RecurringInput>) => api<RecurringTask>(`/orgs/${here().orgId}/recurring-tasks/${id}`, "PATCH", changes),
+  remove: (id: ID) => api(`/orgs/${here().orgId}/recurring-tasks/${id}`, "DELETE"),
 };
