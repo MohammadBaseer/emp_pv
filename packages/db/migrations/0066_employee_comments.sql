@@ -1,0 +1,2 @@
+ALTER TABLE "task_comments" ADD COLUMN "author_employee_id" uuid;--> statement-breakpoint
+ALTER TABLE "task_comments" ADD CONSTRAINT "task_comments_author_employee_id_ai_employees_id_fk" FOREIGN KEY ("author_employee_id") REFERENCES "public"."ai_employees"("id") ON DELETE set null ON UPDATE no action;

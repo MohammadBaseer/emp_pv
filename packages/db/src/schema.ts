@@ -118,6 +118,23 @@ export const twoFactors = pgTable("two_factors", {
   updatedAt: updatedAt(),
 }, (t) => [index().on(t.userId)]);
 
+// What a person sees in the app's bell: an approval waiting, a run finished. One row per person; `link` is a path in the web app.
+export const inboxItems = pgTable(
+  "inbox_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    userId: userId(),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    link: text("link"),
+    readAt: timestamptz("read_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId, t.organizationId, t.createdAt)],
+);
+
 export const verifications = pgTable("verifications", {
   id: uuid("id").primaryKey().defaultRandom(),
   identifier: text("identifier").notNull(),
@@ -293,6 +310,8 @@ export const chatMessages = pgTable(
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     sender: chatSender("sender").notNull(),
     content: text("content").notNull(),
+    /** Set = the person archived this conversation. The employee no longer sees it; the person can still read it. */
+    archivedAt: timestamptz("archived_at"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -365,6 +384,8 @@ export const taskComments = pgTable(
     organizationId: uuid("organization_id").notNull(),
     taskId: uuid("task_id").notNull(),
     authorUserId: uuid("author_user_id").references(() => users.id, { onDelete: "set null" }),
+    /** Set when an AI employee wrote it (handing work to a colleague, reporting back); then there is no author user. */
+    authorEmployeeId: uuid("author_employee_id").references(() => aiEmployees.id, { onDelete: "set null" }),
     bodyMd: text("body_md").notNull(),
     createdAt: createdAt(),
   },
@@ -407,7 +428,7 @@ export const approvalStatus = pgEnum("approval_status", ["pending", "approved", 
 type Proposal = {
   /** Saved without asking, because of the employee's autonomy level. */
   automatic?: boolean;
-  subtasks?: { title: string; description?: string }[];
+  subtasks?: { title: string; description?: string; assigneeEmployeeId?: string; assigneeName?: string }[];
   memories?: { content: string; type: "preference" | "fact" | "procedure" | "event" }[];
   issue?: { repo: string; title: string; body: string };
   slack?: { channel: string; text: string };
@@ -871,4 +892,42 @@ export const auditLog = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.organizationId, t.createdAt)],
+);
+
+// A task that is made again on a schedule (daily, weekly or monthly, in a time zone), and optionally started right away
+// by its assignee. The worker looks at `nextRunAt` about once a minute (recurring.ts in the API).
+export const recurringTasks = pgTable(
+  "recurring_tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    title: text("title").notNull(),
+    descriptionMd: text("description_md").notNull().default(""),
+    priority: taskPriority("priority").notNull().default("none"),
+    assigneeEmployeeId: uuid("assignee_employee_id"),
+    /** "daily", "weekly" (on `weekday`, 0 = Monday) or "monthly" (on `dayOfMonth`, 1 to 28). */
+    frequency: text("frequency").notNull(),
+    hour: integer("hour").notNull(),
+    minute: integer("minute").notNull(),
+    weekday: integer("weekday"),
+    dayOfMonth: integer("day_of_month"),
+    /** An IANA name such as "Europe/Berlin": the hour is the wall clock there, also across summer time. */
+    timezone: text("timezone").notNull().default("UTC"),
+    /** Start the assignee's run as soon as the task is made. Otherwise the task waits on the board. */
+    autoRun: boolean("auto_run").notNull().default(false),
+    enabled: boolean("enabled").notNull().default(true),
+    nextRunAt: timestamptz("next_run_at").notNull(),
+    lastRunAt: timestamptz("last_run_at"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({ name: "recurring_tasks_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    foreignKey({ name: "recurring_tasks_employee_fk", columns: [t.assigneeEmployeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }),
+    index().on(t.enabled, t.nextRunAt),
+    check("recurring_tasks_frequency", sql`${t.frequency} in ('daily', 'weekly', 'monthly')`),
+    check("recurring_tasks_time", sql`${t.hour} between 0 and 23 and ${t.minute} between 0 and 59`),
+  ],
 );
