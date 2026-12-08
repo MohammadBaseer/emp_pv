@@ -14,6 +14,8 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (โ
 | Platform admins in the database, admin audit log, first platform dashboard | Merged to `main` ([PR #13](https://github.com/MohammadBaseer/emp_pv/pull/13)) |
 | Invitations by email to start a new organization (resend, revoke, statuses) | Merged to `main` |
 | Member roles and removal; project rename, archive and restore; organization audit records | Merged to `main` |
+| MVP scope, part A (branch `feat/mvp-complete`, not merged): project brief saved on the server, chat archive, streaming chat replies, in-app notifications (the bell), API rate limits, recurring tasks, managers handing subtasks to direct reports with visible hand-over and report-back comments, firing in one step with task reassignment, budget-used-up notice | Built and tested, not merged |
+| Still open from MVP part A: Google sign-up through an invitation, rich-text job description editor with AI refine, MCP, Sentry / OpenTelemetry / Langfuse hooks, backups (set up in Coolify), waveform check, chat proposing tasks | Not started |
 | Disable accounts and suspend organizations | Merged to `main` |
 | Platform dashboard: overview, organization details, projects, invitations, search and pages, settings | Merged to `main` |
 | Customer dashboard: organization overview, rename, history | Merged to `main` |
@@ -21,6 +23,9 @@ Assumes the core team in [14-estimates-and-team.md](14-estimates-and-team.md) (โ
 | Password reset and email verification | Merged to `main` ([PR #24](https://github.com/MohammadBaseer/emp_pv/pull/24)): needs email to be set up; confirming is offered, not required. Not yet tried with a real email account |
 | Required email verification and Sign in with Google | Built, not yet merged (`feat/verify-and-google-sign-in`): an address must be confirmed before signing in when the server can send email (invitations count as confirmed; existing accounts were confirmed by migration 0061); Google sign-in for people who already have an account, using the Google app a super admin enters on the admin page. Not yet tried with real Google |
 | Accepting an invitation with Google | Planned |
+| Self-service sign-up (phase 2 of [docs/17 ยง2](17-admin-controls-and-access.md)): anyone creates their own organization and starts a trial | Planned, to be built later. Needs billing, plans and accepted terms first. Until then, joining and making an organization happens only by invitation from a platform admin |
+| Request access form and waitlist for people who are not invited | Planned, to be built later |
+| Customer lifecycle and billing: deleting an organization (grace period and export), plans, limits, billing (docs/17 phases D to F) | Planned, to be built later. Not built yet |
 | 2FA (authenticator app and backup codes, optional per person) | Done (not yet tried with a real app) |
 | Organizations, roles and projects API | Merged to `main` ([PR #4](https://github.com/MohammadBaseer/emp_pv/pull/4)) |
 | Employees API (create, edit, lifecycle) | Merged to `main` ([PR #5](https://github.com/MohammadBaseer/emp_pv/pull/5)) |
