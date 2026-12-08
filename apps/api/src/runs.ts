@@ -9,6 +9,7 @@ import type { Llm } from "./llm.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import type { Embedder } from "./embeddings.js";
 import { chooseKnowledge, describeKnowledge, PROMPT_BUDGET_CHARS } from "./knowledge-search.js";
+import { describeBrief } from "./brief.js";
 import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "./memory-search.js";
 import { createSearch } from "./semantic-index.js";
 import type { ToolRegistry } from "./tools/registry.js";
@@ -42,90 +43,60 @@ const isId = (value: unknown): value is string => z.uuid().safeParse(value).succ
 const notFound = (res: Response) => sendError(res, 404, "not_found", "Task not found");
 const conflict = (res: Response, message: string) => () => sendError(res, 409, "conflict", message);
 
-export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, dailyRunLimit: number, worker?: Worker, embedder?: Embedder) {
-  const router = Router();
-  type Tx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];
+/** Why a run could not be started. The route shows it; other callers (a schedule, another employee) decide what to do. */
+export interface StartProblem { status: number; code: string; message: string }
+export type Started = { run: typeof taskRuns.$inferSelect } | { problem: StartProblem };
+type RunTx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];
+const fail = (status: number, code: string, message: string): { problem: StartProblem } => ({ problem: { status, code, message } });
 
+/**
+ * Starts a run of a task inside an open transaction: every check a person's "Start" passes (project open, employee active
+ * with an approved job description, limits, budget) and the prompt, saved so the run can be repeated. `userId` is who
+ * asked, or null when a rule did.
+ */
+export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { registry: ToolRegistry; llm: Llm; dailyRunLimit: number; embedder?: Embedder }) {
   const ownTask = (orgId: string, id: string) => and(eq(tasks.id, id), eq(tasks.organizationId, orgId));
-  const find = async (tx: Tx, orgId: string, id: string) => (await tx.select().from(tasks).where(ownTask(orgId, id)))[0];
-
-  // What is being worked on right now; the web app polls this.
-  router.get("/orgs/:orgId/projects/:projectId/active-runs", requireRole(db, "viewer"), async (req, res) => {
-    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
-    const data = isId(projectId)
-      ? await withOrg(db, orgId, async (tx) => {
-          const [project] = await tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
-          if (!project) return null;
-          return tx
-            .select({ id: taskRuns.id, taskId: taskRuns.taskId, employeeId: taskRuns.employeeId, startedAt: taskRuns.startedAt })
-            .from(taskRuns)
-            .innerJoin(tasks, eq(tasks.id, taskRuns.taskId))
-            .where(and(eq(taskRuns.organizationId, orgId), eq(tasks.projectId, projectId), eq(taskRuns.status, "running")));
-        })
-      : null;
-    if (!data) return sendError(res, 404, "not_found", "Project not found");
-    res.json({ data });
-  });
-
-  router.get("/orgs/:orgId/tasks/:taskId/runs", requireRole(db, "viewer"), async (req, res) => {
-    const { orgId, taskId } = req.params as { orgId: string; taskId: string };
-    const data = isId(taskId)
-      ? await withOrg(db, orgId, async (tx) =>
-          (await find(tx, orgId, taskId))
-            ? (await tx.select().from(taskRuns).where(and(eq(taskRuns.organizationId, orgId), eq(taskRuns.taskId, taskId))).orderBy(asc(taskRuns.startedAt))).map(visible)
-            : null)
-      : null;
-    if (!data) return notFound(res);
-    res.json({ data });
-  });
-
-  router.post("/orgs/:orgId/tasks/:taskId/runs", requireRole(db, "member"), async (req, res) => {
-    const { orgId, taskId } = req.params as { orgId: string; taskId: string };
-    const options = parse(res, start, req.body ?? {});
-    if (!options) return;
-    if (!isId(taskId)) return notFound(res);
-    if (!llm) return sendError(res, 503, "llm_not_configured", "No AI model is configured. Set GEMINI_API_KEY for the API.");
-    await withOrg(db, orgId, async (tx) => {
+  return async function startRun(tx: RunTx, orgId: string, taskId: string, options: { continue?: boolean }, userId: string | null): Promise<Started> {
       // One start at a time per organization, so concurrent requests cannot slip past a limit.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
       // The row lock stops two requests from starting two runs.
       const [task] = await tx.select().from(tasks).where(ownTask(orgId, taskId)).for("update");
-      if (!task) return () => notFound(res);
-      const [project] = await tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt }).from(projects).where(eq(projects.id, task.projectId));
-      if (project?.archivedAt) return conflict(res, "This project is archived. Restore it first.");
-      if (project?.stoppedAt) return conflict(res, "The kill switch is on: no AI employee works in this project until an owner or admin turns it off");
-      if (task.status === "done" || (task.status === "needs_review" && !options.continue)) return conflict(res, "Review or reopen the task first");
+      if (!task) return fail(404, "not_found", "Task not found");
+      const [project] = await tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt, brief: projects.briefMd }).from(projects).where(eq(projects.id, task.projectId));
+      if (project?.archivedAt) return fail(409, "conflict", "This project is archived. Restore it first.");
+      if (project?.stoppedAt) return fail(409, "conflict", "The kill switch is on: no AI employee works in this project until an owner or admin turns it off");
+      if (task.status === "done" || (task.status === "needs_review" && !options.continue)) return fail(409, "conflict", "Review or reopen the task first");
       if (options.continue) {
         const [latest] = await tx.select({ id: taskRuns.id }).from(taskRuns)
           .where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.organizationId, orgId))).orderBy(desc(taskRuns.startedAt)).limit(1);
         const asked = latest ? await tx.select({ status: approvals.status }).from(approvals).where(and(eq(approvals.runId, latest.id), eq(approvals.organizationId, orgId))) : [];
-        if (!asked.some((a) => APPROVED.includes(a.status))) return conflict(res, "There is no newly approved request to continue from");
+        if (!asked.some((a) => APPROVED.includes(a.status))) return fail(409, "conflict", "There is no newly approved request to continue from");
       }
       const [employee] = task.assigneeEmployeeId
         ? await tx.select().from(aiEmployees).where(and(eq(aiEmployees.id, task.assigneeEmployeeId), eq(aiEmployees.organizationId, orgId)))
         : [];
-      if (!employee || employee.status !== "active") return conflict(res, "Assign the task to an active employee");
+      if (!employee || employee.status !== "active") return fail(409, "conflict", "Assign the task to an active employee");
       const [job] = employee.jobDescriptionId
         ? await tx.select().from(versions).where(and(eq(versions.jobDescriptionId, employee.jobDescriptionId), eq(versions.status, "approved")))
         : [];
-      if (!job) return conflict(res, `${employee.name} needs an approved job description first`);
+      if (!job) return fail(409, "conflict", `${employee.name} needs an approved job description first`);
 
       const [running] = await tx.select({ id: taskRuns.id }).from(taskRuns).where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.status, "running")));
-      if (running) return conflict(res, "A run is already in progress");
+      if (running) return fail(409, "conflict", "A run is already in progress");
       const [pending] = await tx.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.taskId, taskId), eq(approvals.status, "pending")));
-      if (pending) return conflict(res, "Approve or reject the pending request first");
+      if (pending) return fail(409, "conflict", "Approve or reject the pending request first");
 
       if ((await runsToday(tx, orgId)) >= dailyRunLimit) {
-        return () => sendError(res, 429, "daily_limit", `The daily limit of ${dailyRunLimit} runs is used up. It resets at midnight UTC.`);
+        return fail(429, "daily_limit", `The daily limit of ${dailyRunLimit} runs is used up. It resets at midnight UTC.`);
       }
       // No budget, or 0, means no limit.
       if (employee.monthlyBudgetCents) {
         // A running run has no cost yet, so a budgeted employee works on one task at a time.
         const [busy] = await tx.select({ id: taskRuns.id }).from(taskRuns)
           .where(and(eq(taskRuns.organizationId, orgId), eq(taskRuns.employeeId, employee.id), eq(taskRuns.status, "running")));
-        if (busy) return conflict(res, `${employee.name} is already working on a task`);
+        if (busy) return fail(409, "conflict", `${employee.name} is already working on a task`);
         if ((await spentThisMonth(tx, orgId, employee.id)) >= employee.monthlyBudgetCents * MICRO_PER_CENT) {
-          return () => sendError(res, 429, "budget_reached", `${employee.name} has used this month's budget`);
+          return fail(429, "budget_reached", `${employee.name} has used this month's budget`);
         }
       }
 
@@ -176,6 +147,7 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
         prompt: [
           `Task: ${task.title}`,
           task.descriptionMd,
+          describeBrief(project?.brief),
           describeNotes(notes, "What you remember (notes from your team; follow them where they apply to this task):"),
           given.block,
           previous?.resultMd && `Your previous answer:\n${previous.resultMd}`,
@@ -186,13 +158,65 @@ export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, 
         ].filter(Boolean).join("\n\n"),
       };
       const [run] = await tx.insert(taskRuns)
-        .values({ organizationId: orgId, taskId, employeeId: employee.id, model: input.model, input, startedBy: res.locals.user.id })
+        .values({ organizationId: orgId, taskId, employeeId: employee.id, model: input.model, input, startedBy: userId })
         .returning();
       await tx.insert(runJobs).values({ runId: run.id, organizationId: orgId });
       await tx.insert(usageRecords).values({ runId: run.id, organizationId: orgId, projectId: task.projectId, employeeId: employee.id });
       await tx.update(tasks).set({ status: "in_progress", completedAt: null }).where(ownTask(orgId, taskId));
+      return { run };
+
+  };
+}
+
+export function runRoutes(db: Db, registry: ToolRegistry, llm: Llm | undefined, dailyRunLimit: number, worker?: Worker, embedder?: Embedder) {
+  const router = Router();
+  type Tx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];
+
+  const ownTask = (orgId: string, id: string) => and(eq(tasks.id, id), eq(tasks.organizationId, orgId));
+  const find = async (tx: Tx, orgId: string, id: string) => (await tx.select().from(tasks).where(ownTask(orgId, id)))[0];
+
+  // What is being worked on right now; the web app polls this.
+  router.get("/orgs/:orgId/projects/:projectId/active-runs", requireRole(db, "viewer"), async (req, res) => {
+    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+    const data = isId(projectId)
+      ? await withOrg(db, orgId, async (tx) => {
+          const [project] = await tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
+          if (!project) return null;
+          return tx
+            .select({ id: taskRuns.id, taskId: taskRuns.taskId, employeeId: taskRuns.employeeId, startedAt: taskRuns.startedAt })
+            .from(taskRuns)
+            .innerJoin(tasks, eq(tasks.id, taskRuns.taskId))
+            .where(and(eq(taskRuns.organizationId, orgId), eq(tasks.projectId, projectId), eq(taskRuns.status, "running")));
+        })
+      : null;
+    if (!data) return sendError(res, 404, "not_found", "Project not found");
+    res.json({ data });
+  });
+
+  router.get("/orgs/:orgId/tasks/:taskId/runs", requireRole(db, "viewer"), async (req, res) => {
+    const { orgId, taskId } = req.params as { orgId: string; taskId: string };
+    const data = isId(taskId)
+      ? await withOrg(db, orgId, async (tx) =>
+          (await find(tx, orgId, taskId))
+            ? (await tx.select().from(taskRuns).where(and(eq(taskRuns.organizationId, orgId), eq(taskRuns.taskId, taskId))).orderBy(asc(taskRuns.startedAt))).map(visible)
+            : null)
+      : null;
+    if (!data) return notFound(res);
+    res.json({ data });
+  });
+
+  router.post("/orgs/:orgId/tasks/:taskId/runs", requireRole(db, "member"), async (req, res) => {
+    const { orgId, taskId } = req.params as { orgId: string; taskId: string };
+    const options = parse(res, start, req.body ?? {});
+    if (!options) return;
+    if (!isId(taskId)) return notFound(res);
+    if (!llm) return sendError(res, 503, "llm_not_configured", "No AI model is configured. Set GEMINI_API_KEY for the API.");
+    const startRun = createRunStarter({ registry, llm, dailyRunLimit, embedder });
+    await withOrg(db, orgId, async (tx) => {
+      const started = await startRun(tx, orgId, taskId, options, res.locals.user.id);
       return () => {
-        res.status(202).json(visible(run));
+        if ("problem" in started) return sendError(res, started.problem.status, started.problem.code, started.problem.message);
+        res.status(202).json(visible(started.run));
         worker?.wake();
       };
     }).then((respond) => respond());
