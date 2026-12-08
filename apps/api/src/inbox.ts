@@ -1,11 +1,12 @@
 // The bell in the app: what needs a person or what just happened, kept per person and organization. Email is a separate
 // choice (approval-email.ts); these appear in the app whether or not email is set up.
 import { schema, withOrg } from "@uswah/db";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { parse, requireRole, type Db } from "./organizations.js";
 import type { ToolRegistry } from "./tools/registry.js";
+import { MICRO_PER_CENT, spentThisMonth, startOfMonth } from "./usage.js";
 
 const { aiEmployees, approvals, inboxItems, memberships, projects, taskRuns, tasks, users } = schema;
 
@@ -79,6 +80,31 @@ export async function notifyRunEnded(db: Db, orgId: string, runId: string) {
       body: ok ? `${run.title}\nThe answer is ready for your review.` : `${run.title}\n${run.error ?? "The run failed."}`,
       link: `/p/${run.projectId}/kanban?task=${run.taskId}`,
     }]);
+  });
+}
+
+/**
+ * Owners and admins hear once a month per employee that the monthly budget is used up: from then on the employee starts
+ * no new run until the budget is raised or the month ends.
+ */
+export async function notifyBudget(db: Db, orgId: string, employeeId: string) {
+  await withOrg(db, orgId, async (tx) => {
+    const [employee] = await tx.select({ name: aiEmployees.name, budget: aiEmployees.monthlyBudgetCents, projectId: aiEmployees.projectId }).from(aiEmployees)
+      .where(and(eq(aiEmployees.id, employeeId), eq(aiEmployees.organizationId, orgId)));
+    if (!employee?.budget || (await spentThisMonth(tx, orgId, employeeId)) < employee.budget * MICRO_PER_CENT) return;
+    const title = `${employee.name} used this month's budget`;
+    const people = await tx.select({ userId: memberships.userId, role: memberships.role }).from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(and(eq(memberships.organizationId, orgId), isNull(users.disabledAt), inArray(memberships.role, ["owner", "admin"])));
+    // Not again for the same employee in the same month.
+    const told = await tx.select({ userId: inboxItems.userId }).from(inboxItems)
+      .where(and(eq(inboxItems.organizationId, orgId), eq(inboxItems.kind, "budget_reached"), eq(inboxItems.title, title), gte(inboxItems.createdAt, startOfMonth())));
+    const already = new Set(told.map((t) => t.userId));
+    await add(tx, orgId, people.filter((p) => !already.has(p.userId)).map((p) => ({
+      userId: p.userId, kind: "budget_reached", title,
+      body: "No new work is started for this employee until the budget is raised or the month ends. Work already waiting for approval is not affected.",
+      link: `/p/${employee.projectId}/model`,
+    })));
   });
 }
 
