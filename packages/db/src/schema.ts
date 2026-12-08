@@ -312,6 +312,8 @@ export const chatMessages = pgTable(
     content: text("content").notNull(),
     /** Set = the person archived this conversation. The employee no longer sees it; the person can still read it. */
     archivedAt: timestamptz("archived_at"),
+    /** A task the employee suggested in this reply. Nothing is created: the person reviews it and creates it themselves. */
+    suggestion: jsonb("suggestion").$type<{ title: string; description: string }>(),
     createdAt: createdAt(),
   },
   (t) => [

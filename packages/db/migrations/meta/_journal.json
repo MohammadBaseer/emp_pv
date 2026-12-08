@@ -470,6 +470,13 @@
       "when": 1796689423166,
       "tag": "0066_employee_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796695723402,
+      "tag": "0067_chat_suggestion",
+      "breakpoints": true
     }
   ]
 }

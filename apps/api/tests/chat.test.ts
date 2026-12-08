@@ -65,7 +65,8 @@ describe("chat", () => {
     expect(asked.prompt).toContain("We ship on Fridays.");
     expect(asked.prompt).toContain("Teammate: Hi Mira\n\nYou: Hello there");
     expect(asked.prompt).toContain("Newest message from your teammate:\nWhen do we ship?");
-    expect(asked.tools).toBeUndefined();
+    // The only tool is the suggestion, which creates nothing.
+    expect(asked.tools?.map((t) => t.name)).toEqual(["suggest_task"]);
     expect((await alice.get(chat).expect(200)).body.data).toHaveLength(4);
     expect((await alice.get(`${org}/projects/${project}/usage`)).body.employees[0]).toMatchObject({ runs: 2 });
 
