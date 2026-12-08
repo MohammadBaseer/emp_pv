@@ -11,6 +11,7 @@ import { createAuthHolder } from "./auth-holder.js";
 import { createVault } from "./github.js";
 import { createOAuthApps } from "./oauth-apps.js";
 import { DAY_MS } from "./approval-timing.js";
+import { DEFAULT_RATE_LIMITS } from "./rate-limit.js";
 
 const port = Number(process.env.PORT ?? 4000);
 const pool = new pg.Pool(databaseConfig());
@@ -69,7 +70,9 @@ const apiKey = process.env.GEMINI_API_KEY;
 // Search by meaning uses the same key. EMBEDDINGS=off keeps search to words only.
 const embedder = apiKey && process.env.EMBEDDINGS !== "off" ? createGeminiEmbedder({ apiKey, model: process.env.GEMINI_EMBEDDING_MODEL || undefined }) : undefined;
 
-const app = createApp({ onGoogleAppChanged: holder.refresh, embedder, approvalTiming, evalRunner: runEvals, mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
+const rateLimits = { perMinute: Number(process.env.RATE_LIMIT_PER_MINUTE) || DEFAULT_RATE_LIMITS.perMinute, heavyPerMinute: Number(process.env.RATE_LIMIT_HEAVY_PER_MINUTE) || DEFAULT_RATE_LIMITS.heavyPerMinute };
+// Coolify's proxy sits in front, so the real address is the one it forwards.
+const app = createApp({ rateLimits, trustProxy: Number(process.env.TRUST_PROXY ?? 1), onGoogleAppChanged: holder.refresh, embedder, approvalTiming, evalRunner: runEvals, mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
 // Picks up runs that were waiting or interrupted when the API last stopped.
 app.locals.worker?.start();
 const server = app.listen(port, (error?: Error) => {
