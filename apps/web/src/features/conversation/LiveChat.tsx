@@ -4,13 +4,14 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { LuListPlus, LuSend, LuTrash2, LuX } from "react-icons/lu";
+import { LuArchive, LuHistory, LuListPlus, LuSend, LuTrash2, LuX } from "react-icons/lu";
 import { Avatar, ConfirmDialog, Markdown, Modal } from "@/components/ui";
 import { routes } from "@/lib/routes";
 import { byId, taskKey } from "@/lib/selectors";
 import { useAppState } from "@/lib/store";
 import { ui } from "@/lib/ui-store";
-import { board, chat, type ChatMessage } from "@/lib/workspace";
+import { board, chat, type ArchivedChat, type ChatMessage } from "@/lib/workspace";
+import { formatDateTime } from "@/lib/format";
 
 export function LiveChat({ employeeId }: { employeeId: string }) {
   const state = useAppState();
@@ -19,8 +20,13 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
   const [text, setText] = useState("");
   /** The message waiting for its answer. */
   const [pending, setPending] = useState("");
+  /** The answer so far, while it is being written. */
+  const [writing, setWriting] = useState("");
   const [error, setError] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
+  /** Older conversations the person archived; undefined while closed. */
+  const [archive, setArchive] = useState<ArchivedChat[]>();
+  const [confirmDeleteArchive, setConfirmDeleteArchive] = useState(false);
   /** The message a task is being written from. */
   const [taskFrom, setTaskFrom] = useState<string>();
   const [createdId, setCreatedId] = useState("");
@@ -37,7 +43,7 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages?.length, pending, createdId]);
+  }, [messages?.length, pending, writing, createdId]);
 
   // The open project changed, so this employee is not in it.
   if (!employee) return null;
@@ -51,7 +57,7 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
     setText("");
     setError("");
     try {
-      const added = await chat.send(employeeId, message);
+      const added = await chat.sendStreaming(employeeId, message, (piece) => setWriting((old) => old + piece));
       setMessages((old) => [...(old ?? []), ...added]);
     } catch (e) {
       // Nothing was saved, so the message goes back into the box.
@@ -59,6 +65,36 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
       setError((e as Error).message);
     } finally {
       setPending("");
+      setWriting("");
+    }
+  }
+
+  /** The conversation leaves the chat and is kept in the archive; the next message starts afresh. */
+  async function archiveNow() {
+    try {
+      await chat.archive(employeeId);
+      setMessages([]);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function openArchive() {
+    try {
+      setArchive(await chat.archived(employeeId));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function deleteArchive() {
+    setConfirmDeleteArchive(false);
+    try {
+      await chat.deleteArchived(employeeId);
+      setArchive([]);
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
 
@@ -83,6 +119,8 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
             <h2 style={{ margin: "2px 0 0", fontSize: 20, color: "var(--text-strong)" }}>Chat with {employee.name}</h2>
           </div>
           <div className="panel-controls" style={{ marginLeft: "auto" }}>
+            <button className="icon-btn" aria-label="Archived chats" disabled={!!pending} onClick={() => void openArchive()}><LuHistory /></button>
+            <button className="icon-btn" aria-label="Archive chat" disabled={!messages?.length || !!pending} onClick={() => void archiveNow()}><LuArchive /></button>
             <button className="icon-btn" aria-label="Clear chat" disabled={!messages?.length || !!pending} onClick={() => setConfirmClear(true)}><LuTrash2 /></button>
             <button className="icon-btn" aria-label="Close panel" onClick={ui.closeConversation}><LuX /></button>
           </div>
@@ -102,6 +140,7 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
         {pending && (
           <>
             <div className="bubble me" style={{ overflowWrap: "anywhere" }}><div className="who">You</div><div style={{ whiteSpace: "pre-wrap" }}>{pending}</div></div>
+            {writing && <div className="bubble" style={{ overflowWrap: "anywhere" }} data-testid="streaming-answer"><div className="who">{employee.name}</div><Markdown source={writing} /></div>}
             <p className="muted small" role="status">{employee.name} is writing…</p>
           </>
         )}
@@ -123,6 +162,30 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
       {taskFrom !== undefined && (
         <TaskFromChat message={taskFrom} employeeId={available ? employeeId : ""} onClose={() => setTaskFrom(undefined)}
           onCreated={(id) => { setCreatedId(id); setTaskFrom(undefined); }} />
+      )}
+      {archive && (
+        <Modal title={`Archived chats with ${employee.name}`} wide onClose={() => setArchive(undefined)}
+          footer={archive.length ? <button className="btn btn-danger" onClick={() => setConfirmDeleteArchive(true)}>Delete archived chats</button> : undefined}>
+          {archive.length === 0 ? <p className="muted" style={{ margin: 0 }}>No archived chats. Press the archive button in the chat to keep a conversation and start a new one.</p> : (
+            <div className="stack">
+              {archive.map((a) => (
+                <section key={a.archivedAt} aria-label={`Archived ${formatDateTime(Date.parse(a.archivedAt))}`}>
+                  <div className="overline">Archived {formatDateTime(Date.parse(a.archivedAt))}</div>
+                  {a.messages.map((m) => (
+                    <div key={m.id} className={clsx("bubble", m.sender === "user" && "me")} style={{ overflowWrap: "anywhere" }}>
+                      <div className="who">{m.sender === "user" ? "You" : employee.name}</div>
+                      {m.sender === "user" ? <div style={{ whiteSpace: "pre-wrap" }}>{m.content}</div> : <Markdown source={m.content} />}
+                    </div>
+                  ))}
+                </section>
+              ))}
+            </div>
+          )}
+        </Modal>
+      )}
+      {confirmDeleteArchive && (
+        <ConfirmDialog title="Delete archived chats" body={`Your archived chats with ${employee.name} are deleted. This cannot be undone.`} confirmLabel="Delete" danger
+          onCancel={() => setConfirmDeleteArchive(false)} onConfirm={() => void deleteArchive()} />
       )}
       {confirmClear && (
         <ConfirmDialog title="Clear chat" body={`Your messages with ${employee.name} are deleted. This cannot be undone.`} confirmLabel="Clear" danger
