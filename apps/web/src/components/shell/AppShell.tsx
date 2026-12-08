@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  LuActivity, LuBell, LuBookOpen, LuCalendarDays, LuColumns3, LuFileText, LuFolders, LuInbox, LuLayoutDashboard, LuLogOut,
+  LuActivity, LuBell, LuBookOpen, LuCalendarDays, LuColumns3, LuRepeat, LuFileText, LuFolders, LuInbox, LuLayoutDashboard, LuLogOut,
   LuNetwork, LuOctagonX, LuUserCog, LuBuilding2, LuPanelLeftClose, LuPanelLeftOpen, LuPlug, LuRotateCcw, LuShieldCheck, LuSparkles, LuUsers,
 } from "react-icons/lu";
 import { LiveChat } from "@/features/conversation/LiveChat";
@@ -15,13 +15,14 @@ import { api, type Me } from "@/lib/api";
 import { signOut } from "@/lib/auth";
 import { ConfirmEmail } from "./ConfirmEmail";
 import { ProjectSwitcher } from "./ProjectSwitcher";
-import { isDemo, setKillSwitch } from "@/lib/workspace";
+import { isDemo, markNotificationsRead, setKillSwitch } from "@/lib/workspace";
 import { routes } from "@/lib/routes";
 import { pendingApprovals } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
 import { ui, useUI } from "@/lib/ui-store";
 import { LuCpu } from "react-icons/lu";
-import { ConfirmDialog, Toaster, toast } from "../ui";
+import { ConfirmDialog, Modal, Toaster, toast } from "../ui";
+import { formatDateTime } from "@/lib/format";
 
 export function AppShell({ projectId, children }: { projectId: string; children: ReactNode }) {
   const state = useAppState();
@@ -30,6 +31,7 @@ export function AppShell({ projectId, children }: { projectId: string; children:
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
   const [platformAdmin, setPlatformAdmin] = useState(false);
   const [suspended, setSuspended] = useState<string[]>([]);
   const [managed, setManaged] = useState<string[]>([]);
@@ -59,6 +61,7 @@ export function AppShell({ projectId, children }: { projectId: string; children:
     { href: routes.dashboard(projectId), label: "Dashboard", icon: <LuLayoutDashboard />, exact: true },
     { href: routes.team(projectId), label: "Your team", icon: <LuNetwork /> },
     { href: routes.kanban(projectId), label: "Kanban", icon: <LuColumns3 /> },
+    { href: routes.recurring(projectId), label: "Recurring tasks", icon: <LuRepeat /> },
     { href: routes.feedback(projectId), label: "Feedback", icon: <LuInbox /> },
     { href: routes.calendar(projectId), label: "Team calendar", icon: <LuCalendarDays /> },
     { href: routes.jobDescriptions(projectId), label: "Job descriptions", icon: <LuFileText /> },
@@ -111,8 +114,8 @@ export function AppShell({ projectId, children }: { projectId: string; children:
         <div className="account">
           {menuOpen && (
             <div className="menu" role="menu">
-              <button role="menuitem" onClick={() => { actions.markNotificationsRead(); setMenuOpen(false); }}>
-                <LuBell size={16} /> Mark {unread} notifications read
+              <button role="menuitem" onClick={() => { setBellOpen(true); setMenuOpen(false); }}>
+                <LuBell size={16} /> Notifications{unread ? ` (${unread} new)` : ""}
               </button>
               {mayStop && (
                 <button role="menuitem" onClick={() => { setMenuOpen(false); void toggleKillSwitch(); }}>
@@ -180,6 +183,25 @@ export function AppShell({ projectId, children }: { projectId: string; children:
           onCancel={() => setConfirmReset(false)}
           onConfirm={() => { actions.resetDemo(); ui.closeConversation(); setConfirmReset(false); toast("Demo data reset"); }}
         />
+      )}
+      {bellOpen && (
+        <Modal title="Notifications" onClose={() => setBellOpen(false)}
+          footer={<button className="btn btn-secondary" disabled={!unread} onClick={() => void markNotificationsRead().catch((e: Error) => toast(e.message, "error"))}>Mark all as read</button>}>
+          {state.notifications.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nothing yet. You are told here when an employee needs your approval or finishes work.</p> : (
+            <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="Notifications">
+              {state.notifications.map((n) => (
+                <li key={n.id} style={{ opacity: n.read ? 0.65 : 1 }}>
+                  <div className="row" style={{ gap: 8 }}>
+                    {!n.read && <span aria-label="New" style={{ width: 8, height: 8, borderRadius: 4, background: "var(--accent)", flex: "none" }} />}
+                    <strong>{n.text}</strong>
+                  </div>
+                  {n.body && <div className="small muted" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{n.body}</div>}
+                  <div className="small faint">{formatDateTime(n.at)}{n.link && <> · <button type="button" className="link-btn" onClick={() => { setBellOpen(false); router.push(n.link!); }}>Open</button></>}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Modal>
       )}
       <Toaster />
     </div>

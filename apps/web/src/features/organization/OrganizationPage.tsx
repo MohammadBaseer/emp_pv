@@ -33,6 +33,7 @@ const ACTIONS: Record<string, string> = {
   "project.restored": "Restored a project",
   "project.stopped": "Stopped all AI employees",
   "project.resumed": "Let AI employees work again",
+  "project.brief_changed": "Changed a project brief",
 };
 const TABS = { overview: "Overview", history: "History", settings: "Settings" };
 type Tab = keyof typeof TABS;

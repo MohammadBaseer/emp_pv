@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { LuChevronRight, LuCircleHelp, LuGitBranch, LuMessageSquare, LuPhone, LuPlus, LuUsers } from "react-icons/lu";
-import { Avatar, EmptyState, Markdown, Modal, PageHeader, StatusLabel } from "@/components/ui";
+import { Avatar, EmptyState, Markdown, Modal, PageHeader, StatusLabel, toast } from "@/components/ui";
 import { plural } from "@/lib/format";
 import { openConversationWith } from "@/lib/open-conversation";
-import { isDemo } from "@/lib/workspace";
+import { isDemo, saveBrief } from "@/lib/workspace";
 import { routes } from "@/lib/routes";
 import { orgRoots, reportsOf, subagentsOf } from "@/lib/selectors";
-import { actions, useAppState } from "@/lib/store";
+import { useAppState } from "@/lib/store";
 import type { AppState, Employee } from "@/lib/types";
 
 export function TeamPage({ projectId }: { projectId: string }) {
@@ -17,6 +17,8 @@ export function TeamPage({ projectId }: { projectId: string }) {
   const [briefOpen, setBriefOpen] = useState(false);
   const [editingBrief, setEditingBrief] = useState(false);
   const [briefDraft, setBriefDraft] = useState("");
+  // Admins and owners write the brief; everyone else reads it. The demo is open to everyone.
+  const canEditBrief = isDemo(projectId) || (state.project.workspaces?.find((w) => w.projects.some((p) => p.id === projectId))?.canCreate ?? false);
   const roots = orgRoots(state);
   const callable = state.employees.filter((e) => e.status === "active" && e.callable).length;
   const subagents = state.employees.filter((e) => e.kind === "subagent" && e.status !== "fired").length;
@@ -60,17 +62,25 @@ export function TeamPage({ projectId }: { projectId: string }) {
           footer={editingBrief ? (
             <>
               <button className="btn btn-ghost" onClick={() => setEditingBrief(false)}>Cancel</button>
-              <button className="btn btn-primary" onClick={() => { actions.updateBrief(briefDraft); setEditingBrief(false); }}>Save brief</button>
+              <button className="btn btn-primary" onClick={async () => {
+                try {
+                  await saveBrief(briefDraft);
+                  setEditingBrief(false);
+                  toast("Project brief saved");
+                } catch (error) {
+                  toast((error as Error).message, "error");
+                }
+              }}>Save brief</button>
             </>
-          ) : (
+          ) : canEditBrief ? (
             <button className="btn btn-secondary" onClick={() => { setBriefDraft(state.project.brief); setEditingBrief(true); }}>Edit brief</button>
-          )}
+          ) : undefined}
         >
           <p className="small muted" style={{ marginTop: 0 }}>Every employee in this project reads the brief as shared context.</p>
           {editingBrief ? (
-            <textarea aria-label="Project brief" className="textarea mono" rows={14} value={briefDraft} onChange={(e) => setBriefDraft(e.target.value)} />
+            <textarea aria-label="Project brief" className="textarea mono" rows={14} maxLength={20000} value={briefDraft} onChange={(e) => setBriefDraft(e.target.value)} />
           ) : (
-            <Markdown source={state.project.brief} />
+            state.project.brief.trim() ? <Markdown source={state.project.brief} /> : <p className="muted">There is no brief yet.{canEditBrief ? " Press Edit brief to write one." : " An admin or owner can write one."}</p>
           )}
         </Modal>
       )}

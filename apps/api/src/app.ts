@@ -14,7 +14,7 @@ import { taskRoutes } from "./tasks.js";
 import { evalRoutes } from "./eval-routes.js";
 import type { EvalRunner } from "./evals/harness.js";
 import type { Llm } from "./llm.js";
-import { runRoutes } from "./runs.js";
+import { createRunStarter, runRoutes } from "./runs.js";
 import type { Embedder } from "./embeddings.js";
 import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "./approval-timing.js";
 import { createWorker, type Worker } from "./worker.js";
@@ -47,6 +47,9 @@ import { memoryRoutes } from "./memories.js";
 import { checkOrigin, requireUser, sendError } from "./http.js";
 import { jobDescriptionRoutes } from "./job-descriptions.js";
 import type { Mailer } from "./mailer.js";
+import { inboxRoutes } from "./inbox.js";
+import { createRecurringSweep, recurringRoutes } from "./recurring.js";
+import { createRateLimits, type RateLimitOptions } from "./rate-limit.js";
 import { createPlatform, platformRoutes } from "./platform.js";
 import { invitationRoutes, publicInvitationRoutes } from "./invitations.js";
 import { orgDashboardRoutes } from "./org-dashboard.js";
@@ -103,17 +106,22 @@ export interface AppOptions {
   mailer?: Mailer;
   /** Reads the text of a web page for the Knowledge page; tests give their own. */
   pageFetcher?: PageFetcher;
+  /** Limits per address. Off unless given: the server turns it on; most tests would trip it. */
+  rateLimits?: RateLimitOptions;
+  /** How many proxies sit in front of the API (Coolify's makes it 1), so that the real address is counted. */
+  trustProxy?: number;
 }
 
 export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, notionFetch, oauthApps, googleFetch, onGoogleAppChanged, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
+  auth, db, rateLimits, trustProxy, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, notionFetch, oauthApps, googleFetch, onGoogleAppChanged, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
   app.disable("x-powered-by");
+  if (trustProxy) app.set("trust proxy", trustProxy);
 
   app.use((_req, res, next) => {
     res.locals.requestId = randomUUID();
@@ -128,6 +136,8 @@ export function createApp({
   // Looked up on every request, because the auth instance changes when the Google app is entered or removed.
   if (auth) app.all("/api/auth/*splat", (req, res) => toNodeHandler(auth)(req, res));
   app.use(express.json());
+  // Everything below is the JSON API (the auth routes above have their own limits).
+  if (rateLimits) app.use("/api/v1", ...createRateLimits(rateLimits));
 
   // Liveness only: does not check Postgres or Redis yet.
   app.get("/api/v1/health", (_req, res) => {
@@ -156,6 +166,7 @@ export function createApp({
     api.use(organizationRoutes(db));
     api.use(memberRoutes(db));
     api.use(notificationRoutes(db, !!mailer));
+    api.use(inboxRoutes(db));
     api.use(orgDashboardRoutes(db, dailyRunLimit));
     api.use(activityRoutes(db));
     api.use(employeeRoutes(db));
@@ -163,6 +174,7 @@ export function createApp({
     api.use(knowledgeRoutes(db, pageFetcher));
     api.use(jobDescriptionRoutes(db));
     api.use(taskRoutes(db));
+    api.use(recurringRoutes(db));
     const github = createGitHub(githubFetch);
     const vault = secret ? createVault(secret) : undefined;
     const provider = appProvider(db, vault, github, githubFetch, secret ? githubApp : undefined);
@@ -179,7 +191,8 @@ export function createApp({
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
     const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault })]);
     // The server calls start() on this; without that it only works when woken by a new run.
-    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin } });
+    const startRun = llm && createRunStarter({ registry: tools, llm, dailyRunLimit, embedder });
+    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin }, schedule: createRecurringSweep(db, startRun, () => app.locals.worker?.wake()) });
     app.locals.worker = worker;
     api.use(runRoutes(db, tools, llm, dailyRunLimit, worker, embedder));
     api.use(chatRoutes(db, llm, dailyRunLimit, embedder));

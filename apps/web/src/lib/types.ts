@@ -222,6 +222,9 @@ export interface Notification {
   text: string;
   at: number;
   read: boolean;
+  /** Only for a real project: what happened in more words, and where to go. */
+  body?: string;
+  link?: string;
 }
 
 export interface Workspace {

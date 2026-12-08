@@ -182,7 +182,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const empty = written ? !title.trim() || (!!a.email && (!to.trim() || !payload.trim())) : !payload.trim();
   // The demo has no roles: everything can be decided there.
   const mayDecide = a.canDecide !== false;
-  const details = subtasks ? proposedSubtasks(a.id).filter((s) => s.description) : [];
+  const details = subtasks ? proposedSubtasks(a.id).filter((s) => s.description || s.assigneeName) : [];
   const decide = async (decision: "approve" | "reject") => {
     setBusy(true);
     setFailure("");
@@ -240,7 +240,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
         </div>
       )}
       {details.length > 0 && (
-        <ul className="small muted">{details.map((s, i) => <li key={i}><strong>{s.title}</strong>: {s.description}</li>)}</ul>
+        <ul className="small muted">{details.map((s, i) => <li key={i}><strong>{s.title}</strong>{s.assigneeName ? ` → ${s.assigneeName}` : ""}{s.description ? `: ${s.description}` : ""}</li>)}</ul>
       )}
       {posting && <p className="small muted">{mayDecide ? "This will be posted in Slack by the app your admin connected." : "Only an admin or owner can decide this."}</p>}
       {written && (

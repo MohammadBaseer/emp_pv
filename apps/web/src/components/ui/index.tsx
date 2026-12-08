@@ -110,17 +110,21 @@ export function TimeAgo({ at }: { at?: number }) {
 export function Modal({ title, onClose, children, wide, footer }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
+  // Callers pass a new onClose on every render. Keeping it in a ref means the focus below happens once, when the dialog
+  // opens: otherwise every keystroke in a form would move the cursor back to the first field.
+  const closing = useRef(onClose);
+  useEffect(() => { closing.current = onClose; });
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const first = ref.current?.querySelector<HTMLElement>("input, textarea, select, button:not([data-close])");
     first?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closing.current();
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
       prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   // Rendered into <body>: inside a positioned parent such as the sidebar, page content could paint over it.
   return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

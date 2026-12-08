@@ -233,18 +233,55 @@ test("a real workspace is created and its employees are saved in the database", 
   // A private chat with an employee is answered and survives a reload.
   await page.goto(`${base}/team`);
   await expect(page.getByRole("button", { name: /^Call / })).toHaveCount(0);
+  // The project brief is saved on the server and survives a reload.
+  await page.getByRole("button", { name: "Project brief" }).click();
+  await expect(page.getByRole("dialog")).toContainText("There is no brief yet.");
+  await page.getByRole("button", { name: "Edit brief" }).click();
+  await page.getByRole("textbox", { name: "Project brief" }).fill("# Plan\nShip the beta in March.");
+  await page.getByRole("button", { name: "Save brief" }).click();
+  await expect(page.getByText("Project brief saved")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Project brief" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Ship the beta in March.");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Chat with Robin" }).click();
   const panel = page.getByRole("complementary", { name: "Conversation" });
   await panel.getByLabel("Message", { exact: true }).fill("Are you there?");
   await panel.getByRole("button", { name: "Send", exact: true }).click();
+  // The answer is written piece by piece: the first part shows before the rest has arrived.
+  await expect(page.getByTestId("streaming-answer")).toContainText("Here is the finished");
+  await expect(page.getByTestId("streaming-answer")).not.toContainText("release plan.");
   await expect(page.getByTestId("transcript")).toContainText("Here is the finished release plan.", { timeout: 20_000 });
   await page.reload();
   await page.getByRole("button", { name: "Chat with Robin" }).click();
   await expect(page.getByTestId("transcript")).toContainText("Are you there?");
+  // Archiving keeps the conversation, readable, and starts a new one; the archive can be deleted.
+  await page.getByRole("button", { name: "Archive chat", exact: true }).click();
+  await expect(page.getByTestId("transcript")).toContainText("Ask Robin a question.");
+  await page.getByRole("button", { name: "Archived chats", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Are you there?");
+  await expect(page.getByRole("dialog")).toContainText("Here is the finished release plan.");
+  await page.getByRole("button", { name: "Delete archived chats" }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("No archived chats");
+  await page.keyboard.press("Escape");
+  // A second conversation is cleared outright.
+  await panel.getByLabel("Message", { exact: true }).fill("Second question");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByTestId("transcript")).toContainText("Second question");
+  await expect(page.getByTestId("transcript")).toContainText("Here is the finished release plan.", { timeout: 20_000 });
   await page.getByRole("button", { name: "Clear chat" }).click();
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(page.getByTestId("transcript")).toContainText("Ask Robin a question.");
   await page.getByRole("button", { name: "Close panel" }).click();
+
+  // The bell tells what happened: earlier runs finished or asked for approval.
+  await page.locator(".account-btn").click();
+  await page.getByRole("menuitem", { name: /Notifications/ }).click();
+  await expect(page.getByRole("list", { name: "Notifications" })).toContainText(/finished|waiting for your approval/);
+  await page.getByRole("button", { name: "Mark all as read" }).click();
+  await expect(page.getByRole("button", { name: "Mark all as read" })).toBeDisabled();
+  await page.keyboard.press("Escape");
 
   // The feed keeps what happened; a deleted task has left it.
   await page.goto(`${base}/activity`);
@@ -391,7 +428,7 @@ test("a real workspace is created and its employees are saved in the database", 
   // The project's model can be chosen, and models are marked free or paid.
   await page.goto(`${base}/model`);
   await expect(page.getByTestId("model-gemini-3.8-flash")).toContainText("Free");
-  await expect(page.getByTestId("runs-today")).toHaveText("8 of 50 runs used today");
+  await expect(page.getByTestId("runs-today")).toHaveText("9 of 50 runs used today");
   await expect(page.getByTestId("model-gemini-4-neon")).toContainText("Paid");
   await page.getByRole("radio", { name: "Gemini 3.5 Flash-Lite" }).click();
   await expect(page.getByTestId("active-model")).toHaveText("Gemini 3.5 Flash-Lite");
@@ -707,4 +744,33 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByText("Emails turned off")).toBeVisible();
   await page.reload();
   await expect(emails).not.toBeChecked();
+  // A task that repeats: add it, see when it runs next, pause it, delete it.
+  await page.goto(`${base}/recurring`);
+  await expect(page.getByText("No recurring tasks yet")).toBeVisible();
+  await page.getByRole("button", { name: "New recurring task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Friday summary");
+  // Typing key by key in the text box must stay there (the dialog once moved the cursor back to Title on every key).
+  await page.getByLabel("What to do").pressSequentially("Summarize the week");
+  await expect(page.getByLabel("What to do")).toHaveValue("Summarize the week");
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Friday summary");
+  await page.getByLabel("Assigned to").selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const rule = page.getByTestId("recurring-row").filter({ hasText: "Friday summary" });
+  await expect(rule).toContainText("Every Monday at 09:00");
+  await expect(rule).toContainText("Next:");
+  await page.reload();
+  await page.getByRole("switch", { name: "Friday summary is on" }).click();
+  await expect(rule).toContainText("Paused");
+  await page.getByRole("button", { name: "Delete Friday summary" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("No recurring tasks yet")).toBeVisible();
+  // Firing is one step on the server: it saves, and the employee stays fired after a reload.
+  await page.goto(profile.split("?")[0]!);
+  await page.getByRole("button", { name: "Fire" }).click();
+  const fire = page.getByRole("dialog", { name: "Fire Robin?" });
+  await expect(fire.getByLabel(/Reassign \d+ open tasks? to/)).toBeVisible();
+  await fire.getByRole("button", { name: "Fire Robin" }).click();
+  await expect(page.getByText("Robin was fired")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("employee-status-line")).toContainText("Fired");
 });

@@ -3,6 +3,7 @@
 import { schema, withOrg, withWorker } from "@uswah/db";
 import { and, eq, isNull, lte } from "drizzle-orm";
 import { releaseTask } from "./approvals.js";
+import { notifyApprovers } from "./inbox.js";
 import { emailApprovers, type ApprovalEmail } from "./approval-email.js";
 import type { ApprovalTiming } from "./approval-timing.js";
 import type { Db } from "./organizations.js";
@@ -30,6 +31,10 @@ export async function sweepApprovals(db: Db, registry: ToolRegistry, timing: App
           .where(and(eq(approvals.id, id), eq(approvals.organizationId, orgId)));
         await releaseTask(tx, orgId, row.taskId);
       }).catch((error) => console.error("Approval could not be expired", id, error));
+    }
+    // The bell: one item per person and run, whether or not email is set up.
+    for (const { orgId, runId, ids } of expired.values()) {
+      await notifyApprovers(db, registry, orgId, runId, ids).catch((error) => console.error("Expiry notification could not be saved", runId, error));
     }
     // After the commits. Sent once, and not again if sending fails, like the reminder.
     if (email) {

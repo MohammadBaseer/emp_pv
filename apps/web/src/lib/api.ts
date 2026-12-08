@@ -19,6 +19,46 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   return data as T;
 }
 
+/**
+ * A request whose answer arrives as server-sent events: `delta` events while it is written, then one `done` event with the
+ * result (or `error`). Refusals before it starts are ordinary JSON errors, thrown as an ApiError like `api` does.
+ */
+export async function apiStream<T>(path: string, body: unknown, onDelta: (text: string) => void): Promise<T> {
+  const res = await fetch(`/api/v1${path}`, {
+    method: "POST", cache: "no-store", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify(body),
+  });
+  if (!res.ok || !res.body) {
+    const data = (await res.json().catch(() => null)) as { error?: { message?: string; code?: string } } | null;
+    throw new ApiError(data?.error?.message ?? `Request failed (${res.status})`, res.status, data?.error?.code);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let result: { value: T } | undefined;
+  const take = (block: string) => {
+    const lines = block.split("\n");
+    const event = lines.find((l) => l.startsWith("event:"))?.slice(6).trim();
+    const data = lines.filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
+    if (!event || !data) return;
+    const parsed = JSON.parse(data) as { text?: string; message?: string } & T;
+    if (event === "delta" && parsed.text) onDelta(parsed.text);
+    else if (event === "error") throw new ApiError(parsed.message ?? "The answer could not be written", 502, "llm_failed");
+    else if (event === "done") result = { value: parsed };
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+    for (let end = buffer.indexOf("\n\n"); end !== -1; end = buffer.indexOf("\n\n")) {
+      take(buffer.slice(0, end));
+      buffer = buffer.slice(end + 2);
+    }
+  }
+  if (buffer.trim()) take(buffer);
+  if (!result) throw new ApiError("The answer was cut off. Try again.", 502, "bad_response");
+  return result.value;
+}
+
 export type OrgRole = "owner" | "admin" | "member" | "viewer";
 
 export type PlatformRole = "super_admin" | "admin";

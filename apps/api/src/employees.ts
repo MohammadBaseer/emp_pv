@@ -6,7 +6,8 @@ import { z } from "zod";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 
-const { aiEmployees, jobDescriptions, projects, tasks } = schema;
+const { aiEmployees, jobDescriptions, projects, runJobs, taskRuns, tasks } = schema;
+const fireBody = z.strictObject({ reassignTo: z.uuid().nullable().optional() });
 type Status = (typeof aiEmployees.$inferSelect)["status"];
 
 const details = {
@@ -154,9 +155,17 @@ export function employeeRoutes(db: Db) {
     router.post(`/orgs/:orgId/employees/:id/${action}`, requireRole(db, role), async (req, res) => {
       const { orgId, id } = req.params as { orgId: string; id: string };
       if (!isId(id)) return notFound(res, "Employee");
+      // Only firing takes a choice: who gets the open tasks (nobody if left out).
+      const fireOptions = action === "fire" ? parse(res, fireBody, req.body ?? {}) : {};
+      if (!fireOptions) return;
       await withOrg(db, orgId, async (tx) => {
         const employee = await find(tx, orgId, id);
         if (!employee) return () => notFound(res, "Employee");
+        // The colleague who takes over must be an active teammate of the same project, and not someone leaving too.
+        const heir = "reassignTo" in fireOptions && fireOptions.reassignTo ? await find(tx, orgId, fireOptions.reassignTo) : undefined;
+        if ("reassignTo" in fireOptions && fireOptions.reassignTo && (!heir || heir.projectId !== employee.projectId || heir.status !== "active" || heir.id === id || heir.parentId === id)) {
+          return () => sendError(res, 400, "validation_failed", "Open tasks can only go to an active employee of this project who is not leaving");
+        }
         if (action === "rehire" && employee.parentId && (await find(tx, orgId, employee.parentId))?.status === "fired") {
           return () => sendError(res, 409, "conflict", "Rehire the parent first");
         }
@@ -168,7 +177,12 @@ export function employeeRoutes(db: Db) {
           await tx.update(aiEmployees).set({ status: "fired", firedAt: new Date(), pausedAt: null }).where(eq(aiEmployees.parentId, id));
           // Open tasks of the employee and their subagents become unassigned; finished ones keep their history.
           const gone = tx.select({ id: aiEmployees.id }).from(aiEmployees).where(or(eq(aiEmployees.id, id), eq(aiEmployees.parentId, id)));
-          await tx.update(tasks).set({ assigneeEmployeeId: null }).where(and(inArray(tasks.assigneeEmployeeId, gone), ne(tasks.status, "done")));
+          // Work that is going on for them stops: an answer that arrives later is thrown away.
+          const running = await tx.update(taskRuns).set({ status: "cancelled", error: null, finishedAt: new Date() })
+            .where(and(eq(taskRuns.organizationId, orgId), inArray(taskRuns.employeeId, gone), eq(taskRuns.status, "running"))).returning({ id: taskRuns.id, taskId: taskRuns.taskId });
+          if (running.length) await tx.delete(runJobs).where(inArray(runJobs.runId, running.map((r) => r.id)));
+          await tx.update(tasks).set({ assigneeEmployeeId: heir?.id ?? null }).where(and(inArray(tasks.assigneeEmployeeId, gone), ne(tasks.status, "done")));
+          if (running.length) await tx.update(tasks).set({ status: "todo" }).where(and(inArray(tasks.id, running.map((r) => r.taskId)), eq(tasks.status, "in_progress")));
         }
         return () => res.json(updated);
       }).then((respond) => respond());
