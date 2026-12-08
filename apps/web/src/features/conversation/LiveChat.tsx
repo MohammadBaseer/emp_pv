@@ -28,7 +28,7 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
   const [archive, setArchive] = useState<ArchivedChat[]>();
   const [confirmDeleteArchive, setConfirmDeleteArchive] = useState(false);
   /** The message a task is being written from. */
-  const [taskFrom, setTaskFrom] = useState<string>();
+  const [taskFrom, setTaskFrom] = useState<{ description: string; title?: string }>();
   const [createdId, setCreatedId] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -134,7 +134,15 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
           <div key={m.id} className={clsx("bubble", m.sender === "user" && "me")} style={{ overflowWrap: "anywhere" }}>
             <div className="who">{m.sender === "user" ? "You" : employee.name}</div>
             {m.sender === "user" ? <div style={{ whiteSpace: "pre-wrap" }}>{m.content}</div> : <Markdown source={m.content} />}
-            <button type="button" className="link-btn small" style={{ marginTop: 6 }} onClick={() => setTaskFrom(m.content)}><LuListPlus /> Create task</button>
+            <button type="button" className="link-btn small" style={{ marginTop: 6 }} onClick={() => setTaskFrom({ description: m.content })}><LuListPlus /> Create task</button>
+            {m.suggestion && (
+              <div className="card" style={{ marginTop: 8, padding: 10 }} data-testid="task-suggestion">
+                <div className="small muted">{employee.name} suggests a task. Nothing is created until you do it.</div>
+                <strong>{m.suggestion.title}</strong>
+                {m.suggestion.description && <div className="small" style={{ whiteSpace: "pre-wrap" }}>{m.suggestion.description}</div>}
+                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 6 }} onClick={() => setTaskFrom({ title: m.suggestion!.title, description: m.suggestion!.description })}><LuListPlus /> Review and create</button>
+              </div>
+            )}
           </div>
         ))}
         {pending && (
@@ -160,7 +168,7 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
       <p className="demo-note">Written by AI. Only you can see this chat. It changes nothing: create a task for work to be done.</p>
 
       {taskFrom !== undefined && (
-        <TaskFromChat message={taskFrom} employeeId={available ? employeeId : ""} onClose={() => setTaskFrom(undefined)}
+        <TaskFromChat message={taskFrom.description} suggestedTitle={taskFrom.title} employeeId={available ? employeeId : ""} onClose={() => setTaskFrom(undefined)}
           onCreated={(id) => { setCreatedId(id); setTaskFrom(undefined); }} />
       )}
       {archive && (
@@ -199,9 +207,9 @@ export function LiveChat({ employeeId }: { employeeId: string }) {
 const titleFrom = (message: string) => (message.split("\n").map((line) => line.replace(/^\s*(?:(?:[#>*-]+|\d+\.)\s+)*/, "").replace(/[*`]/g, "").trim()).find(Boolean) ?? "").slice(0, 120);
 
 /** The task is only written down; work starts when someone starts it. */
-function TaskFromChat({ message, employeeId, onClose, onCreated }: { message: string; employeeId: string; onClose: () => void; onCreated: (id: string) => void }) {
+function TaskFromChat({ message, suggestedTitle, employeeId, onClose, onCreated }: { message: string; suggestedTitle?: string; employeeId: string; onClose: () => void; onCreated: (id: string) => void }) {
   const state = useAppState();
-  const [title, setTitle] = useState(() => titleFrom(message));
+  const [title, setTitle] = useState(() => suggestedTitle ?? titleFrom(message));
   const [description, setDescription] = useState(message);
   const [assigneeId, setAssigneeId] = useState(employeeId);
   const [saving, setSaving] = useState(false);

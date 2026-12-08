@@ -1,5 +1,5 @@
-// A private text chat between a person and an employee. The employee only answers: it has no tools here,
-// so work that changes something still goes through a task. A reply counts like a run (usage.ts).
+// A private text chat between a person and an employee. The employee only answers. Its one tool, suggest_task, changes
+// nothing: the suggestion is shown on the reply and the person decides whether to create the task. A reply counts like a run (usage.ts).
 import { randomUUID } from "node:crypto";
 import { schema, withOrg } from "@uswah/db";
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
@@ -28,7 +28,25 @@ const send = z.strictObject({ message: z.string().trim().min(1).max(MAX_MESSAGE_
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
 const notFound = (res: Response) => sendError(res, 404, "not_found", "Employee not found");
 const conflict = (res: Response, message: string) => sendError(res, 409, "conflict", message);
-const visible = (m: typeof chatMessages.$inferSelect) => ({ id: m.id, sender: m.sender, content: m.content, createdAt: m.createdAt });
+const visible = (m: typeof chatMessages.$inferSelect) => ({ id: m.id, sender: m.sender, content: m.content, suggestion: m.suggestion, createdAt: m.createdAt });
+
+const SUGGEST = "suggest_task";
+const suggestTool = {
+  name: SUGGEST,
+  description: "Suggest one task for yourself to the teammate you are chatting with. Nothing is created: they read your suggestion and decide. Use it when work should be done or kept track of, not for plain answers.",
+  parameters: {
+    type: "object",
+    properties: { title: { type: "string", description: "A short title" }, description: { type: "string", description: "What should be done" } },
+    required: ["title"],
+  },
+};
+/** The first usable suggestion from the model's calls; its text is cut and nothing else is trusted. */
+function readSuggestion(calls: { name: string; args: Record<string, unknown> }[] | undefined) {
+  const call = calls?.find((c) => c.name === SUGGEST);
+  const text = (value: unknown, length: number) => (typeof value === "string" ? value.trim().slice(0, length) : "");
+  const title = text(call?.args.title, 200);
+  return title ? { title, description: text(call?.args.description, 5_000) } : undefined;
+}
 
 export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, embedder?: Embedder) {
   const router = Router();
@@ -110,7 +128,7 @@ export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, 
           system: [
             `You are ${found.name}, ${found.title}. Follow your job description.`,
             "You are chatting with a teammate. Answer the newest message, briefly unless they ask for detail, in Markdown.",
-            "In this chat you cannot send messages, browse, run code, create tasks or change anything. Never claim that you did. For work that must be done or kept, suggest creating a task for you.",
+            "In this chat you cannot send messages, browse, run code, create tasks or change anything. Never claim that you did. For work that must be done or kept, use the suggest_task tool: your teammate then decides whether the task is created, so never say it was created.",
             ...given.system,
             job.contentMd,
           ].join("\n\n"),
@@ -137,7 +155,7 @@ export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, 
       }
       let answer: Awaited<ReturnType<Llm["generate"]>>;
       try {
-        const call = { system: prepared.system, prompt: prepared.prompt, model: prepared.model };
+        const call = { system: prepared.system, prompt: prepared.prompt, model: prepared.model, tools: [suggestTool] };
         if (streaming && llm.stream) answer = await llm.stream(call, (text) => emit("delta", { text }));
         else {
           answer = await llm.generate(call);
@@ -150,6 +168,7 @@ export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, 
         emit("error", { message });
         return void res.end();
       }
+      const suggestion = readSuggestion(answer.toolCalls);
       const saved = await withOrg(db, orgId, async (tx) => {
         await tx.update(usageRecords).set({ costMicroUsd: runCost(prepared.model, answer.inputTokens, answer.outputTokens) })
           .where(and(eq(usageRecords.runId, replyId), eq(usageRecords.organizationId, orgId)));
@@ -157,7 +176,7 @@ export function chatRoutes(db: Db, llm: Llm | undefined, dailyRunLimit: number, 
         return tx.insert(chatMessages).values([
           { ...base, sender: "user", content: input.message, createdAt: asked },
           // Always after the question, also on a clock too coarse to tell them apart.
-          { ...base, id: replyId, sender: "employee", content: answer.text || "I have no answer to that.", createdAt: new Date(Math.max(Date.now(), asked.getTime() + 1)) },
+          { ...base, id: replyId, sender: "employee", content: answer.text || (suggestion ? "I suggest this task." : "I have no answer to that."), suggestion, createdAt: new Date(Math.max(Date.now(), asked.getTime() + 1)) },
         ]).returning();
       });
       if (streaming) {

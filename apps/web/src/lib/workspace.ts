@@ -564,7 +564,7 @@ export const documents = {
   fromUrl: (url: string) => api<{ title: string; content: string }>(`/orgs/${current!.orgId}/projects/${current!.projectId}/documents/from-url`, "POST", { url }),
 };
 
-export interface ChatMessage { id: ID; sender: "user" | "employee"; content: string; createdAt: string }
+export interface ChatMessage { id: ID; sender: "user" | "employee"; content: string; suggestion?: { title: string; description: string } | null; createdAt: string }
 /** A conversation the person archived. */
 export interface ArchivedChat { archivedAt: string; messages: ChatMessage[] }
 
