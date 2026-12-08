@@ -23,8 +23,10 @@ const newProject = z.object({
 });
 
 const killSwitch = z.strictObject({ paused: z.boolean() });
-const projectChange = z.strictObject({ name: z.string().trim().min(1).max(100).optional(), archived: z.boolean().optional() })
-  .refine((change) => change.name !== undefined || change.archived !== undefined, "Nothing to change");
+/** The project brief is shared context every employee of the project reads. */
+export const BRIEF_MAX_CHARS = 20_000;
+const projectChange = z.strictObject({ name: z.string().trim().min(1).max(100).optional(), archived: z.boolean().optional(), brief: z.string().max(BRIEF_MAX_CHARS).optional() })
+  .refine((change) => change.name !== undefined || change.archived !== undefined || change.brief !== undefined, "Nothing to change");
 
 export const isDuplicate = (error: unknown) => (error as { cause?: { code?: string } })?.cause?.code === "23505";
 
@@ -98,7 +100,7 @@ export function organizationRoutes(db: Db) {
     res.json({ ...org, role: res.locals.role });
   });
 
-  const projectFields = { id: projects.id, name: projects.name, key: projects.key, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt };
+  const projectFields = { id: projects.id, name: projects.name, key: projects.key, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt, brief: projects.briefMd };
 
   router.get("/orgs/:orgId/projects", requireRole(db, "viewer"), async (req, res) => {
     const orgId = req.params.orgId as string;
@@ -145,13 +147,15 @@ export function organizationRoutes(db: Db) {
           .where(and(eq(taskRuns.organizationId, orgId), eq(tasks.projectId, projectId), eq(taskRuns.status, "running"))).limit(1);
         if (running) return () => sendError(res, 409, "conflict", "An AI employee is still working in this project. Wait or cancel the run first.");
       }
-      if (!archive && !restore && !rename) return () => res.json(before);
+      const briefChanged = input.brief !== undefined && input.brief !== (before.brief ?? "");
+      if (!archive && !restore && !rename && !briefChanged) return () => res.json(before);
       const [project] = await tx.update(projects)
-        .set({ ...(rename ? { name: input.name } : {}), ...(archive ? { archivedAt: new Date() } : {}), ...(restore ? { archivedAt: null } : {}) })
+        .set({ ...(rename ? { name: input.name } : {}), ...(archive ? { archivedAt: new Date() } : {}), ...(restore ? { archivedAt: null } : {}), ...(briefChanged ? { briefMd: input.brief || null } : {}) })
         .where(own).returning(projectFields);
       const log = (action: string, details: Record<string, string>) =>
         recordInOrg(tx, orgId, res.locals.user, { action, targetType: "project", targetId: projectId, details });
       if (rename) await log("project.renamed", { from: before.name, to: project!.name });
+      if (briefChanged) await log("project.brief_changed", { name: project!.name });
       if (archive || restore) await log(archive ? "project.archived" : "project.restored", { name: project!.name });
       return () => res.json(project);
     });
