@@ -158,7 +158,12 @@ const app = createApp({
   },
   llm: { model: "fake",
     // Chat answers arrive in two pieces, a moment apart, so the browser test can see the answer being written.
-    stream: async (_input, onText) => {
+    stream: async (input, onText) => {
+      // A message asking for a task gets a suggestion, which the browser test turns into a task form.
+      if (input.prompt.includes("Please draft the release notes")) {
+        onText("I can do that.");
+        return { text: "I can do that.", inputTokens: 1, outputTokens: 1, toolCalls: [{ name: "suggest_task", args: { title: "Draft the release notes", description: "Cover the new features." } }] };
+      }
       onText("Here is the finished ");
       await new Promise((resolve) => setTimeout(resolve, 2000));
       onText("release plan.");
