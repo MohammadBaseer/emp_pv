@@ -21,7 +21,7 @@ What stays: the `AgentTool` contract, the approval flow, `ActionError(unsure)`, 
 - `integrations`: `project_id` + `provider` (primary key), `organization_id`, `account_label` (for example the mailbox address), `credential_encrypted`, `scopes` (what the provider granted), `status` (`connected`, `revoked`, `needs_reconnect`), `checked_at`, `created_at`.
 - `integration_grants`: `employee_id` + `provider` (primary key), `organization_id`, `project_id`, `level` (`read`, `write`; no row means off), `scope` (JSON, provider-specific limits: Gmail search, Drive folder, calendar, repositories, channels, teams), `created_at`.
 - Both tables: `organization_id`, forced RLS, policy, and are covered by `tenant-guard.test.ts`.
-- Old tables are not changed or dropped in this work. A backfill migration copies existing connections and access into the new tables; the old tables stay until a later, separate decision (dropping is not additive).
+- No backfill: on 9 December 2026 the owner confirmed there is no existing connection data worth keeping, so admins connect each service again in the hub. Old tables are not changed or dropped in this work; they are removed by a separate, explicit migration once every service has moved.
 
 ## Provider interface
 Each service is one module in `apps/api/src/integrations/<provider>/` that declares:
@@ -43,7 +43,7 @@ Integration Tools page (replaces `ToolsPage`):
 
 ## Phases
 Each phase ends with `pnpm run check`, browser tests, `docs/status.md` updated, and a real-service try written down with its date.
-1. **Foundation**: tables, backfill, provider interface and contract tests, hub routes (`requireRole`, Zod, manifest, cross-organization tests), new page with the access matrix. Existing tools keep working through adapters over the new tables. Cut over per provider behind a project-level switch, so one project can go back.
+1. **Foundation**: tables, backfill, provider interface and contract tests, hub routes (`requireRole`, Zod, manifest, cross-organization tests), new page with the access matrix. Existing tools keep working through adapters over the new tables. Each service is cut over in turn: its tool reads the hub tables and its old screen goes away.
 2. **Google**: move Gmail, Calendar and Drive to the project account; add Sheets; widen Gmail (reply, forward, drafts, labels, attachments) and Calendar (availability, invitations, recurring events).
 3. **Code hosts**: GitHub (branches, commits, pull requests, review, Actions status) and new GitLab (same set plus pipelines).
 4. **Linear, then Slack and Notion** into the hub; Linear gains projects, cycles, milestones, labels.
