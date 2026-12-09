@@ -58,7 +58,7 @@ for (const file of markdown) {
   const text = readFileSync(file, "utf8");
   if (file !== markdown[0] && text.length > 6000) problems.push(`${path.relative(root, file)} is ${text.length} characters (budget 6000).`);
   for (const [, ref] of text.matchAll(/`([A-Za-z0-9_.@/-]+\/[A-Za-z0-9_.*/-]*)`/g)) {
-    if (/^(https?:|@|\.\/?$)/.test(ref) || ref.includes("*") || /^(feat|fix|chore)\//.test(ref)) continue;
+    if (/^(https?:|@|\.\/?$)/.test(ref) || ref.includes("*") || isSecretFile(ref) || /^(feat|fix|chore)\//.test(ref)) continue;
     if (/^(apps|packages|docs|scripts|\.claude|\.github)\//.test(ref) || /^[A-Za-z0-9_-]+\.(md|json|cjs|mjs|yml)$/.test(ref)) {
       if (!existsSync(path.join(root, ref.replace(/\/$/, "")))) problems.push(`${path.relative(root, file)} mentions \`${ref}\`, which does not exist.`);
     }
