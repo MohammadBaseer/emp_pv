@@ -786,6 +786,53 @@ export const googleConnections = pgTable(
   ],
 );
 
+// Integration Tools (docs/architecture/integration-hub.md): a project's connection to an outside service, made once by an
+// admin. The credential is encrypted by the vault. Several Google services share one row (provider "google").
+export const integrationProviders = ["google", "github", "gitlab", "linear", "slack", "notion", "facebook", "instagram"] as const;
+export const integrations = pgTable(
+  "integrations",
+  {
+    projectId: uuid("project_id").notNull(),
+    provider: text("provider", { enum: integrationProviders }).notNull(),
+    organizationId: uuid("organization_id").notNull(),
+    /** What the admin sees: the mailbox address, workspace name or account. Never a secret. */
+    accountLabel: text("account_label").notNull(),
+    credentialEncrypted: text("credential_encrypted").notNull(),
+    /** What the service agreed to, for example the Google scopes. */
+    scopes: jsonb("scopes").$type<string[]>().notNull().default([]),
+    /** "connected", or "needs_reconnect" once the service refuses the credential. */
+    status: text("status", { enum: ["connected", "needs_reconnect"] }).notNull().default("connected"),
+    checkedAt: timestamptz("checked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.provider] }),
+    foreignKey({ name: "integrations_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    unique("integrations_org_unique").on(t.projectId, t.provider, t.organizationId),
+  ],
+);
+
+// What one employee may do with a connected service. No row means off. "read" only reads; "write" may also ask for changes,
+// which a person still approves. `scope` limits it further (a Gmail search, a Drive folder, repositories, channels, ...).
+export const integrationGrants = pgTable(
+  "integration_grants",
+  {
+    employeeId: uuid("employee_id").notNull(),
+    provider: text("provider", { enum: integrationProviders }).notNull(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    level: text("level", { enum: ["read", "write"] }).notNull(),
+    scope: jsonb("scope").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.employeeId, t.provider] }),
+    foreignKey({ name: "integration_grants_employee_fk", columns: [t.employeeId, t.projectId], foreignColumns: [aiEmployees.id, aiEmployees.projectId] }).onDelete("cascade"),
+    foreignKey({ name: "integration_grants_integration_fk", columns: [t.projectId, t.provider, t.organizationId], foreignColumns: [integrations.projectId, integrations.provider, integrations.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId),
+  ],
+);
+
 // One row per started run, kept when the task is deleted so that limits and budgets cannot be reset.
 export const usageRecords = pgTable(
   "usage_records",
