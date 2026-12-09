@@ -198,10 +198,10 @@ export function createApp({
     api.use(runRoutes(db, tools, llm, dailyRunLimit, worker, embedder));
     api.use(chatRoutes(db, llm, dailyRunLimit, embedder));
     api.use(githubRoutes(db, provider));
-    api.use(integrationRoutes(db));
     api.use(slackRoutes(db, vault, slack, state, webOrigin));
     api.use(linearRoutes(db, vault, linear, state, webOrigin));
     api.use(notionRoutes(db, vault, notion, state, webOrigin));
+    api.use(integrationRoutes(db, vault, google, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }));
     api.use(gmailRoutes(db, vault, gmail, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }));
     api.use(googleAccountRoutes(db, vault, google, drive, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));

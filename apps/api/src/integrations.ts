@@ -5,17 +5,27 @@ import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
+import { CALENDAR_SCOPES } from "./calendar.js";
+import { DRIVE_SCOPES } from "./drive.js";
+import { GoogleError, type Google } from "./google-api.js";
+import type { Vault } from "./github.js";
+import type { createState } from "./github-app.js";
 import { sendError } from "./http.js";
 import { allowedCapabilities, catalog, providerInfo, type Provider } from "./integrations/catalog.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { recordInOrg } from "./org-log.js";
 
-const { aiEmployees, integrationGrants: grants, integrations, projects } = schema;
+const { aiEmployees, integrationGrants: grants, integrations, memberships, organizations, projects } = schema;
+
+/** What one Google sign-in asks for: Gmail, Calendar and Drive for the project's account. Sheets is added with its tool. */
+export const GOOGLE_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send", ...CALENDAR_SCOPES, ...DRIVE_SCOPES];
+/** What a stored refresh token is bound to: it cannot be moved to another project. */
+export const sealedFor = (projectId: string) => `hub-google:${projectId}`;
 const isId = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 const grantBody = z.object({ level: z.enum(["read", "write"]), scope: z.record(z.string(), z.unknown()).default({}) }).strict();
 
-export function integrationRoutes(db: Db) {
+export function integrationRoutes(db: Db, vault?: Vault, google?: Google, state?: ReturnType<typeof createState>, urls?: { callback: string; web: string }) {
   const router = Router();
   const base = "/orgs/:orgId/projects/:projectId/integrations";
   const hasProject = async (orgId: string, projectId: string) =>
@@ -77,6 +87,87 @@ export function integrationRoutes(db: Db) {
       await recordInOrg(tx, orgId, res.locals.user, { action: "integration.access_removed", targetType: "project", targetId: projectId, details: { provider, employeeId } });
     });
     res.status(204).end();
+  });
+
+  const googleReady = async () => !!vault && !!google && !!state && !!urls && (await google.configured());
+
+  // Where to send the admin to sign in with the project's Google account (Gmail, Calendar and Drive in one go).
+  router.post(`${base}/google/authorize`, requireRole(db, "admin"), async (req, res) => {
+    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+    if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
+    if (!(await googleReady())) return sendError(res, 503, "not_configured", "Google sign-in is not set up on this server. A super admin sets it up on the admin page");
+    res.json({ url: await google!.authorizeUrl(state!.make({ userId: res.locals.user.id, orgId, projectId, service: "hub" }), urls!.callback, GOOGLE_SCOPES) });
+  });
+
+  // Asks Google whether the connection still works.
+  router.post(`${base}/google/check`, requireRole(db, "admin"), async (req, res) => {
+    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+    if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
+    if (!vault || !google) return sendError(res, 503, "not_configured", "The server cannot store secrets. Set BETTER_AUTH_SECRET.");
+    const refresh = await openGoogle(orgId, projectId);
+    if (!refresh) return sendError(res, 409, "not_connected", "Google is not connected to this project");
+    const outcome = await google.accessToken(refresh).then(() => ({ ok: true, message: "Google accepts the connection.", revoked: false }), (error: unknown) => {
+      if (!(error instanceof GoogleError)) throw error;
+      return { ok: false, message: error.message, revoked: error.code === "invalid_grant" };
+    });
+    await withOrg(db, orgId, (tx) => tx.update(integrations).set({ status: outcome.revoked ? "needs_reconnect" : "connected", ...(outcome.ok ? { checkedAt: new Date() } : {}) })
+      .where(and(eq(integrations.projectId, projectId), eq(integrations.provider, "google"), eq(integrations.organizationId, orgId))));
+    res.json({ ok: outcome.ok, message: outcome.message });
+  });
+
+  // Forgets the account, takes every employee's access with it, and tells Google to cancel the connection.
+  router.delete(`${base}/google`, requireRole(db, "admin"), async (req, res) => {
+    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+    if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
+    const refresh = vault && google ? await openGoogle(orgId, projectId) : undefined;
+    await withOrg(db, orgId, async (tx) => {
+      await tx.delete(integrations).where(and(eq(integrations.projectId, projectId), eq(integrations.provider, "google"), eq(integrations.organizationId, orgId)));
+      await recordInOrg(tx, orgId, res.locals.user, { action: "integration.disconnected", targetType: "project", targetId: projectId, details: { provider: "google" } });
+    });
+    if (refresh) await google!.revoke(refresh);
+    res.status(204).end();
+  });
+
+  async function openGoogle(orgId: string, projectId: string) {
+    const [row] = await withOrg(db, orgId, (tx) => tx.select({ sealed: integrations.credentialEncrypted }).from(integrations)
+      .where(and(eq(integrations.projectId, projectId), eq(integrations.provider, "google"), eq(integrations.organizationId, orgId))));
+    if (!row || !vault) return undefined;
+    try {
+      return vault.open(row.sealed, sealedFor(projectId));
+    } catch {
+      return undefined;
+    }
+  }
+
+  // Google sends the browser back to one address for every tool; the signed state says this one is the hub's.
+  router.get("/google/callback", async (req, res, next) => {
+    const signed = state?.read(req.query.state);
+    if (signed?.service !== "hub") return next();
+    const back = (projectId: string | undefined, outcome: string) => res.redirect(`${urls!.web}${projectId ? `/p/${projectId}/tools` : "/start"}?hub=google-${outcome}`);
+    const { userId, orgId, projectId } = signed;
+    if (!(await googleReady()) || !orgId || !projectId || userId !== res.locals.user.id) return back(undefined, "invalid");
+    // Roles can change between leaving and coming back.
+    const [membership] = await withOrg(db, orgId, (tx) => tx.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.organizationId, orgId), eq(memberships.userId, userId!))));
+    if (!membership || !["admin", "owner"].includes(membership.role) || !(await hasProject(orgId, projectId))) return back(undefined, "invalid");
+    if (req.query.error || typeof req.query.code !== "string") return back(projectId, "cancelled");
+    const [org] = await withOrg(db, orgId, (tx) => tx.select({ status: organizations.status }).from(organizations).where(eq(organizations.id, orgId)));
+    if (org?.status !== "active") return back(projectId, "invalid");
+    let connected: { refreshToken: string; email: string };
+    try {
+      const got = await google!.exchange(req.query.code, urls!.callback, GOOGLE_SCOPES);
+      connected = { refreshToken: got.refreshToken, email: await google!.email(got.accessToken) };
+    } catch (error) {
+      if (!(error instanceof GoogleError)) throw error;
+      return back(projectId, error.code === "scopes" ? "scopes" : "error");
+    }
+    // Signing in again replaces the account; the employees' access stays.
+    const values = { accountLabel: connected.email, credentialEncrypted: vault!.seal(connected.refreshToken, sealedFor(projectId)), scopes: GOOGLE_SCOPES, status: "connected" as const, checkedAt: new Date() };
+    await withOrg(db, orgId, async (tx) => {
+      await tx.insert(integrations).values({ projectId, provider: "google", organizationId: orgId, ...values })
+        .onConflictDoUpdate({ target: [integrations.projectId, integrations.provider], set: values });
+      await recordInOrg(tx, orgId, res.locals.user, { action: "integration.connected", targetType: "project", targetId: projectId, details: { provider: "google", account: connected.email } });
+    });
+    back(projectId, "connected");
   });
 
   return router;

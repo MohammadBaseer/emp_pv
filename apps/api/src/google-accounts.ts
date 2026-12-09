@@ -162,7 +162,7 @@ export function googleAccountRoutes(db: Db, vault: Vault | undefined, google: Go
     const signed = state?.read(req.query.state);
     const service = signed?.service;
     // A Gmail sign-in carries no service: the Gmail routes answer it.
-    if (!service) return next();
+    if (!service || service === "hub") return next(); // "hub": integrations.ts answers it
     const back = (projectId: string | undefined, outcome: string) => res.redirect(`${urls.web}${projectId ? `/p/${projectId}/tools` : "/start"}?${service}=${outcome}`);
     const { userId, orgId, projectId, employeeId } = signed;
     if (!(await google.configured()) || !vault || !orgId || !projectId || !employeeId || userId !== res.locals.user.id) return back(undefined, "invalid");
