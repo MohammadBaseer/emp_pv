@@ -22,6 +22,7 @@ import { githubCodeTool } from "./tools/github-code.js";
 import { githubIssueTool } from "./tools/github-issue.js";
 import { slackTool } from "./tools/slack.js";
 import { createSlack, slackRoutes } from "./slack.js";
+import { integrationRoutes } from "./integrations.js";
 import type { OAuthApp } from "./oauth.js";
 import { linearTool } from "./tools/linear.js";
 import { createLinear, linearRoutes } from "./linear.js";
@@ -197,6 +198,7 @@ export function createApp({
     api.use(runRoutes(db, tools, llm, dailyRunLimit, worker, embedder));
     api.use(chatRoutes(db, llm, dailyRunLimit, embedder));
     api.use(githubRoutes(db, provider));
+    api.use(integrationRoutes(db));
     api.use(slackRoutes(db, vault, slack, state, webOrigin));
     api.use(linearRoutes(db, vault, linear, state, webOrigin));
     api.use(notionRoutes(db, vault, notion, state, webOrigin));
