@@ -596,6 +596,22 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
   const email = page.getByTestId("approval-card");
   await expect(email).toContainText("Send an email to sam@client.test: Your refund");
+  // Mistakes are explained on the card, and nothing can be approved until they are fixed.
+  const to = email.getByLabel(/^To \(/);
+  const approve = email.getByRole("button", { name: /^Approve/ });
+  await to.fill("sam@client");
+  await expect(email).toContainText("no valid domain");
+  await expect(approve).toBeDisabled();
+  await to.fill("sam@client.test lee@client.test");
+  await expect(email).toContainText("Put a comma between the addresses: sam@client.test, lee@client.test");
+  await to.fill("");
+  await expect(email).toContainText("Add at least one email address");
+  await to.fill("sam@client.test");
+  await email.getByLabel(/^Cc \(/).fill("not-an-address");
+  await expect(email).toContainText("needs an @");
+  await expect(approve).toBeDisabled();
+  await email.getByLabel(/^Cc \(/).fill("");
+  await expect(approve).toBeEnabled();
   await email.getByLabel(/Email text/).fill("It is on its way. (edited)");
   await email.getByRole("button", { name: "Approve edited" }).click();
   await expect(email).toHaveCount(0);

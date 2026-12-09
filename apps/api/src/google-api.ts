@@ -25,7 +25,14 @@ export function createGoogle(getApp: AppLookup | undefined, fetcher: typeof fetc
     if (!res.ok) {
       const code = typeof data.error === "string" ? data.error : data.error?.status ?? "unknown";
       if (res.status === 401 || code === "invalid_grant" || code === "UNAUTHENTICATED") throw new GoogleError(REVOKED, false, "invalid_grant");
-      if (res.status === 403) throw new GoogleError("Google did not allow that. Connect it again and allow every permission it asks for", false, "forbidden");
+      if (res.status === 403) {
+        // Google says why: most often the API is not switched on in the Google Cloud project, or a permission was not ticked.
+        const why = typeof data.error === "object" ? (data.error?.message ?? "").replace(/\s+/g, " ").slice(0, 220) : "";
+        const off = /has not been used|is disabled|accessNotConfigured|SERVICE_DISABLED/i.test(JSON.stringify(data).slice(0, 2000));
+        throw new GoogleError(off
+          ? `This Google service is not switched on in your Google Cloud project. Open APIs & Services, Library, enable the Calendar, Drive and Gmail APIs, wait a minute and try again.${why ? ` Google says: ${why}` : ""}`
+          : `Google did not allow that. Connect it again and allow every permission it asks for.${why ? ` Google says: ${why}` : ""}`, false, "forbidden");
+      }
       if (res.status === 404) throw new GoogleError("Google cannot find that. Check the address or the folder", false, "not_found");
       if (res.status === 429) throw new GoogleError("Google asked us to slow down. Try again in a minute", false, "rate_limited");
       throw new GoogleError(`Google refused the request (${code})`, false, code);
@@ -85,6 +92,27 @@ export function createGoogle(getApp: AppLookup | undefined, fetcher: typeof fetc
       if (res.status === 404) throw new GoogleError("Google cannot find that file", false, "not_found");
       if (!res.ok) throw new GoogleError(`Google refused the request (${res.status})`, res.status >= 500);
       return (await res.text()).slice(0, limit);
+    },
+    /** A file's bytes, for a kind of file that is not text (Word, PDF). More than `maxBytes` is refused, however it is announced. */
+    async bytes(url: string, accessToken: string, maxBytes: number): Promise<Buffer> {
+      const res = await fetcher(url, { ...authed(accessToken), signal: AbortSignal.timeout(30_000), redirect: "error" }).catch(() => {
+        throw new GoogleError("Google could not be reached or took too long", true);
+      });
+      if (res.status === 401) throw new GoogleError(REVOKED, false, "invalid_grant");
+      if (res.status === 403) throw new GoogleError("Google did not allow reading that file", false, "forbidden");
+      if (res.status === 404) throw new GoogleError("Google cannot find that file", false, "not_found");
+      if (!res.ok) throw new GoogleError(`Google refused the request (${res.status})`, res.status >= 500);
+      const tooBig = () => new GoogleError(`This file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB, which is too large to read`, false, "too_large");
+      if (Number(res.headers.get("content-length") ?? 0) > maxBytes) throw tooBig();
+      const chunks: Buffer[] = [];
+      let size = 0;
+      if (!res.body) return Buffer.alloc(0);
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        size += chunk.byteLength;
+        if (size > maxBytes) throw tooBig();
+        chunks.push(Buffer.from(chunk));
+      }
+      return Buffer.concat(chunks);
     },
   };
 }

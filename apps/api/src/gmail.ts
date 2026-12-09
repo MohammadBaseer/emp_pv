@@ -63,7 +63,13 @@ export function createGmail(getApp: AppLookup | undefined, fetcher: typeof fetch
     if (!res.ok) {
       const code = typeof data.error === "string" ? data.error : data.error?.status ?? "unknown";
       if (res.status === 401 || code === "invalid_grant" || code === "UNAUTHENTICATED") throw new GmailError(REVOKED, false, "invalid_grant");
-      if (res.status === 403) throw new GmailError("Google did not allow that. Connect Gmail again and allow reading and sending email", false, "forbidden");
+      if (res.status === 403) {
+        const why = typeof data.error === "object" ? (data.error?.message ?? "").replace(/\s+/g, " ").slice(0, 220) : "";
+        const off = /has not been used|is disabled|accessNotConfigured|SERVICE_DISABLED/i.test(JSON.stringify(data).slice(0, 2000));
+        throw new GmailError(off
+          ? `The Gmail API is not switched on in your Google Cloud project. Open APIs & Services, Library, enable the Gmail API, wait a minute and try again.${why ? ` Google says: ${why}` : ""}`
+          : `Google did not allow that. Connect Gmail again and allow reading and sending email.${why ? ` Google says: ${why}` : ""}`, false, "forbidden");
+      }
       if (res.status === 429) throw new GmailError("Google asked us to slow down. Try again in a minute", false, "rate_limited");
       throw new GmailError(`Google refused the request (${code})`, false, code);
     }
@@ -112,10 +118,12 @@ export function createGmail(getApp: AppLookup | undefined, fetcher: typeof fetch
         return { at: message.internalDate ? new Date(Number(message.internalDate)) : undefined, from: header("from"), subject: header("subject"), text: textOf(message.payload).slice(0, chars) };
       }));
     },
-    /** Sends one plain-text email and returns a link to it in Gmail. */
-    async send(accessToken: string, to: string, subject: string, body: string) {
+    /** Sends one plain-text email and returns a link to it in Gmail. Every address was checked to hold no spaces or line breaks. Gmail takes the Bcc header out before delivering. */
+    async send(accessToken: string, { to, cc = [], bcc = [], subject, body }: { to: string[]; cc?: string[]; bcc?: string[]; subject: string; body: string }) {
       const raw = [
-        `To: ${to}`,
+        `To: ${to.join(", ")}`,
+        ...(cc.length ? [`Cc: ${cc.join(", ")}`] : []),
+        ...(bcc.length ? [`Bcc: ${bcc.join(", ")}`] : []),
         `Subject: =?UTF-8?B?${Buffer.from(subject, "utf8").toString("base64")}?=`,
         "MIME-Version: 1.0",
         "Content-Type: text/plain; charset=UTF-8",

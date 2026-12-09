@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  LuChevronDown, LuCircleAlert, LuCircleCheck, LuGitBranch, LuListChecks, LuPlay, LuPlus, LuSearch, LuShieldCheck, LuSquare, LuTrash2, LuWrench, LuX,
+  LuBriefcase, LuChevronDown, LuCircleAlert, LuCircleCheck, LuGitBranch, LuListChecks, LuPlay, LuPlus, LuSearch, LuShieldCheck, LuSquare, LuTrash2, LuWrench, LuX,
 } from "react-icons/lu";
 import { Avatar, ConfirmDialog, Modal, PageHeader, TimeAgo, toast, useEscape, Waveform } from "@/components/ui";
 import { formatDate, formatDateTime, money } from "@/lib/format";
@@ -13,7 +13,7 @@ import { routes } from "@/lib/routes";
 import { activeRun, byId, STATUS_LABEL, TASK_COLUMNS, taskKey } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
 import { agent, board, isDemo } from "@/lib/workspace";
-import { activeStage, CardProgress, Celebration, OverallProgress, StageTimeline } from "./BoardProgress";
+import { activeStage, CardProgress, Celebration, OverallProgress, STAGE_ICONS, StageTimeline } from "./BoardProgress";
 import type { AppState, Priority, RunStep, Task, TaskStatus } from "@/lib/types";
 
 /** Cards a column shows before the rest are folded away. */
@@ -111,6 +111,7 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
             onDrop={(e) => { e.preventDefault(); drop(col.status); }}
           >
             <div className="column-head">
+              <span className="column-icon" aria-hidden>{STAGE_ICONS[col.status]}</span>
               {col.label}<span className="badge">{col.tasks.length}</span>
               {(demo || !RUN_STATUSES.includes(col.status)) && <button className="btn btn-ghost btn-sm" style={{ marginLeft: "auto", padding: 4 }} aria-label={`Add task to ${col.label}`} onClick={() => setCreating(col.status)}><LuPlus /></button>}
             </div>
@@ -135,9 +136,9 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
 
 function TaskCard({ t, state, onOpen, onDragStart }: { t: Task; state: AppState; onOpen: () => void; onDragStart: () => void }) {
   const e = byId(state, t.assigneeId);
-  const run = activeRun(t);
+  const working = activeRun(t)?.status === "running";
   return (
-    <button className={clsx("task-card", t.status === "failed" && "failed")} draggable onDragStart={(ev) => { ev.dataTransfer.setData("text/plain", t.id); onDragStart(); }} onClick={onOpen} data-testid={`task-${t.number}`}>
+    <button className={clsx("task-card", t.status === "failed" && "failed", working && "running")} draggable onDragStart={(ev) => { ev.dataTransfer.setData("text/plain", t.id); onDragStart(); }} onClick={onOpen} data-testid={`task-${t.number}`}>
       <div className="task-meta">
         <span>{taskKey(state, t)}</span>
         {t.priority !== "none" && <span className={clsx("prio", t.priority)}>{t.priority}</span>}
@@ -145,12 +146,18 @@ function TaskCard({ t, state, onOpen, onDragStart }: { t: Task; state: AppState;
         {t.status === "waiting_approval" && <LuShieldCheck color="var(--warning)" aria-label="Waiting for approval" />}
       </div>
       <div className="t-title">{t.title}</div>
-      <div className="task-meta">
-        {e ? <><Avatar employee={e} size={22} /> {e.name}</> : <span className="faint">Unassigned</span>}
-        <span className="spacer" />
-        {run?.status === "running" ? <span className="row small" data-testid="working">Working <Waveform seed={t.id} mode="live" count={10} /></span> : t.dueAt ? <span suppressHydrationWarning>Due {formatDate(t.dueAt)}</span> : null}
+      <div className="task-who">
+        {e ? <span className="task-assignee"><Avatar employee={e} size={22} /><span>{e.name}</span></span> : <span className="faint small">Unassigned</span>}
       </div>
-      <CardProgress task={t} subtasks={state.tasks.filter((s) => s.parentId === t.id)} running={run?.status === "running"} />
+      {working ? (
+        <div className="task-state" data-testid="working">
+          <span className="task-working"><LuBriefcase aria-hidden /><span>Working</span></span>
+          <i className="task-divider" aria-hidden />
+          <Waveform seed={t.id} mode="live" count={10} />
+        </div>
+      ) : t.dueAt ? <div className="task-state"><span suppressHydrationWarning>Due {formatDate(t.dueAt)}</span></div> : null}
+      <CardProgress task={t} subtasks={state.tasks.filter((s) => s.parentId === t.id)} />
+      {working && <span className="task-wave" aria-hidden />}
     </button>
   );
 }

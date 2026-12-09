@@ -18,7 +18,7 @@ const OUTCOMES: Record<string, { ok: boolean; text: string }> = {
 
 const TEXT: Record<GoogleService, { label: string; testId: string; about: string }> = {
   calendar: { label: "Google Calendar", testId: "calendar-tool", about: "Every employee has a calendar of their own: an admin signs in with Google for each one. An employee can read the next two weeks and, if allowed, draft an event. An event is created only after an admin or owner approves it, and nobody is invited." },
-  drive: { label: "Google Drive", testId: "drive-tool", about: "Every employee has a Drive of their own: an admin signs in with Google for each one and chooses one folder. The employee can read the Docs, Sheets, Slides and text files in that folder. Nothing in Drive is ever changed." },
+  drive: { label: "Google Drive", testId: "drive-tool", about: "Every employee has a Drive of their own: an admin signs in with Google for each one and chooses one folder. The employee can read the Docs, Sheets, Slides, Word (.docx), PDF and text files in that folder. Nothing in Drive is ever changed." },
 };
 
 /** Calendar or Drive: every employee has an account of their own, which an admin signs in with Google for. */

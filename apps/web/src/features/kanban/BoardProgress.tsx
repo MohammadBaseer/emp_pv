@@ -4,7 +4,7 @@ import { LuCheck, LuChevronsRight, LuCircleCheck, LuFlag, LuInbox, LuPlay, LuSea
 import { TASK_COLUMNS } from "@/lib/selectors";
 import type { Task, TaskStatus } from "@/lib/types";
 
-const ICONS: Partial<Record<TaskStatus, ReactNode>> = {
+export const STAGE_ICONS: Partial<Record<TaskStatus, ReactNode>> = {
   backlog: <LuInbox />, todo: <LuPlay />, in_progress: <LuChevronsRight />, waiting_approval: <LuShieldCheck />, needs_review: <LuSearch />, done: <LuFlag />,
 };
 
@@ -39,7 +39,7 @@ export function StageTimeline({ counts, active }: { counts: number[]; active?: T
         const phase = i < at || (i === at && c.status === "done") ? "passed" : i === at ? "active" : "upcoming";
         return (
           <li key={c.status} className={clsx("stage", phase)} aria-current={i === at ? "step" : undefined} data-testid={`stage-${c.status}`}>
-            <span className="stage-node" aria-hidden>{phase === "passed" ? <LuCheck /> : ICONS[c.status]}</span>
+            <span className="stage-node" aria-hidden>{phase === "passed" ? <LuCheck /> : STAGE_ICONS[c.status]}</span>
             <span className="stage-name">{c.label}</span>
             <span className="stage-count">{counts[i]} {counts[i] === 1 ? "task" : "tasks"}</span>
           </li>
@@ -80,8 +80,8 @@ export function Celebration({ tasks }: { tasks: Task[] }) {
   );
 }
 
-/** Only real numbers: finished subtasks. A running task has no known percentage, so its bar just moves. */
-export function CardProgress({ task, subtasks, running }: { task: Task; subtasks: Task[]; running: boolean }) {
+/** Only real numbers: finished subtasks. A running task shows its waveform on the card, not a bar. */
+export function CardProgress({ task, subtasks }: { task: Task; subtasks: Task[] }) {
   if (task.status === "done") return <span className="card-done"><LuCircleCheck aria-hidden /> Completed</span>;
   if (subtasks.length) {
     const done = subtasks.filter((s) => s.status === "done").length;
@@ -92,6 +92,5 @@ export function CardProgress({ task, subtasks, running }: { task: Task; subtasks
       </span>
     );
   }
-  if (!running) return null;
-  return <span className="card-progress"><span className="bar moving" role="progressbar" aria-label="Work in progress"><i /></span></span>;
+  return null;
 }

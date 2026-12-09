@@ -192,17 +192,17 @@ describe("Gmail for employees", () => {
     expect((await alice.get(`${org}/projects/${project}/approvals?status=pending`)).body.data).toEqual([]);
     expect(google.calls.some((c) => c.url.endsWith("/messages/send"))).toBe(false);
 
-    // Send: a draft waits, goes to exactly one address, and nothing is sent before a decision.
+    // Send: a draft with a bad address is sent back to the model, a good one waits, and nothing is sent before a decision.
     expect((await give("send")).status).toBe(200);
     generate.mockReset();
-    generate.mockImplementationOnce(say([{ name: "propose_email", args: { to: "a@b.test, c@d.test", subject: "Two people", body: "Hello" } }]))
+    generate.mockImplementationOnce(say([{ name: "propose_email", args: { to: "a@b.test, not-an-address", subject: "Two people", body: "Hello" } }]))
       .mockImplementationOnce(say([{ name: "propose_email", args: { to: "sam@client.test", subject: "Your refund", body: "It is on its way.\nThanks!" } }])).mockImplementation(done);
     const drafting = await run("Reply");
     expect(names(drafting.last)).toContain("propose_email");
     expect(drafting.status).toBe("waiting_approval");
-    expect(generate.mock.calls.some((c) => c[0].prompt.includes("is not a single email address"))).toBe(true);
+    expect(generate.mock.calls.some((c) => c[0].prompt.includes("is not a plain email address"))).toBe(true);
     const [approval] = (await alice.get(`${org}/projects/${project}/approvals?status=pending`)).body.data;
-    expect(approval).toMatchObject({ summary: "Send an email to sam@client.test: Your refund", canDecide: true, payload: { email: { to: "sam@client.test", subject: "Your refund", body: "It is on its way.\nThanks!" } } });
+    expect(approval).toMatchObject({ summary: "Send an email to sam@client.test: Your refund", canDecide: true, payload: { email: { to: ["sam@client.test"], cc: [], bcc: [], subject: "Your refund", body: "It is on its way.\nThanks!" } } });
     expect(google.calls.some((c) => c.url.endsWith("/messages/send"))).toBe(false);
     const decide = (body: object, who = alice, base = org) => who.post(`${base}/approvals/${approval.id}/decide`).send(body);
     expect((await decide({ decision: "approve" }, carol)).status).toBe(403);
@@ -210,6 +210,12 @@ describe("Gmail for employees", () => {
     expect((await decide({ decision: "approve", issue: { title: "x", body: "" } })).status).toBe(400);
     expect((await decide({ decision: "approve", email: { to: "a@b.test\r\nBcc: x@y.test", subject: "Hi", body: "Hello" } })).status).toBe(400);
     expect((await decide({ decision: "approve", email: { to: "a@b.test", subject: "Hi\r\nBcc: x@y.test", body: "Hello" } })).status).toBe(400);
+    // Copies are checked like the main address: no header injection, no empty To, at most ten addresses in all.
+    expect((await decide({ decision: "approve", email: { to: "a@b.test", cc: "c@d.test\r\nBcc: x@y.test", subject: "Hi", body: "Hello" } })).status).toBe(400);
+    expect((await decide({ decision: "approve", email: { to: "a@b.test", bcc: ["c d@e.test"], subject: "Hi", body: "Hello" } })).status).toBe(400);
+    expect((await decide({ decision: "approve", email: { to: "", cc: "c@d.test", subject: "Hi", body: "Hello" } })).status).toBe(400);
+    const eleven = Array.from({ length: 11 }, (_, i) => `p${i}@client.test`);
+    expect((await decide({ decision: "approve", email: { to: eleven.slice(0, 5), cc: eleven.slice(5, 8), bcc: eleven.slice(8), subject: "Hi", body: "Hello" } })).status).toBe(400);
 
     // Lowered to read after the draft: nothing is sent.
     await give("read");
@@ -226,15 +232,21 @@ describe("Gmail for employees", () => {
     google.fail = false;
 
     // Approved with an edit: the edited email is sent once, with safe headers and a UTF-8 subject.
-    const approved = await decide({ decision: "approve", email: { to: "sam@client.test", subject: "Your refund – done", body: "It was sent today." } });
+    // Several addresses, a copy and a hidden copy; an address written twice is kept once.
+    const approved = await decide({ decision: "approve", email: { to: "sam@client.test, lee@client.test", cc: ["boss@client.test", "SAM@client.test"], bcc: "audit@client.test; lee@client.test", subject: "Your refund – done", body: "It was sent today." } });
     expect(approved.body).toMatchObject({ status: "edited_approved", resultUrl: "https://mail.google.com/mail/u/0/#all/t9" });
     const sentMail = google.calls.filter((c) => c.url.endsWith("/messages/send") && c.method === "POST");
     const raw = Buffer.from((JSON.parse(sentMail.at(-1)!.body) as { raw: string }).raw, "base64url").toString("utf8");
     expect(sentMail.filter((c) => Buffer.from((JSON.parse(c.body) as { raw: string }).raw, "base64url").toString().includes("To: sam@client.test"))).toHaveLength(2);
-    expect(raw).toContain("To: sam@client.test\r\n");
+    expect(raw).toContain("To: sam@client.test, lee@client.test\r\n");
+    expect(raw).toContain("Cc: boss@client.test\r\n");
+    expect(raw).toContain("Bcc: audit@client.test\r\n");
+    // The first try (before the edit) had one address and no copies.
+    const first = Buffer.from((JSON.parse(sentMail[0].body) as { raw: string }).raw, "base64url").toString("utf8");
+    expect(first).not.toMatch(/^(Cc|Bcc):/m);
+    expect(approved.body.editedPayload.email).toMatchObject({ to: ["sam@client.test", "lee@client.test"], cc: ["boss@client.test"], bcc: ["audit@client.test"] });
     expect(raw).toContain(`Subject: =?UTF-8?B?${Buffer.from("Your refund – done").toString("base64")}?=`);
     expect(raw).toContain(Buffer.from("It was sent today.").toString("base64"));
-    expect(raw).not.toContain("Bcc");
     expect((await decide({ decision: "approve" })).status).toBe(409);
 
     // A revoked connection is noticed by the check, and the employee then gets no Gmail.
