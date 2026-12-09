@@ -1,23 +1,43 @@
 {
   "permissions": {
     "deny": [
-      "Read(./apps/api/.env)",
+      "Read(./**/.env)",
+      "Read(./**/.env.*)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
       "Read(./**/*.crt)",
       "Bash(git push --force:*)",
-      "PowerShell(git push --force:*)"
+      "Bash(git push -f:*)",
+      "PowerShell(git push --force:*)",
+      "PowerShell(git push -f:*)"
     ],
     "ask": [
       "Bash(git push:*)",
       "PowerShell(git push:*)",
+      "Bash(gh pr merge:*)",
+      "PowerShell(gh pr merge:*)",
       "Bash(pnpm --filter @uswah/db run db:migrate:*)",
-      "PowerShell(pnpm --filter @uswah/db run db:migrate:*)"
+      "PowerShell(pnpm --filter @uswah/db run db:migrate:*)",
+      "Bash(pnpm --filter @uswah/db run db:app-password:*)",
+      "PowerShell(pnpm --filter @uswah/db run db:app-password:*)"
     ]
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|Read|Bash|PowerShell",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/harness/guard.cjs\"" }]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
         "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/harness/lint-edited.cjs\"" }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/harness/check-fast.cjs\" --hook", "timeout": 180 }]
       }
     ]
   }
