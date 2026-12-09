@@ -525,6 +525,13 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
   await expect(linear).toContainText("Not connected");
 
+  // Integration Tools: the project's Google account is one card; nothing is connected yet, so there is no access table.
+  await page.goto(`${base}/tools`);
+  const hub = page.getByTestId("hub-google");
+  await expect(hub).toContainText("Not connected");
+  await expect(hub.getByRole("button", { name: "Connect Google" })).toBeVisible();
+  await expect(hub.getByRole("table")).toHaveCount(0);
+
   // Notion is connected by pasting an integration token; the employee drafts a page and it is created only after approval.
   await page.goto(`${base}/tools`);
   const notion = page.getByTestId("notion-tool");

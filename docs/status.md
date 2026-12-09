@@ -71,3 +71,9 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 - A hire that fails partway can leave a draft job description or employee behind.
 - "Refine selection" in the editor is a demo.
 
+
+## Integration Tools hub (started 9 December 2026, not merged)
+Plan: `docs/architecture/integration-hub.md`. Built so far on branch `feat/integration-hub-foundation`:
+- Tables `integrations` and `integration_grants` (migration 0068, row-level security), the service catalog with capability classes, routes to see the catalog and set or remove each employee's access (off, read, write).
+- Connecting the project's Google account (one sign-in for Gmail, Calendar and Drive), checking it, and disconnecting it; an "Integration Tools" card with an access table at the top of the Tools page.
+- Tried with the fake services in tests only. **Not tried with the real Google**, and the existing Gmail, Calendar and Drive tools still use the old per-employee accounts: they do not read the hub's tables yet. Slack, GitHub, Linear and Notion are not moved. GitLab, Sheets, Facebook and Instagram are not built.

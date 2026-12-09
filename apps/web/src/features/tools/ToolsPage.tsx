@@ -11,6 +11,7 @@ import { LinearTool } from "./LinearTool";
 import { NotionTool } from "./NotionTool";
 import { GmailTool } from "./GmailTool";
 import { GoogleTool } from "./GoogleTools";
+import { IntegrationHub } from "./IntegrationHub";
 
 export function ToolsPage() {
   const state = useAppState();
@@ -52,6 +53,7 @@ export function ToolsPage() {
     return (
       <>
         <PageHeader crumb={`${state.project.name} / Tools`} title="Tools" subtitle="Connect apps once, then choose what each employee may do. Nothing changes outside Uswah without approval." />
+        <IntegrationHub />
         <GitHubTool />
         <SlackTool />
         <LinearTool />
