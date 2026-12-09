@@ -10,6 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The harness check compares the migrations with main.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -17,6 +20,21 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
+      - run: pnpm run harness:check
+
+  # Known vulnerabilities in what ships. Informational: it never blocks a merge, read it when it is red.
+  audit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level high
 
   web:
     runs-on: ubuntu-latest
@@ -58,7 +76,8 @@ jobs:
       - run: pnpm exec turbo run typecheck test:unit build --filter=@uswah/api --filter=@uswah/db
 
   # After a merge to main, once every check above has passed, Coolify builds and deploys both apps.
-  # The four secrets are set in the repository settings; without them nothing is deployed.
+  # The four secrets are set in the repository settings. If one is missing this job FAILS, so a merge cannot look
+  # deployed when nothing was. To deploy by hand on purpose, set the repository variable AUTO_DEPLOY to "off".
   deploy:
     needs: [lint, web, api]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -70,9 +89,14 @@ jobs:
       COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
       COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
       UUIDS: ${{ secrets.COOLIFY_API_UUID }},${{ secrets.COOLIFY_WEB_UUID }}
+      AUTO_DEPLOY: ${{ vars.AUTO_DEPLOY }}
     steps:
       - name: Deploy on Coolify
         run: |
+          if [ "$AUTO_DEPLOY" = "off" ]; then
+            echo "::notice title=Auto deploy is off::AUTO_DEPLOY is off, so nothing was deployed. Deploy from Coolify, or remove the variable."
+            exit 0
+          fi
           # Say which secrets are present (names only, never values), so a missing one is easy to see.
           for name in COOLIFY_URL COOLIFY_TOKEN COOLIFY_API_UUID COOLIFY_WEB_UUID; do
             case "$name" in
@@ -84,8 +108,8 @@ jobs:
             if [ -z "$value" ]; then echo "::error title=Missing secret::$name is empty or not set"; missing=1; fi
           done
           if [ -n "$missing" ]; then
-            echo "::warning title=Nothing deployed::Add the missing secrets in Settings, Secrets and variables, Actions."
-            exit 0
+            echo "::error title=Nothing deployed::Add the missing secrets in Settings, Secrets and variables, Actions, or set the variable AUTO_DEPLOY to off to deploy by hand."
+            exit 1
           fi
           status=$(curl --silent --show-error --max-time 60 --output response.json --write-out '%{http_code}' -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$UUIDS&force=false")
           body=$(head -c 400 response.json | tr -s '[:space:]' ' ')

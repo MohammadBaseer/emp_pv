@@ -9,7 +9,9 @@
     "lint": "eslint .",
     "docs:build": "node uswah-docs/build.mjs",
     "docs:check": "node scripts/harness/docs-check.mjs",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm run test:unit",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run harness:check && pnpm run test:unit",
+    "check:fast": "node scripts/harness/check-fast.cjs",
+    "harness:check": "node scripts/harness/harness-check.mjs",
     "test": "turbo run test:unit test:e2e",
     "test:unit": "turbo run test:unit",
     "test:e2e": "turbo run test:e2e"

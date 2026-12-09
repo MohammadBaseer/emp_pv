@@ -215,6 +215,7 @@ export function createApp({
     api.use(platformDashboardRoutes(db, platform, {
       signupMode, dailyRunLimit, model: llm?.model ?? null, email: !!mailer, githubReady: async () => !!(await provider()),
     }));
+    app.locals.api = api; // read by tests/route-inventory.test.ts
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
     app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin|github|google|slack|linear|notion)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
   }
