@@ -6,6 +6,7 @@ import { LuCheck, LuShieldCheck, LuX } from "react-icons/lu";
 import { AppTile, Avatar, EmptyState, PageHeader, TimeAgo, toast } from "@/components/ui";
 import { routes } from "@/lib/routes";
 import { lineDiff } from "@/lib/diff";
+import { checkEmail } from "@/lib/email-check";
 import { byId, taskKey } from "@/lib/selectors";
 import { useAppState } from "@/lib/store";
 import type { Approval } from "@/lib/types";
@@ -174,12 +175,18 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const [title, setTitle] = useState((a.issue ?? a.pull ?? a.linear ?? a.notion ?? (a.email && { title: a.email.subject }))?.title ?? "");
   // An issue or a pull request: both have a title and a text.
   const [to, setTo] = useState(a.email?.to ?? "");
+  const [cc, setCc] = useState(a.email?.cc ?? "");
+  const [bcc, setBcc] = useState(a.email?.bcc ?? "");
   const written = a.issue ?? a.pull ?? a.linear ?? a.notion ?? (a.email && { title: a.email.subject });
   const remember = a.toolName === "propose_memory";
   const posting = !!a.slack;
   const subtasks = !isDemo(state.project.id) && !written && !remember && !posting;
-  const edited = payload !== a.payload || (!!written && title !== written.title) || (!!a.email && to !== a.email.to);
-  const empty = written ? !title.trim() || (!!a.email && (!to.trim() || !payload.trim())) : !payload.trim();
+  const edited = payload !== a.payload || (!!written && title !== written.title) || (!!a.email && (to !== a.email.to || cc !== a.email.cc || bcc !== a.email.bcc));
+  const mail = a.email ? checkEmail({ to, cc, bcc, subject: title, body: payload }) : undefined;
+  // A message shows once the person has changed or left that field, so a fresh card is not covered in warnings.
+  const [seen, setSeen] = useState<Record<string, boolean>>({});
+  const touch = (field: string) => setSeen((s) => (s[field] ? s : { ...s, [field]: true }));
+  const empty = mail ? !mail.ok : written ? !title.trim() : !payload.trim();
   // The demo has no roles: everything can be decided there.
   const mayDecide = a.canDecide !== false;
   const details = subtasks ? proposedSubtasks(a.id).filter((s) => s.description || s.assigneeName) : [];
@@ -187,7 +194,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
     setBusy(true);
     setFailure("");
     try {
-      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload, to: a.email ? to : undefined } : payload) : undefined, remember ? "memory" : posting ? "slack" : a.linear ? "linear" : a.notion ? "notion" : a.email ? "email" : a.pull ? "pull" : "issue");
+      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload, to: a.email ? to : undefined, cc: a.email ? cc : undefined, bcc: a.email ? bcc : undefined } : payload) : undefined, remember ? "memory" : posting ? "slack" : a.linear ? "linear" : a.notion ? "notion" : a.email ? "email" : a.pull ? "pull" : "issue");
       toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
       if (decision === "approve" && canContinue && carryOn) {
         // The approval stands even if the next run cannot start, for example at the daily limit.
@@ -213,20 +220,41 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
         {integ && <span className="row small muted"><AppTile integration={integ} size="sm" /> {integ.name} · {a.toolName}</span>}
       </div>
       {a.email && (
-        <div className="field" style={{ marginBottom: 10 }}>
-          <label htmlFor={`to-${a.id}`}>To (one email address; the email is sent from this employee's own Gmail account)</label>
-          <input id={`to-${a.id}`} className="input" value={to} readOnly={!mayDecide} onChange={(ev) => setTo(ev.target.value)} />
-        </div>
+        <>
+          {([
+            ["to", "To (separate several addresses with commas; the email is sent from this employee's own Gmail account)", to, setTo],
+            ["cc", "Cc (copied openly; everyone sees these addresses)", cc, setCc],
+            ["bcc", "Bcc (copied secretly; the others do not see these addresses)", bcc, setBcc],
+          ] as const).map(([field, label, value, set]) => {
+            const problem = seen[field] || value.trim() ? mail?.[field] : undefined;
+            const note = problem ? undefined : mail?.hints[field];
+            return (
+              <div className="field" style={{ marginBottom: 10 }} key={field}>
+                <label htmlFor={`${field}-${a.id}`}>{label}</label>
+                <input id={`${field}-${a.id}`} className="input" value={value} readOnly={!mayDecide} placeholder={field === "to" ? "name@example.com, other@example.com" : "Optional"}
+                  aria-invalid={!!problem} aria-describedby={problem || note ? `${field}-note-${a.id}` : undefined}
+                  onChange={(ev) => { set(ev.target.value); touch(field); }} onBlur={() => touch(field)} />
+                {problem && <p id={`${field}-note-${a.id}`} className="small error-text" role="alert" style={{ margin: "4px 0 0" }}>{problem}</p>}
+                {note && <p id={`${field}-note-${a.id}`} className="small muted" style={{ margin: "4px 0 0" }}>{note}</p>}
+              </div>
+            );
+          })}
+          {mail?.total && <p className="small error-text" role="alert" style={{ margin: "0 0 10px" }}>{mail.total}</p>}
+        </>
       )}
       {written && (
         <div className="field" style={{ marginBottom: 10 }}>
           <label htmlFor={`title-${a.id}`}>{a.email ? "Subject" : a.notion ? "Page" : a.pull ? "Pull request" : "Issue"} {a.email ? "" : " title for "}{a.email ? "" : a.notion ? "Notion" : a.linear ? `Linear team ${a.linear.team}` : (written as { repo: string }).repo}</label>
-          <input id={`title-${a.id}`} className="input" value={title} readOnly={!mayDecide} onChange={(ev) => setTitle(ev.target.value)} />
+          <input id={`title-${a.id}`} className="input" value={title} readOnly={!mayDecide} aria-invalid={!!((seen.subject || title.trim()) && mail?.subject)}
+            onChange={(ev) => { setTitle(ev.target.value); touch("subject"); }} onBlur={() => touch("subject")} />
+          {(seen.subject || title.trim()) && mail?.subject && <p className="small error-text" role="alert" style={{ margin: "4px 0 0" }}>{mail.subject}</p>}
         </div>
       )}
       <div className="field">
         <label htmlFor={`payload-${a.id}`}>{posting ? `Message for #${a.slack!.channel} (everyone in the channel will see it; you can edit it)` : remember ? `Notes ${e?.name ?? "the employee"} will get on every task, one per line (you can edit them)` : subtasks ? "Subtasks to add, one per line (you can edit them)" : a.email ? "Email text (plain text; you can edit it)" : a.notion ? "Page text (everyone with access to the parent page will see it; you can edit it)" : a.linear ? "Issue description (everyone in the Linear team will see it; you can edit it)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
-        <textarea id={`payload-${a.id}`} className="textarea mono" value={payload} readOnly={!mayDecide} onChange={(ev) => setPayload(ev.target.value)} />
+        <textarea id={`payload-${a.id}`} className="textarea mono" value={payload} readOnly={!mayDecide} aria-invalid={!!((seen.body || payload.trim()) && mail?.body)}
+          onChange={(ev) => { setPayload(ev.target.value); touch("body"); }} onBlur={() => touch("body")} />
+        {(seen.body || payload.trim()) && mail?.body && <p className="small error-text" role="alert" style={{ margin: "4px 0 0" }}>{mail.body}</p>}
       </div>
       {a.pull && (
         <div className="stack" style={{ marginTop: 10 }}>

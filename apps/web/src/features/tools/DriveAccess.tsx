@@ -18,7 +18,7 @@ function Folder({ employee, account, google, run, mine }: { employee: Employee; 
         {google.canChange && <button className="btn btn-secondary btn-sm" disabled={!link.trim()} onClick={() => void run(async () => { await api(mine, "PUT", { folder: link.trim() }); setLink(""); })}>Save folder</button>}
       </div>
       <p className="small faint" style={{ margin: 0 }}>
-        {account.folderName ? <>Reads <strong>{account.folderName}</strong> and one level of folders inside it.</> : "No folder yet, so nothing can be read."} Only Docs, Sheets, Slides and text files can be read; nothing is changed.
+        {account.folderName ? <>Reads <strong>{account.folderName}</strong> and one level of folders inside it.</> : "No folder yet, so nothing can be read."} Docs, Sheets, Slides, Word (.docx), PDF and text files can be read; nothing is changed.
       </p>
     </div>
   );

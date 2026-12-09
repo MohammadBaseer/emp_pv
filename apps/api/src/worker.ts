@@ -97,6 +97,7 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
       let outputTokens = 0;
       let answer: Awaited<ReturnType<Llm["generate"]>>;
       let problem: string | undefined;
+      let nudged = false;
       for (let round = 0; ; round++) {
         const last = round === MAX_LOOKUP_ROUNDS;
         answer = await model.generate({
@@ -122,6 +123,12 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
             }
             if (checked) value = checked.value;
             proposals.push({ tool, value, settings });
+          }
+          // The model wrote a tool call as text instead of making it: nothing was requested. Ask once more.
+          if (!problem && !proposals.length && !last && !nudged && callable.length && (callable.some((tool) => answer.text.includes(tool.definition.name)) || /\b(draft|proposed|propose|for approval|to be approved)\b/i.test(answer.text))) {
+            nudged = true;
+            context.push("Your answer describes something for a person to approve, but you did not make the request, so nothing was requested. Call the matching tool now with the real values, and do not write a tool call as text.");
+            continue;
           }
           if (!problem || last) break;
           context.push(problem);

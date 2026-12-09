@@ -172,7 +172,7 @@ export interface Approval {
   /** Set on requests to create a Notion page; `payload` is then its text. */
   notion?: { parent: string; title: string };
   /** Set on requests to send an email; `payload` is then its body. */
-  email?: { to: string; subject: string };
+  email?: { to: string; cc: string; bcc: string; subject: string };
   /** Set on requests to add a calendar event; `payload` is then its description. */
   calendar?: { title: string; start: string; end: string; location: string };
   /** False when this person's role may not decide. */

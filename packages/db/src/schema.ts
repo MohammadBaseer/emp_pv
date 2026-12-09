@@ -436,7 +436,8 @@ type Proposal = {
   slack?: { channel: string; text: string };
   linear?: { team: string; title: string; description: string };
   notion?: { parent: string; title: string; text: string };
-  email?: { to: string; subject: string; body: string };
+  /** `to` is one address as text in drafts made before copies existed. */
+  email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string };
   calendar?: { title: string; start: string; end: string; description: string; location: string };
   pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] };
 };

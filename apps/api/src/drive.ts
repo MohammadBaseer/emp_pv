@@ -1,5 +1,6 @@
 // Google Drive for an employee, read only: the files in one folder an admin chose (and one level of subfolders).
 // The employee's own refresh token is used (see google-accounts.ts); nothing here keeps a secret.
+import { DOCX_MIME, DocumentError, docxText, MAX_DOWNLOAD_BYTES, PDF_MIME, pdfText } from "./document-text.js";
 import { GoogleError, type Google } from "./google-api.js";
 
 /** Reading files is a restricted permission at Google. */
@@ -40,7 +41,7 @@ const EXPORTS: Record<string, string> = {
 };
 const PLAIN = new Set(["text/plain", "text/markdown", "text/csv", "application/json"]);
 
-export const isReadable = (mime: string) => mime in EXPORTS || PLAIN.has(mime);
+export const isReadable = (mime: string) => mime in EXPORTS || PLAIN.has(mime) || mime === DOCX_MIME || mime === PDF_MIME;
 
 export function createDrive(google: Google) {
   const files = "https://www.googleapis.com/drive/v3/files";
@@ -73,6 +74,15 @@ export function createDrive(google: Google) {
       const exportAs = EXPORTS[file.mime];
       if (exportAs) return google.text(`${files}/${file.id}/export?${new URLSearchParams({ mimeType: exportAs })}`, accessToken, limit);
       if (PLAIN.has(file.mime)) return google.text(`${files}/${file.id}?alt=media`, accessToken, limit);
+      if (file.mime === DOCX_MIME || file.mime === PDF_MIME) {
+        const bytes = await google.bytes(`${files}/${file.id}?alt=media`, accessToken, MAX_DOWNLOAD_BYTES);
+        try {
+          return file.mime === DOCX_MIME ? await docxText(bytes, limit) : await pdfText(bytes, limit);
+        } catch (error) {
+          if (error instanceof DocumentError) throw new GoogleError(error.message, false, "unsupported");
+          throw new GoogleError("This file could not be read", false, "unsupported");
+        }
+      }
       throw new GoogleError("This kind of file cannot be read as text", false, "unsupported");
     },
   };

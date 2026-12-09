@@ -54,7 +54,7 @@ export function calendarTool({ db, google, calendar, vault }: { db: Db; google: 
         // The level only: no address or token is saved with the run.
         settings: { level: linked.level },
         instruction: linked.level === "write"
-          ? `You may read your own calendar (${linked.email}) for the next ${DAYS} days and draft one event with the ${NAME} tool. A person decides whether it is created, and nobody is invited. Give times with a UTC offset.`
+          ? `You may read your own calendar (${linked.email}) for the next ${DAYS} days and draft one event with the ${NAME} tool. A person decides whether it is created, and nobody is invited. Give times with a UTC offset. When you are asked to add an event, call the ${NAME} tool with it. Do not tell the person to add it themselves, and do not only describe the event in your answer.`
           : `You may read your own calendar (${linked.email}) for the next ${DAYS} days. You cannot create or change anything.`,
       };
     },

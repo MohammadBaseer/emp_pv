@@ -26,6 +26,9 @@ export interface Llm {
 const MAX_OUTPUT_TOKENS = 8192;
 export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 
+/** Gemini sometimes names a tool "default_api:propose_email"; ours is "propose_email". */
+const toolName = (name: string) => name.replace(/^default_api[:.]/, "");
+
 interface GeminiResponse {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean; functionCall?: { name?: string; args?: Record<string, unknown> } }[] }; finishReason?: string }[];
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
@@ -76,7 +79,7 @@ export function createGemini({ apiKey, model = DEFAULT_GEMINI_MODEL, fetcher = f
         const chunk = JSON.parse(data) as GeminiResponse;
         const candidate = chunk.candidates?.[0];
         for (const part of candidate?.content?.parts ?? []) {
-          if (part.functionCall?.name) calls.push({ name: part.functionCall.name, args: part.functionCall.args ?? {} });
+          if (part.functionCall?.name) calls.push({ name: toolName(part.functionCall.name), args: part.functionCall.args ?? {} });
           else if (part.text && !part.thought) {
             text += part.text;
             onText(part.text);
@@ -129,7 +132,7 @@ export function createGemini({ apiKey, model = DEFAULT_GEMINI_MODEL, fetcher = f
       }
       const candidate = body.candidates?.[0];
       const text = (candidate?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
-      const toolCalls = (candidate?.content?.parts ?? []).flatMap((p) => (p.functionCall?.name ? [{ name: p.functionCall.name, args: p.functionCall.args ?? {} }] : []));
+      const toolCalls = (candidate?.content?.parts ?? []).flatMap((p) => (p.functionCall?.name ? [{ name: toolName(p.functionCall.name), args: p.functionCall.args ?? {} }] : []));
       if (candidate?.finishReason !== "STOP" || (!text && !toolCalls.length)) {
         throw new Error(`Gemini returned no complete answer (${candidate?.finishReason ?? "no candidate"})`);
       }

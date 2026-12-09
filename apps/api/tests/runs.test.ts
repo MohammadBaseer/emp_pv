@@ -265,10 +265,40 @@ describe("approvals", () => {
     expect((await agent.post(`${url}/runs`).send({ continue: true })).status).toBe(409);
     expect((await agent.get(`${url}/comments`)).body.data.at(-1).bodyMd).toBe("Not needed");
   });
+
+  it("asks once more when the model writes a tool call as text instead of making it", async () => {
+    const model = vi.fn<Llm["generate"]>()
+      .mockResolvedValueOnce({ text: "Here is the proposed draft: split it in two. A person must approve it.", inputTokens: 1, outputTokens: 1 })
+      .mockResolvedValueOnce({ text: "", inputTokens: 1, outputTokens: 1, toolCalls: [{ name: "propose_subtasks", args: { subtasks: [{ title: "Real one" }] } }] });
+    const server = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open", llm: { model: "fake", generate: model } });
+    const agent = request.agent(server);
+    await agent.post("/api/auth/sign-up/email").set("origin", origin).send({ name: "tex", email: "tex@example.test", password: randomBytes(12).toString("hex") }).expect(200);
+    const org = `/api/v1/orgs/${(await agent.post("/api/v1/orgs").send({ name: "tex", slug: "tex" })).body.id}`;
+    const project = (await agent.post(`${org}/projects`).send({ name: "P", key: "TX" })).body.id;
+    const jd = (await agent.post(`${org}/projects/${project}/job-descriptions`).send({ title: "J", contentMd: "# J" })).body;
+    await agent.post(`${org}/job-description-versions/${jd.latestVersion.id}/submit`);
+    await agent.post(`${org}/job-description-versions/${jd.latestVersion.id}/approve`);
+    const employee = (await agent.post(`${org}/projects/${project}/employees`).send({ name: "A", title: "A", jobDescriptionId: jd.id, autonomy: "suggest" })).body;
+    await agent.post(`${org}/employees/${employee.id}/submit-for-approval`);
+    await agent.post(`${org}/employees/${employee.id}/hire`);
+    const task = (await agent.post(`${org}/projects/${project}/tasks`).send({ title: "Split", assigneeEmployeeId: employee.id })).body;
+    await agent.post(`${org}/tasks/${task.id}/runs`).expect(202);
+    await vi.waitFor(async () => expect((await agent.get(`${org}/tasks/${task.id}`)).body.status).toBe("waiting_approval"));
+    expect(model).toHaveBeenCalledTimes(2);
+    expect(model.mock.calls[1][0].prompt).toContain("you did not make the request");
+    expect((await agent.get(`${org}/projects/${project}/approvals?status=pending`)).body.data).toMatchObject([{ summary: "Add 1 subtask" }]);
+  });
 });
 
 describe("Gemini", () => {
   const reply = (body: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+  it("accepts a tool name with Gemini's default_api prefix", async () => {
+    const fetcher = reply({ candidates: [{ content: { parts: [{ functionCall: { name: "default_api:propose_email", args: { to: "a@b.c" } } }] }, finishReason: "STOP" }] });
+    const llm = createGemini({ apiKey: "test-key", model: "m", fetcher });
+    const answer = await llm.generate({ system: "s", prompt: "p", tools: [{ name: "propose_email", description: "d", parameters: { type: "object" } }] });
+    expect(answer.toolCalls).toEqual([{ name: "propose_email", args: { to: "a@b.c" } }]);
+  });
 
   it("sends the key in a header and reads the answer and token counts", async () => {
     const fetcher = reply({

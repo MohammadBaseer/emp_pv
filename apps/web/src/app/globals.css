@@ -284,8 +284,6 @@ button { cursor: pointer; }
 .card-progress { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 11px; color: var(--text-muted); }
 .bar { flex: 1; height: 5px; border-radius: 999px; background: var(--primary-100); overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 999px; background: var(--primary); transition: width .3s; }
-.bar.moving i { width: 40%; animation: bar-slide 1.4s ease-in-out infinite; }
-@keyframes bar-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 .celebration { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 8px; color: var(--text-strong); }
 .celebration > svg { width: 30px; height: 30px; color: var(--warning); }
 .celebration.burst > svg { animation: trophy-pop .6s ease-out; }
@@ -295,8 +293,7 @@ button { cursor: pointer; }
 @keyframes confetti-fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 0; transform: translateY(110px) rotate(320deg); } }
 @keyframes trophy-pop { 50% { transform: scale(1.35); } }
 @media (prefers-reduced-motion: reduce) {
-  .stage.active .stage-node, .celebration.burst > svg { animation: none; }
-  .bar.moving i { animation: none; width: 100%; opacity: .5; }
+  .stage.active .stage-node, .celebration.burst > svg, .task-wave { animation: none; }
   .confetti { display: none; }
 }
 .more-tasks { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; padding: 9px; border: 1px dashed var(--primary-200); border-radius: 12px; background: var(--bg-surface); color: var(--primary-600); font-size: 12px; font-weight: 600; }
@@ -310,6 +307,26 @@ button { cursor: pointer; }
 .task-card.failed { border-color: #f3b9bb; }
 .task-card .t-title { font-size: 13px; line-height: 1.35; font-weight: 600; color: var(--text-strong); margin: 3px 0 7px; }
 .task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-muted); }
+/* The employee has a row of their own. The avatar's ring reaches 5px outside it, so the picture gets room on the left. */
+.task-who { display: flex; margin: 2px 0 0; min-width: 0; }
+.task-assignee { display: inline-flex; align-items: center; gap: 10px; margin: 4px 0 2px 5px; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text-strong); }
+.task-assignee > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What the card is doing: "Working" and its wave, or the due date. */
+.task-state { display: flex; align-items: center; gap: 9px; margin-top: 9px; font-size: 12px; color: var(--text-muted); }
+.task-working { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; }
+.task-working svg { width: 15px; height: 15px; opacity: .75; }
+.task-divider { width: 1px; height: 14px; background: var(--border-strong, var(--border)); flex-shrink: 0; }
+.task-card { position: relative; overflow: hidden; }
+.task-card.running { padding-bottom: 24px; }
+/* A soft wave along the bottom of a card whose employee is working. */
+.task-wave { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; pointer-events: none; opacity: .6;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='22' viewBox='0 0 160 22'%3E%3Cpath d='M0 12 Q40 0 80 12 T160 12 V22 H0Z' fill='%23d9ccff'/%3E%3C/svg%3E") repeat-x left bottom / 160px 22px;
+  animation: wave-drift 7s linear infinite; }
+@keyframes wave-drift { to { background-position-x: 160px; } }
+/* A column's stage icon: grey, and purple where the work is now. */
+.column-icon { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--bg-surface); color: var(--text-muted); flex-shrink: 0; }
+.column-icon svg { width: 14px; height: 14px; }
+.column.active .column-icon { background: linear-gradient(135deg, var(--primary), #a78bfa); color: #fff; }
 .task-card .prio, .task-card .badge { font-size: 10.5px; padding: 1px 7px; }
 .prio { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
 .prio.urgent { background: var(--danger-50); color: #b42328; }

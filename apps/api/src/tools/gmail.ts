@@ -13,10 +13,27 @@ const MAX_BODY = 5_000;
 const MESSAGES = 10;
 const CHARS = 600;
 
-// One address, no spaces or line breaks, so that nothing can be added to the message's headers.
-const address = z.string().trim().max(254).regex(/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/, "Enter one email address");
-const mailText = z.strictObject({ to: address, subject: z.string().trim().min(1).max(MAX_SUBJECT).regex(/^[^\r\n]*$/, "One line"), body: z.string().trim().min(1).max(MAX_BODY) });
-type Email = { to: string; subject: string; body: string };
+const MAX_RECIPIENTS = 10;
+
+// Each address has no spaces or line breaks, so that nothing can be added to the message's headers.
+const address = z.string().trim().max(254).regex(/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/, "Enter email addresses separated by commas");
+/** Addresses written as one text ("a@x.com, b@y.com"), as a list, or (older drafts) as one address. */
+const listOf = (value: unknown): string[] => (Array.isArray(value) ? value : typeof value === "string" ? value.split(/[,;]/) : [])
+  .flatMap((item) => (typeof item === "string" ? [item.trim().slice(0, 254)] : [])).filter(Boolean);
+const addresses = z.preprocess(listOf, z.array(address));
+const total = (mail: { to: string[]; cc?: string[]; bcc?: string[] }) => mail.to.length + (mail.cc?.length ?? 0) + (mail.bcc?.length ?? 0);
+const mailText = z.strictObject({
+  to: addresses.pipe(z.array(address).min(1, "Give at least one address")), cc: addresses.optional(), bcc: addresses.optional(),
+  subject: z.string().trim().min(1).max(MAX_SUBJECT).regex(/^[^\r\n]*$/, "One line"), body: z.string().trim().min(1).max(MAX_BODY),
+}).refine((mail) => total(mail) <= MAX_RECIPIENTS, `At most ${MAX_RECIPIENTS} addresses in all`);
+type Email = { to: string[]; cc: string[]; bcc: string[]; subject: string; body: string };
+/** Without repeats: an address in more than one list is kept once, where it is most visible (To, then Cc, then Bcc). */
+const recipients = (mail: { to: unknown; cc?: unknown; bcc?: unknown }) => {
+  const seen = new Set<string>();
+  const fresh = (value: unknown) => listOf(value).filter((a) => !seen.has(a.toLowerCase()) && !!seen.add(a.toLowerCase()));
+  const to = fresh(mail.to);
+  return { to, cc: fresh(mail.cc), bcc: fresh(mail.bcc) };
+};
 
 const conflict = (message: string): Refusal => ({ status: 409, code: "conflict", message });
 
@@ -27,7 +44,12 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
       description: "Draft one email from the employee's own Gmail account. A person reviews it; it is sent only if they approve.",
       parameters: {
         type: "object",
-        properties: { to: { type: "string", description: "One email address" }, subject: { type: "string" }, body: { type: "string", description: "Plain text" } },
+        properties: {
+          to: { type: "array", items: { type: "string" }, description: `Email addresses of the people it is for` },
+          cc: { type: "array", items: { type: "string" }, description: "Optional: addresses to copy, visible to everyone" },
+          bcc: { type: "array", items: { type: "string" }, description: "Optional: addresses to copy secretly, hidden from the others" },
+          subject: { type: "string" }, body: { type: "string", description: "Plain text" },
+        },
         required: ["to", "subject", "body"],
       },
     },
@@ -40,7 +62,7 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
         // The level only: no address, search or token is saved with the run.
         settings: { level: linked.level },
         instruction: linked.level === "send"
-          ? `You may read your recent emails (${linked.email}) and draft an email with the propose_email tool. A person decides whether it is sent.`
+          ? `You may read your recent emails (${linked.email}) and draft an email with the propose_email tool. A person decides whether it is sent. When you are asked to send or write an email to someone, call the propose_email tool with it. Do not only describe the email in your answer.`
           : `You may read your recent emails (${linked.email}). You cannot send or change anything.`,
       };
     },
@@ -63,22 +85,34 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
         return `Emails could not be read (${error.message}).`;
       }
     },
-    // Long text is cut and only one email is taken.
+    // Long text is cut and only one email is taken. A list of addresses may be a list or one text with commas.
     read(calls) {
       const args = calls.find((call) => call.name === NAME)?.args;
-      const to = typeof args?.to === "string" ? args.to.trim().slice(0, 254) : "";
+      const { to, cc, bcc } = recipients({ to: args?.to, cc: args?.cc, bcc: args?.bcc });
       const subject = typeof args?.subject === "string" ? args.subject.replace(/[\r\n]+/g, " ").trim().slice(0, MAX_SUBJECT) : "";
       const body = typeof args?.body === "string" ? args.body.trim().slice(0, MAX_BODY) : "";
-      return to && subject && body ? { to, subject, body } : undefined;
+      return to.length && subject && body ? { to, cc, bcc, subject, body } : undefined;
     },
-    // Only a single, plain address is accepted; the model is told otherwise and may try again.
+    // Only plain addresses are accepted, at most ten in all; the model is told otherwise and may try again.
     async prepare(value) {
-      return address.safeParse(value.to).success ? { value } : { problem: `"${value.to.slice(0, 80)}" is not a single email address. Give exactly one address.` };
+      const bad = [...value.to, ...value.cc, ...value.bcc].find((a) => !address.safeParse(a).success);
+      if (bad) return { problem: `"${bad.slice(0, 80)}" is not a plain email address. Give addresses such as name@example.com.` };
+      if (total(value) > MAX_RECIPIENTS) return { problem: `Too many addresses. Use at most ${MAX_RECIPIENTS} in all.` };
+      return { value };
     },
-    request: (mail) => ({ summary: `Send an email to ${mail.to}: ${mail.subject}`, payload: { email: mail } }),
-    edited: (_payload, edit) => ({ email: edit as z.infer<typeof mailText> }),
+    request: (mail) => {
+      const extra = mail.cc.length + mail.bcc.length;
+      const who = mail.to.length > 2 ? `${mail.to.slice(0, 2).join(", ")} and ${mail.to.length - 2} more` : mail.to.join(", ");
+      return { summary: `Send an email to ${who}${extra ? ` (and ${extra} in copy)` : ""}: ${mail.subject}`, payload: { email: mail } };
+    },
+    edited: (_payload, edit) => {
+      const mail = edit as z.infer<typeof mailText>;
+      return { email: { ...recipients(mail), subject: mail.subject, body: mail.body } };
+    },
     async approve(tx, { approval, payload }) {
-      const { to, subject, body } = payload.email!;
+      // Drafts made before copies existed hold one address as text.
+      const { subject, body } = payload.email!;
+      const { to, cc, bcc } = recipients(payload.email!);
       // Access may have been switched off since the draft was written.
       const linked = await employeeGmail(tx, approval.organizationId, approval.employeeId);
       if (!linked || linked.level !== "send") return conflict("This employee can no longer send email. Allow it again, or reject this request");
@@ -89,7 +123,7 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
         unsureHint: `Check the sent mail of ${linked.email} before asking again: the email may have been sent.`,
         async run() {
           try {
-            return await gmail.send(await gmail.accessToken(refresh), to, subject, body);
+            return await gmail.send(await gmail.accessToken(refresh), { to, cc, bcc, subject, body });
           } catch (error) {
             throw error instanceof GmailError ? new ActionError(error.message, error.unsure) : error;
           }
