@@ -1,6 +1,6 @@
 # Uswah: project notes for Claude Code
 
-Status as of 6 December 2026. Deployed on Coolify (apps `uswah-api` and `uswah-web` from `main`, addresses `app.` and `api.` under the owner's domain; secrets are set in Coolify, never in the repository). The deployed `main` was built before PR #51, so migrations 0057 onwards are not applied there yet. Update this file when work lands.
+Status as of 9 December 2026. Deployed on Coolify (apps `uswah-api` and `uswah-web` from `main`, addresses `app.` and `api.` under the owner's domain; secrets are set in Coolify, never in the repository). `main` up to PR #61 (migrations 0057 to 0066) was deployed by hand from Coolify on 9 December 2026 (the owner reported it done; the deploy log was not read here, so confirm "Migrations applied" in it). Update this file when work lands.
 This repository is public: never add passwords, keys, server addresses or personal data here.
 
 Read first: `README.md`, `docs/13-development-roadmap.md` (status table), `docs/15-mvp-scope.md`.
@@ -31,7 +31,7 @@ TypeScript, pnpm workspaces and Turborepo, no Docker.
 
 - Coolify (the owner's server) runs two applications from `main`: `uswah-api` (port 4000, health check `/api/v1/health`) and `uswah-web` (port 3000, `API_URL` points at the API address). Addresses and secrets live in Coolify and in the repository's GitHub secrets, never in this repository. The apps are built with Railpack from the public repository.
 - The API's database settings are set in Coolify: `DATABASE_HOST` is the PostgreSQL resource's internal name. The API connects as the restricted account `uswah_app`.
-- After tests pass on a push to `main`, the `deploy` job in `.github/workflows/ci.yml` asks Coolify to deploy both apps (Coolify API, `GET /api/v1/deploy?uuid=...`). It needs four GitHub secrets: `COOLIFY_URL`, `COOLIFY_TOKEN`, `COOLIFY_API_UUID`, `COOLIFY_WEB_UUID`. Without them the job is skipped and nothing deploys.
+- After tests pass on a push to `main`, the `deploy` job in `.github/workflows/ci.yml` asks Coolify to deploy both apps (Coolify API, `GET /api/v1/deploy?uuid=...`). It needs four GitHub secrets: `COOLIFY_URL`, `COOLIFY_TOKEN`, `COOLIFY_API_UUID`, `COOLIFY_WEB_UUID`. Without them the job still shows as passed (it only prints "is empty or not set" and exits), so a merge looks deployed when nothing was: on 9 December 2026 the secrets were not set and PR #61 was deployed by hand. Check them in the repository's Actions secrets before relying on it.
 - Migrations run on every API deploy: `uswah-api` has the Coolify post-deployment command `pnpm --filter @uswah/db run db:migrate` (it runs in the new container after the health check passes; tested on 7 December 2026, the log says "Migrations applied"). Migrations must stay additive and safe to run while the old version is still serving, because the new code starts a moment before they finish. A failed migration shows as a failed step in the deploy log.
 - Coolify itself is reached over https on its own address under the owner's domain (set as the instance URL in Coolify's settings); `COOLIFY_URL` should be that https address, not the IP.
 
