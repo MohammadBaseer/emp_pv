@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import type { Vault } from "./github.js";
+import { hubStore } from "./integrations/store.js";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { recordInOrg } from "./org-log.js";
@@ -13,7 +14,7 @@ import { oauthRoutes, postForm, type OAuthApp } from "./oauth.js";
 import type { createState } from "./github-app.js";
 import { ActionError, type Tx } from "./tools/types.js";
 
-const { aiEmployees, notionAccess: access, notionItems: items, notionConnections: connections, projects } = schema;
+const { aiEmployees, projects } = schema;
 
 /** What a stored token is bound to: it cannot be moved to another project. */
 export const sealedFor = (projectId: string) => `notion-token:${projectId}`;
@@ -135,25 +136,23 @@ export function createNotion(fetcher: typeof fetch = fetch, getApp?: () => Promi
 }
 export type Notion = ReturnType<typeof createNotion>;
 
+/** What the hub keeps for Notion besides the token. */
+const store = hubStore<{ botName: string; items: NotionItem[] }>("notion");
+
 /** The workspace and items this employee may use, and what they may do. */
 export async function employeeNotion(tx: Tx, orgId: string, employeeId: string) {
-  const [row] = await tx.select({ level: access.level, projectId: access.projectId, status: connections.status, workspace: connections.workspaceName })
-    .from(access)
-    .innerJoin(connections, eq(connections.projectId, access.projectId))
-    .where(and(eq(access.employeeId, employeeId), eq(access.organizationId, orgId)));
-  if (!row || row.status !== "connected") return undefined;
-  const allowed = await tx.select({ id: items.itemId, kind: items.kind, title: items.title }).from(items)
-    .where(and(eq(items.projectId, row.projectId), eq(items.organizationId, orgId)));
-  return allowed.length ? { level: row.level, projectId: row.projectId, workspace: row.workspace, items: allowed } : undefined;
+  const found = await store.employee(tx, orgId, employeeId);
+  if (!found || found.connection.status !== "connected") return undefined;
+  const allowed = found.connection.config.items ?? [];
+  return allowed.length ? { level: found.level, projectId: found.projectId, workspace: found.connection.accountLabel, items: allowed } : undefined;
 }
 
 /** The token of a project, opened only when it is needed. */
 export async function notionToken(tx: Tx, vault: Vault, orgId: string, projectId: string) {
-  const [row] = await tx.select({ sealed: connections.tokenEncrypted }).from(connections)
-    .where(and(eq(connections.projectId, projectId), eq(connections.organizationId, orgId)));
+  const row = await store.connection(tx, orgId, projectId);
   if (!row) return undefined;
   try {
-    return vault.open(row.sealed, sealedFor(projectId));
+    return vault.open(row.credentialEncrypted, sealedFor(projectId));
   } catch {
     return undefined;
   }
@@ -169,7 +168,6 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion, s
   const path = "/orgs/:orgId/projects/:projectId/notion";
   const hasProject = async (orgId: string, projectId: string) =>
     isId(projectId) && (await withOrg(db, orgId, (tx) => tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId))))).length > 0;
-  const own = (orgId: string, projectId: string) => and(eq(connections.projectId, projectId), eq(connections.organizationId, orgId));
   /** Answers with Notion's reason when Notion refuses; anything else is a bug. */
   const asked = async <T>(res: Parameters<typeof sendError>[0], work: Promise<T>) => {
     try {
@@ -184,10 +182,8 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion, s
   /** Stores a token the way pasting it does (the chosen items stay). */
   const connectWith = async (orgId: string, projectId: string, user: Parameters<typeof recordInOrg>[2], token: string) => {
     const who = await notion.identify(token);
-    const values = { ...who, tokenEncrypted: vault!.seal(token, sealedFor(projectId)), status: "connected", checkedAt: new Date() };
     await withOrg(db, orgId, async (tx) => {
-      await tx.insert(connections).values({ projectId, organizationId: orgId, ...values })
-        .onConflictDoUpdate({ target: connections.projectId, set: values });
+      await store.save(tx, orgId, projectId, { accountLabel: who.workspaceName, credential: vault!.seal(token, sealedFor(projectId)), config: { botName: who.botName } });
       await recordInOrg(tx, orgId, user, { action: "notion.connected", targetType: "project", targetId: projectId, details: { workspace: who.workspaceName } });
     });
     return who;
@@ -199,12 +195,13 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion, s
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     const found = await withOrg(db, orgId, async (tx) => {
-      const [row] = await tx.select({ workspaceName: connections.workspaceName, botName: connections.botName, status: connections.status, checkedAt: connections.checkedAt, createdAt: connections.createdAt }).from(connections).where(own(orgId, projectId));
-      const selected = await tx.select({ id: items.itemId, kind: items.kind, title: items.title }).from(items)
-        .where(and(eq(items.projectId, projectId), eq(items.organizationId, orgId)));
-      const allowed = await tx.select({ employeeId: access.employeeId, level: access.level }).from(access)
-        .where(and(eq(access.projectId, projectId), eq(access.organizationId, orgId)));
-      return { connected: !!row, workspaceName: row?.workspaceName ?? null, botName: row?.botName ?? null, status: row?.status ?? null, checkedAt: row?.checkedAt ?? null, connectedAt: row?.createdAt ?? null, items: selected, access: allowed };
+      const row = await store.connection(tx, orgId, projectId);
+      const allowed = (await store.access(tx, orgId, projectId)).map(({ employeeId, level }) => ({ employeeId, level }));
+      return {
+        connected: !!row, workspaceName: row?.accountLabel ?? null, botName: row?.config.botName ?? null,
+        status: row ? (row.status === "connected" ? "connected" : "revoked") : null,
+        checkedAt: row?.checkedAt ?? null, connectedAt: row?.createdAt ?? null, items: row?.config.items ?? [], access: allowed,
+      };
     });
     res.json({ ...found, available: !!vault, signIn: !!vault && !!state && await notion.oauth.configured() });
   });
@@ -243,12 +240,9 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion, s
     if (!listed) return;
     const chosen = [...new Set(input.items)].map((id) => listed.find((i) => i.id === id));
     if (chosen.some((i) => !i)) return sendError(res, 400, "validation_failed", "Choose pages and databases from the list");
-    const rows = chosen.map((i) => ({ projectId, organizationId: orgId, itemId: i!.id, kind: i!.kind, title: i!.title }));
-    await withOrg(db, orgId, async (tx) => {
-      await tx.delete(items).where(and(eq(items.projectId, projectId), eq(items.organizationId, orgId)));
-      if (rows.length) await tx.insert(items).values(rows);
-    });
-    res.json({ items: rows.map((r) => ({ id: r.itemId, kind: r.kind, title: r.title })) });
+    const picked = chosen.map((i) => ({ id: i!.id, kind: i!.kind, title: i!.title }));
+    await withOrg(db, orgId, (tx) => store.update(tx, orgId, projectId, { config: { items: picked } }));
+    res.json({ items: picked });
   });
 
   // Asks Notion whether the token still works.
@@ -261,8 +255,9 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion, s
       if (!(error instanceof NotionError)) throw error;
       return { ok: false, message: error.message, revoked: error.code === "unauthorized" };
     });
-    await withOrg(db, orgId, (tx) => tx.update(connections)
-      .set({ status: outcome.revoked ? "revoked" : "connected", ...(outcome.ok ? { checkedAt: new Date() } : {}) }).where(own(orgId, projectId)));
+    await withOrg(db, orgId, (tx) => store.update(tx, orgId, projectId, {
+      status: outcome.revoked ? "needs_reconnect" : "connected", ...(outcome.ok ? { checkedAt: new Date() } : {}),
+    }));
     res.json({ ok: outcome.ok, message: outcome.message });
   });
 
@@ -276,21 +271,20 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion, s
         ? await tx.select({ status: aiEmployees.status }).from(aiEmployees)
           .where(and(eq(aiEmployees.id, employeeId), eq(aiEmployees.organizationId, orgId), eq(aiEmployees.projectId, projectId)))
         : [];
-      const [connected] = await tx.select({ projectId: connections.projectId }).from(connections).where(own(orgId, projectId));
-      const picked = await tx.select({ id: items.itemId }).from(items).where(and(eq(items.projectId, projectId), eq(items.organizationId, orgId)));
+      const connected = await store.connection(tx, orgId, projectId);
+      const picked = connected?.config.items ?? [];
       return [found, connected, picked] as const;
     });
     if (!employee) return sendError(res, 404, "not_found", "Employee not found");
     const { level } = input;
     if (level === "none") {
-      await withOrg(db, orgId, (tx) => tx.delete(access).where(and(eq(access.employeeId, employeeId), eq(access.organizationId, orgId))));
+      await withOrg(db, orgId, (tx) => store.revoke(tx, orgId, employeeId));
       return res.json({ employeeId, level });
     }
     if (!row) return sendError(res, 409, "conflict", "Connect Notion on the Tools page first");
     if (employee.status === "fired") return sendError(res, 409, "conflict", "This employee has been fired");
     if (!selected.length) return sendError(res, 409, "conflict", "Choose at least one page or database on the Tools page first");
-    await withOrg(db, orgId, (tx) => tx.insert(access).values({ employeeId, organizationId: orgId, projectId, level })
-      .onConflictDoUpdate({ target: access.employeeId, set: { level } }));
+    await withOrg(db, orgId, (tx) => store.grant(tx, orgId, projectId, employeeId, level));
     res.json({ employeeId, level });
   });
 
@@ -299,7 +293,7 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion, s
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     await withOrg(db, orgId, async (tx) => {
-      await tx.delete(connections).where(own(orgId, projectId));
+      await store.remove(tx, orgId, projectId);
       await recordInOrg(tx, orgId, res.locals.user, { action: "notion.disconnected", targetType: "project", targetId: projectId });
     });
     res.status(204).end();

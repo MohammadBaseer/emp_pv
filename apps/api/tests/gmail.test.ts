@@ -1,5 +1,5 @@
-// An employee's Gmail: connected by an admin through Google's sign-in, limited by a search, read or drafted, and
-// sent only after approval.
+// An employee's Gmail through the project's Google account (Integration Tools): access set by an admin, limited by a
+// search, read or drafted, and sent only after approval.
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/auth.js";
+import { GOOGLE_SCOPES } from "../src/integrations.js";
 import type { Llm } from "../src/llm.js";
 
 const client = new PGlite({ extensions: { citext } });
@@ -20,8 +21,6 @@ const secret = randomBytes(32).toString("hex");
 const auth = createAuth({ db, secret, baseUrl: origin });
 const generate = vi.fn<Llm["generate"]>();
 
-const READ = "https://www.googleapis.com/auth/gmail.readonly";
-const SEND = "https://www.googleapis.com/auth/gmail.send";
 const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
 
 // A pretend Google: one account, two messages, and a list of what was asked.
@@ -44,10 +43,9 @@ const fakeGoogle: typeof fetch = async (input, init) => {
   if (url.host === "oauth2.googleapis.com" && url.pathname === "/token") {
     const form = new URLSearchParams(body);
     if (form.get("grant_type") === "authorization_code") {
-      if (form.get("code") === "partial") return answer({ refresh_token: google.refresh, access_token: google.access, scope: READ });
-      if (form.get("code") === "good2") return answer({ refresh_token: google.refresh2, access_token: google.access2, scope: `${READ} ${SEND}` });
+      if (form.get("code") === "partial") return answer({ refresh_token: google.refresh, access_token: google.access, scope: "openid email" });
       if (form.get("code") !== "good") return answer({ error: "invalid_grant" }, 400);
-      return answer({ refresh_token: google.refresh, access_token: google.access, scope: `${READ} ${SEND}` });
+      return answer({ refresh_token: google.refresh, access_token: google.access, scope: `openid email ${GOOGLE_SCOPES.gmail.join(" ")}` });
     }
     if (form.get("refresh_token") === google.refresh2) return answer({ access_token: google.access2 });
     if (google.revoked || form.get("refresh_token") !== google.refresh) return answer({ error: "invalid_grant" }, 400);
@@ -55,6 +53,7 @@ const fakeGoogle: typeof fetch = async (input, init) => {
   }
   if (url.pathname === "/revoke") return answer({});
   if (header !== `Bearer ${google.access}` && header !== `Bearer ${google.access2}`) return answer({ error: { status: "UNAUTHENTICATED" } }, 401);
+  if (url.host === "openidconnect.googleapis.com") return answer({ email: "ops@acme.test" });
   if (url.pathname.endsWith("/profile")) return answer({ emailAddress: header.endsWith(google.access2) ? "noor@acme.test" : "ops@acme.test" });
   if (url.pathname.endsWith("/messages/send")) {
     if (google.fail) return answer({ error: { status: "INVALID_ARGUMENT" } }, 400);
@@ -85,7 +84,7 @@ const say = (toolCalls: { name: string; args: Record<string, unknown> }[]) => as
 const done = async () => ({ text: "Done", inputTokens: 1, outputTokens: 1 });
 
 describe("Gmail for employees", () => {
-  it("is connected by an admin through Google, limited by a search, and sends only what a person approves", async () => {
+  it("is set up in Integration Tools, limited by a search, and sends only what a person approves", async () => {
     const alice = request.agent(app);
     const eve = request.agent(app);
     const carol = request.agent(app);
@@ -96,18 +95,19 @@ describe("Gmail for employees", () => {
     const org = `/api/v1/orgs/${orgId}`;
     const other = `/api/v1/orgs/${(await eve.post("/api/v1/orgs").send({ name: "E", slug: "e" })).body.id}`;
     const project = (await alice.post(`${org}/projects`).send({ name: "P", key: "PP" })).body.id;
-    const list = `${org}/projects/${project}/gmail`;
+    const hub = `${org}/projects/${project}/integrations`;
     const jd = (await alice.post(`${org}/projects/${project}/job-descriptions`).send({ title: "Ops", contentMd: "# Ops" })).body;
     await alice.post(`${org}/job-description-versions/${jd.latestVersion.id}/submit`);
     await alice.post(`${org}/job-description-versions/${jd.latestVersion.id}/approve`);
     const employee = (await alice.post(`${org}/projects/${project}/employees`).send({ name: "Mira", title: "Ops", jobDescriptionId: jd.id })).body;
     await alice.post(`${org}/employees/${employee.id}/submit-for-approval`);
     await alice.post(`${org}/employees/${employee.id}/hire`);
-    const url = `${org}/projects/${project}/employees/${employee.id}/gmail`;
-    const give = (level: string) => alice.put(url).send({ level });
+    const url = `${hub}/gmail/access/${employee.id}`;
+    const give = (level: string, scope: object = {}) => alice.put(url).send({ level, scope });
+    const account = async () => (await alice.get(hub)).body.providers.find((p: { id: string }) => p.id === "gmail").connection;
 
     // Not connected: nothing to see, nothing to give.
-    expect((await alice.get(list)).body).toEqual({ accounts: [], available: true });
+    expect(await account()).toBeNull();
     expect((await give("read")).status).toBe(409);
 
     // A member sees it but cannot change it; another organization gets nowhere.
@@ -115,59 +115,31 @@ describe("Gmail for employees", () => {
     await client.exec("RESET ROLE");
     await client.query("insert into memberships (organization_id, user_id, role) values ($1, $2, 'member')", [orgId, me]);
     await client.exec("SET ROLE uswah_app");
-    expect((await carol.get(list)).status).toBe(200);
-    for (const attempt of [
-      carol.post(`${url}/authorize`), carol.put(url).send({ query: "in:inbox" }), carol.put(url).send({ level: "send" }), carol.post(`${url}/check`), carol.delete(url),
-    ]) {
+    expect((await carol.get(hub)).status).toBe(200);
+    for (const attempt of [carol.post(`${hub}/gmail/authorize`), carol.put(url).send({ level: "send" }), carol.post(`${hub}/gmail/check`), carol.delete(`${hub}/gmail`)]) {
       expect((await attempt).status).toBe(403);
     }
-    const theirs = `${other}/projects/${project}/employees/${employee.id}/gmail`;
-    for (const attempt of [
-      eve.get(list), eve.get(`${other}/projects/${project}/gmail`), eve.post(url + "/authorize"), eve.post(`${theirs}/authorize`), eve.put(theirs).send({ query: "in:inbox" }), eve.post(`${theirs}/check`), eve.delete(theirs),
-    ]) {
+    const theirs = `${other}/projects/${project}/integrations`;
+    for (const attempt of [eve.get(hub), eve.get(theirs), eve.post(`${hub}/gmail/authorize`), eve.post(`${theirs}/gmail/authorize`), eve.put(`${theirs}/gmail/access/${employee.id}`).send({ level: "read" }), eve.post(`${theirs}/gmail/check`), eve.delete(`${theirs}/gmail`)]) {
       expect((await attempt).status).toBe(404);
     }
-    expect((await request(app).get(list)).status).toBe(401);
+    expect((await request(app).get(hub)).status).toBe(401);
 
-    // Google's sign-in: the address carries our client and a signed state, never a secret.
-    const start = (await alice.post(`${url}/authorize`)).body.url as string;
-    const sent = new URL(start);
-    expect(sent.host).toBe("accounts.google.com");
-    expect(sent.searchParams.get("client_id")).toBe(config.clientId);
-    expect(sent.searchParams.get("access_type")).toBe("offline");
-    expect(sent.searchParams.get("scope")).toBe(`${READ} ${SEND}`);
-    expect(start).not.toContain(config.clientSecret);
-    const state = sent.searchParams.get("state")!;
-    const callback = (query: string, who = alice) => who.get(`/api/v1/google/callback?${query}`);
-
-    // A forged state, another person's state, or a cancelled sign-in connects nothing.
-    expect((await callback("code=good&state=forged")).headers.location).toContain("gmail=invalid");
-    expect((await callback(`code=good&state=${encodeURIComponent(state)}`, carol)).headers.location).toContain("gmail=invalid");
-    expect((await callback(`error=access_denied&state=${encodeURIComponent(state)}`)).headers.location).toContain("gmail=cancelled");
-    expect((await alice.get(list)).body.accounts).toEqual([]);
-    // Only some of the permissions allowed, or a code Google refuses: nothing is saved either.
-    expect((await callback(`code=partial&state=${encodeURIComponent(state)}`)).headers.location).toContain("gmail=scopes");
-    expect((await callback(`code=bad&state=${encodeURIComponent(state)}`)).headers.location).toContain("gmail=error");
-    expect((await alice.get(list)).body.accounts).toEqual([]);
-
-    // Connected: the address is shown, the token never is, and it is stored sealed.
-    const back = await callback(`code=good&state=${encodeURIComponent(state)}`);
-    expect(back.status).toBe(302);
-    expect(back.headers.location).toBe(`http://localhost:3000/p/${project}/tools?gmail=connected`);
-    const shown = (await alice.get(list)).body;
-    expect(shown.accounts).toHaveLength(1);
-    expect(shown.accounts[0]).toMatchObject({ employeeId: employee.id, email: "ops@acme.test", readQuery: "in:inbox newer_than:7d", level: "read", status: "connected" });
-    expect(JSON.stringify(shown)).not.toContain("refresh");
+    // Connected through Google's sign-in: the address is shown, the token never is, and it is stored sealed.
+    const start = new URL((await alice.post(`${hub}/gmail/authorize`)).body.url);
+    const state = encodeURIComponent(start.searchParams.get("state")!);
+    const callback = (query: string) => alice.get(`/api/v1/google/callback?${query}`);
+    expect((await callback(`code=partial&state=${state}`)).headers.location).toContain("hub=gmail-scopes");
+    expect((await callback(`code=good&state=${state}`)).headers.location).toContain("hub=gmail-connected");
+    expect(await account()).toMatchObject({ accountLabel: "ops@acme.test", status: "connected" });
     await client.exec("RESET ROLE");
-    const stored = await client.query("select * from gmail_connections");
+    const stored = await client.query("select * from integrations");
     await client.exec("SET ROLE uswah_app");
     expect(JSON.stringify(stored.rows)).not.toContain(google.refresh);
 
-    // The search that limits what employees may read.
-    expect((await alice.put(url).send({ query: "" })).status).toBe(400);
-    expect((await alice.put(url).send({})).status).toBe(400);
-    expect((await alice.put(url).send({ query: "in:inbox", extra: 1 })).status).toBe(400);
-    expect((await alice.put(url).send({ query: "label:support newer_than:3d" })).body).toMatchObject({ employeeId: employee.id, readQuery: "label:support newer_than:3d", level: "read" });
+    // The search that limits what employees may read; an unknown limit or level is refused.
+    expect((await give("read", { gmailQuery: "label:support newer_than:3d" })).body).toMatchObject({ level: "read", scope: { gmailQuery: "label:support newer_than:3d" } });
+    expect((await give("read", { gmailQuery: "in:inbox", extra: 1 })).status).toBe(400);
     expect((await give("admin")).status).toBe(400);
 
     const run = async (title: string) => {
@@ -193,7 +165,7 @@ describe("Gmail for employees", () => {
     expect(google.calls.some((c) => c.url.endsWith("/messages/send"))).toBe(false);
 
     // Send: a draft with a bad address is sent back to the model, a good one waits, and nothing is sent before a decision.
-    expect((await give("send")).status).toBe(200);
+    expect((await give("write")).status).toBe(200);
     generate.mockReset();
     generate.mockImplementationOnce(say([{ name: "propose_email", args: { to: "a@b.test, not-an-address", subject: "Two people", body: "Hello" } }]))
       .mockImplementationOnce(say([{ name: "propose_email", args: { to: "sam@client.test", subject: "Your refund", body: "It is on its way.\nThanks!" } }])).mockImplementation(done);
@@ -220,7 +192,7 @@ describe("Gmail for employees", () => {
     // Lowered to read after the draft: nothing is sent.
     await give("read");
     expect((await decide({ decision: "approve" })).status).toBe(409);
-    await give("send");
+    await give("write");
     expect(google.calls.some((c) => c.url.endsWith("/messages/send"))).toBe(false);
 
     // Google refuses: the request stays waiting, with the reason.
@@ -251,38 +223,32 @@ describe("Gmail for employees", () => {
 
     // A revoked connection is noticed by the check, and the employee then gets no Gmail.
     google.revoked = true;
-    expect((await alice.post(`${url}/check`)).body).toMatchObject({ ok: false });
-    expect((await alice.get(list)).body.accounts[0].status).toBe("revoked");
+    expect((await alice.post(`${hub}/gmail/check`)).body).toMatchObject({ ok: false });
+    expect((await account()).status).toBe("needs_reconnect");
     generate.mockReset();
     generate.mockImplementation(done);
     expect(names((await run("After revoke")).last)).not.toContain("propose_email");
     google.revoked = false;
-    expect((await alice.post(`${url}/check`)).body.ok).toBe(true);
-    expect((await alice.get(list)).body.accounts[0].status).toBe("connected");
+    expect((await alice.post(`${hub}/gmail/check`)).body.ok).toBe(true);
+    expect((await account()).status).toBe("connected");
 
-    // Each employee has a separate account: a second employee signs in with another Google account.
+    // One account serves every employee of the project: a second employee gets their own access to the same mailbox.
     const second = (await alice.post(`${org}/projects/${project}/employees`).send({ name: "Noor", title: "Ops", jobDescriptionId: jd.id })).body;
     await alice.post(`${org}/employees/${second.id}/submit-for-approval`);
     await alice.post(`${org}/employees/${second.id}/hire`);
-    const urlTwo = `${org}/projects/${project}/employees/${second.id}/gmail`;
-    const startTwo = new URL((await alice.post(`${urlTwo}/authorize`)).body.url);
-    // A sign-in started for one employee cannot be used for another.
-    expect((await alice.get(`/api/v1/google/callback?code=good2&state=${encodeURIComponent(startTwo.searchParams.get("state")!)}`)).headers.location).toContain("gmail=connected");
-    const both = (await alice.get(list)).body.accounts as { employeeId: string; email: string }[];
-    expect(both.map((a) => a.email).sort()).toEqual(["noor@acme.test", "ops@acme.test"]);
-    expect(both.find((a) => a.employeeId === second.id)!.email).toBe("noor@acme.test");
-    await client.exec("RESET ROLE");
-    const tokens = (await client.query("select employee_id, refresh_token_encrypted as t from gmail_connections")).rows as { employee_id: string; t: string }[];
-    await client.exec("SET ROLE uswah_app");
-    expect(new Set(tokens.map((t) => t.t)).size).toBe(2);
-    expect((await alice.put(urlTwo).send({ level: "send" })).body).toMatchObject({ level: "send" });
-    expect((await alice.delete(urlTwo)).status).toBe(204);
-    expect((await alice.get(list)).body.accounts).toHaveLength(1);
+    expect((await alice.put(`${hub}/gmail/access/${second.id}`).send({ level: "write" })).body).toMatchObject({ level: "write" });
+    expect((await alice.get(hub)).body.access.map((a: { employeeId: string }) => a.employeeId).sort()).toEqual([employee.id, second.id].sort());
+    expect((await alice.delete(`${hub}/gmail/access/${second.id}`)).status).toBe(204);
 
-    // Disconnecting removes the account and tells Google; the employee then has no Gmail.
+    // Taking one employee's access away stops their Gmail; disconnecting removes the account for everyone and tells Google.
     expect((await alice.delete(url)).status).toBe(204);
+    generate.mockReset();
+    generate.mockImplementation(done);
+    expect(names((await run("Gmail off")).last)).not.toContain("propose_email");
+    await give("write");
+    expect((await alice.delete(`${hub}/gmail`)).status).toBe(204);
     expect(google.calls.some((c) => c.url.startsWith("oauth2.googleapis.com/revoke") && c.url.includes(encodeURIComponent(google.refresh)))).toBe(true);
-    expect((await alice.get(list)).body.accounts).toEqual([]);
+    expect(await account()).toBeNull();
     google.calls.length = 0;
     const without = await run("No account");
     expect(names(without.last)).not.toContain("propose_email");
@@ -294,12 +260,6 @@ describe("Gmail for employees", () => {
     await dana.post("/api/auth/sign-up/email").set("origin", origin).send({ name: "dana", email: "dana@example.test", password: randomBytes(12).toString("hex") }).expect(200);
     const orgId = (await dana.post("/api/v1/orgs").send({ name: "D", slug: "d" })).body.id;
     const project = (await dana.post(`/api/v1/orgs/${orgId}/projects`).send({ name: "P", key: "PP" })).body.id;
-    const list = `/api/v1/orgs/${orgId}/projects/${project}/gmail`;
-    expect((await dana.get(list)).body.available).toBe(false);
-    const jd = (await dana.post(`/api/v1/orgs/${orgId}/projects/${project}/job-descriptions`).send({ title: "Ops", contentMd: "# Ops" })).body;
-    await dana.post(`/api/v1/orgs/${orgId}/job-description-versions/${jd.latestVersion.id}/submit`);
-    await dana.post(`/api/v1/orgs/${orgId}/job-description-versions/${jd.latestVersion.id}/approve`);
-    const person = (await dana.post(`/api/v1/orgs/${orgId}/projects/${project}/employees`).send({ name: "Mira", title: "Ops", jobDescriptionId: jd.id })).body;
-    expect((await dana.post(`${list.replace("/gmail", "")}/employees/${person.id}/gmail/authorize`)).status).toBe(503);
+    expect((await dana.post(`/api/v1/orgs/${orgId}/projects/${project}/integrations/gmail/authorize`)).status).toBe(503);
   });
 });

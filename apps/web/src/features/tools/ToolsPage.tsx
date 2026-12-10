@@ -9,8 +9,7 @@ import { GitHubTool } from "./GitHubTool";
 import { SlackTool } from "./SlackTool";
 import { LinearTool } from "./LinearTool";
 import { NotionTool } from "./NotionTool";
-import { GmailTool } from "./GmailTool";
-import { GoogleTool } from "./GoogleTools";
+import { IntegrationHub } from "./IntegrationHub";
 
 export function ToolsPage() {
   const state = useAppState();
@@ -52,13 +51,15 @@ export function ToolsPage() {
     return (
       <>
         <PageHeader crumb={`${state.project.name} / Tools`} title="Tools" subtitle="Connect apps once, then choose what each employee may do. Nothing changes outside Uswah without approval." />
-        <GitHubTool />
-        <SlackTool />
-        <LinearTool />
-        <NotionTool />
-        <GmailTool />
-        <GoogleTool service="calendar" />
-        <GoogleTool service="drive" />
+        <IntegrationHub />
+        <section className="hub">
+          <h2 className="overline hub-title">Code</h2>
+          <div className="tool-grid"><GitHubTool /></div>
+        </section>
+        <section className="hub">
+          <h2 className="overline hub-title">Team and tasks</h2>
+          <div className="tool-grid"><SlackTool /><LinearTool /><NotionTool /></div>
+        </section>
       </>
     );
   }

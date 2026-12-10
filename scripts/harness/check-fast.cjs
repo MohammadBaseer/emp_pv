@@ -16,7 +16,8 @@ function main() {
   const files = listed
     .split(/\r?\n/)
     .map((line) => line.slice(3).replace(/^"|"$/g, "").trim())
-    .filter((file) => /\.(ts|tsx|mjs|cjs|js)$/.test(file));
+    .map((file) => file.replace(/^.* -> /, "")) // a rename is listed as "old -> new"
+    .filter((file) => /\.(ts|tsx|mjs|cjs|js)$/.test(file) && require("node:fs").existsSync(path.join(root, file))); // deleted files have nothing to check
   if (files.length === 0) return console.log("check:fast: no changed source files.");
 
   const eslint = path.join(path.dirname(require.resolve("eslint/package.json")), "bin/eslint.js");
