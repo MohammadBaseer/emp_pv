@@ -343,10 +343,12 @@ test("a real workspace is created and its employees are saved in the database", 
     return route.fulfill(bounce(`${asked.get("redirect_uri")}?code=c&state=${encodeURIComponent(asked.get("state")!)}`));
   });
   await page.goto(`${base}/tools`);
+  const githubWindow = page.getByRole("dialog", { name: "GitHub settings" });
   await page.getByRole("button", { name: "Set up GitHub" }).click();
-  await expect(page.getByTestId("github-tool")).toContainText("GitHub is set up");
-  await page.getByRole("button", { name: "Connect GitHub" }).click();
-  await expect(page.getByTestId("github-tool")).toContainText("GitHub authorized");
+  await githubWindow.getByRole("button", { name: "Continue on GitHub" }).click();
+  await expect(githubWindow).toContainText("GitHub is set up");
+  await githubWindow.getByRole("button", { name: "Connect GitHub" }).click();
+  await expect(githubWindow).toContainText("GitHub authorized");
   await page.getByLabel("Search repositories").fill("web");
   await expect(page.getByTestId("repo-picker")).not.toContainText("acme/docs");
   await page.getByRole("checkbox", { name: "acme/web" }).check();
@@ -357,9 +359,11 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByLabel("Branch for acme/web").selectOption("main");
   await expect(page.getByText("Branch saved")).toBeVisible();
   await page.reload();
+  await expect(page.getByTestId("github-tool")).toContainText("Connected");
+  await page.getByRole("button", { name: "GitHub settings" }).click();
   await expect(page.getByLabel("Branch for acme/web")).toHaveValue("main");
-  await expect(page.getByTestId("github-tool")).toContainText("Last synced");
-  await page.getByRole("button", { name: "Check connection" }).click();
+  await expect(githubWindow).toContainText("Last synced");
+  await githubWindow.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "allows every" })).toBeVisible();
 
   // Each employee gets its own level of access, shown on its tab and in the list.
@@ -410,6 +414,7 @@ test("a real workspace is created and its employees are saved in the database", 
 
   // Code access: the file is read, the change is shown against it, and a refusal stays on the card.
   await page.goto(`${base}/tools`);
+  await page.getByRole("button", { name: "GitHub settings" }).click();
   await page.getByLabel("GitHub access for Robin").selectOption("code");
   await expect(page.getByTestId("github-access-Robin")).toContainText("Reads code, drafts issues and pull requests");
   await page.goto(`${base}/employees`);
@@ -454,17 +459,21 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.goto(`${base}/tools`);
   await pretendSignIns(page);
   const slack = page.getByTestId("slack-tool");
-  await slack.getByRole("button", { name: "Sign in with Slack" }).click();
-  await expect(slack).toContainText("Acme", { timeout: 15_000 });
-  await expect(slack).toContainText("Slack connected.");
-  await expect(slack.getByLabel("Bot User OAuth Token")).toHaveCount(0);
-  await slack.getByRole("checkbox", { name: "#general" }).check();
-  await slack.getByRole("checkbox", { name: "#leads" }).check();
-  await slack.getByRole("button", { name: "Save channels" }).click();
+  const slackWindow = page.getByRole("dialog", { name: "Slack settings" });
+  await slack.getByRole("button", { name: "Connect Slack" }).click();
+  await slackWindow.getByRole("button", { name: "Sign in with Slack" }).click();
+  await expect(slackWindow).toContainText("Acme", { timeout: 15_000 });
+  await expect(slackWindow).toContainText("Slack connected.");
+  await expect(slackWindow.getByLabel("Bot User OAuth Token")).toHaveCount(0);
+  await slackWindow.getByRole("checkbox", { name: "#general" }).check();
+  await slackWindow.getByRole("checkbox", { name: "#leads" }).check();
+  await slackWindow.getByRole("button", { name: "Save channels" }).click();
   await expect(page.getByTestId("slack-channel-leads")).toContainText("Private");
   await page.getByLabel("Slack access for Robin").selectOption("post");
   await expect(page.getByTestId("slack-access-Robin")).toContainText("Reads and drafts messages in #general, #leads");
   await page.reload();
+  await expect(slack).toContainText("1 employee");
+  await slack.getByRole("button", { name: "Slack settings" }).click();
   await expect(page.getByLabel("Slack access for Robin")).toHaveValue("post");
   await page.goto(`${base}/employees`);
   await expect(page.getByRole("img", { name: "Slack: read and draft messages" })).toBeVisible();
@@ -484,24 +493,28 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(message).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open in Slack" })).toBeVisible();
   await page.goto(`${base}/tools`);
-  await slack.getByRole("button", { name: "Disconnect" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+  await slack.getByRole("button", { name: "Slack settings" }).click();
+  await slackWindow.getByRole("button", { name: "Disconnect" }).click();
+  await slackWindow.getByRole("button", { name: "Yes, disconnect" }).click();
   await expect(slack).toContainText("Not connected");
 
   // Linear is connected by pasting a personal API key; the employee drafts an issue and it is created only after approval.
   await page.goto(`${base}/tools`);
   const linear = page.getByTestId("linear-tool");
-  await linear.getByText("Or paste a token instead").click();
-  await linear.getByLabel("Personal API key").fill("lin_api_" + "x".repeat(30));
+  const linearWindow = page.getByRole("dialog", { name: "Linear settings" });
   await linear.getByRole("button", { name: "Connect Linear" }).click();
-  await expect(linear).toContainText("Acme");
-  await expect(linear.getByLabel("Personal API key")).toHaveCount(0);
-  await linear.getByRole("checkbox", { name: "ENG" }).check();
-  await linear.getByRole("button", { name: "Save teams" }).click();
+  await linearWindow.getByText("Or paste a token instead").click();
+  await linearWindow.getByLabel("Personal API key").fill("lin_api_" + "x".repeat(30));
+  await linearWindow.getByRole("button", { name: "Connect Linear" }).click();
+  await expect(linearWindow).toContainText("Acme");
+  await expect(linearWindow.getByLabel("Personal API key")).toHaveCount(0);
+  await linearWindow.getByRole("checkbox", { name: "ENG" }).check();
+  await linearWindow.getByRole("button", { name: "Save teams" }).click();
   await expect(page.getByTestId("linear-team-ENG")).toContainText("Engineering");
   await page.getByLabel("Linear access for Robin").selectOption("write");
   await expect(page.getByTestId("linear-access-Robin")).toContainText("Reads open issues and drafts issues in ENG");
   await page.reload();
+  await linear.getByRole("button", { name: "Linear settings" }).click();
   await expect(page.getByLabel("Linear access for Robin")).toHaveValue("write");
   await page.goto(`${base}/employees`);
   await expect(page.getByRole("img", { name: "Linear: read and draft issues" })).toBeVisible();
@@ -521,8 +534,9 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(issue).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open in Linear" })).toBeVisible();
   await page.goto(`${base}/tools`);
-  await linear.getByRole("button", { name: "Disconnect" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+  await linear.getByRole("button", { name: "Linear settings" }).click();
+  await linearWindow.getByRole("button", { name: "Disconnect" }).click();
+  await linearWindow.getByRole("button", { name: "Yes, disconnect" }).click();
   await expect(linear).toContainText("Not connected");
 
   // Integration Tools: Gmail, Calendar and Drive are separate cards; nothing is connected yet, so there are no settings to open.
@@ -536,17 +550,20 @@ test("a real workspace is created and its employees are saved in the database", 
   // Notion is connected by pasting an integration token; the employee drafts a page and it is created only after approval.
   await page.goto(`${base}/tools`);
   const notion = page.getByTestId("notion-tool");
-  await notion.getByText("Or paste a token instead").click();
-  await notion.getByLabel("Integration token").fill("ntn_" + "x".repeat(30));
+  const notionWindow = page.getByRole("dialog", { name: "Notion settings" });
   await notion.getByRole("button", { name: "Connect Notion" }).click();
-  await expect(notion).toContainText("Acme");
-  await expect(notion.getByLabel("Integration token")).toHaveCount(0);
-  await notion.getByRole("checkbox", { name: "Company handbook" }).check();
-  await notion.getByRole("button", { name: "Save pages" }).click();
+  await notionWindow.getByText("Or paste a token instead").click();
+  await notionWindow.getByLabel("Integration token").fill("ntn_" + "x".repeat(30));
+  await notionWindow.getByRole("button", { name: "Connect Notion" }).click();
+  await expect(notionWindow).toContainText("Acme");
+  await expect(notionWindow.getByLabel("Integration token")).toHaveCount(0);
+  await notionWindow.getByRole("checkbox", { name: "Company handbook" }).check();
+  await notionWindow.getByRole("button", { name: "Save pages" }).click();
   await expect(page.getByTestId("notion-item-Company handbook")).toContainText("Page");
   await page.getByLabel("Notion access for Robin").selectOption("write");
   await expect(page.getByTestId("notion-access-Robin")).toContainText("Reads and drafts new pages in Company handbook");
   await page.reload();
+  await notion.getByRole("button", { name: "Notion settings" }).click();
   await expect(page.getByLabel("Notion access for Robin")).toHaveValue("write");
   await page.goto(`${base}/employees`);
   await expect(page.getByRole("img", { name: "Notion: read and draft pages" })).toBeVisible();
@@ -566,8 +583,9 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(draft).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open in Notion" })).toBeVisible();
   await page.goto(`${base}/tools`);
-  await notion.getByRole("button", { name: "Disconnect" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+  await notion.getByRole("button", { name: "Notion settings" }).click();
+  await notionWindow.getByRole("button", { name: "Disconnect" }).click();
+  await notionWindow.getByRole("button", { name: "Yes, disconnect" }).click();
   await expect(notion).toContainText("Not connected");
 
   // Each service is connected on its own through Google's sign-in (pretended here); its window then opens to give access.

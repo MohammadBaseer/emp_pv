@@ -3,13 +3,13 @@
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 import type { IconType } from "react-icons";
-import { LuSettings } from "react-icons/lu";
 import { SiGmail, SiGooglecalendar, SiGoogledrive } from "react-icons/si";
 import { Modal } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDateTime, plural } from "@/lib/format";
 import { useAppState } from "@/lib/store";
 import type { Employee } from "@/lib/types";
+import { AccountBox, DisconnectRow, ToolCard, ToolIcon } from "./ToolCard";
 import { describeAccess, grantOf, useIntegrations, type GoogleService, type HubProvider } from "./useIntegrations";
 
 interface ServiceLook {
@@ -83,38 +83,20 @@ export function IntegrationHub() {
           const connection = provider.connection;
           const working = connection?.status === "connected";
           const users = hub!.access.filter((a) => a.provider === look.id).length;
-          const Icon = look.icon;
           return (
-            <article key={look.id} className={clsx("tool-card hub-card", working && "on")} data-testid={`hub-${look.id}`}>
-              <div className="hub-head">
-                <span className="hub-icon" style={{ color: look.color }}><Icon size={24} aria-hidden /></span>
-                <div className="hub-name">
-                  <div className="tool-name">{provider.name}</div>
-                  <div className="hub-status">
-                    <span className={clsx("hub-dot", working ? "ok" : connection ? "warn" : "off")} aria-hidden />
-                    {working ? "Connected" : connection ? "Needs reconnect" : "Not connected"}
-                  </div>
-                </div>
-                {connection && (
-                  <button type="button" className="icon-btn hub-gear" aria-label={`${provider.name} settings`} title="Settings" onClick={() => setOpen(look.id)}>
-                    <LuSettings aria-hidden />
-                  </button>
-                )}
-              </div>
-              <p className="small muted hub-about">{look.about}</p>
-              <div className="hub-foot">
-                {connection ? (
-                  <>
-                    <span className="small hub-account" title={connection.accountLabel}>{connection.accountLabel}</span>
-                    {working
-                      ? <span className="badge">{plural(users, "employee")}</span>
-                      : canChange && <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void connect(look.id)}>Reconnect</button>}
-                  </>
-                ) : canChange
-                  ? <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void connect(look.id)}>Connect {provider.name}</button>
-                  : <span className="small muted">An admin or owner can connect it.</span>}
-              </div>
-            </article>
+            <ToolCard key={look.id} testId={`hub-${look.id}`} name={provider.name} look={look} about={look.about}
+              health={working ? "ok" : connection ? "warn" : "off"} onSettings={connection ? () => setOpen(look.id) : undefined}>
+              {connection ? (
+                <>
+                  <span className="small hub-account" title={connection.accountLabel}>{connection.accountLabel}</span>
+                  {working
+                    ? <span className="badge">{plural(users, "employee")}</span>
+                    : canChange && <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void connect(look.id)}>Reconnect</button>}
+                </>
+              ) : canChange
+                ? <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void connect(look.id)}>Connect {provider.name}</button>
+                : <span className="small muted">An admin or owner can connect it.</span>}
+            </ToolCard>
           );
         })}
       </div>
@@ -134,11 +116,9 @@ function ServiceSettings({ look, provider, integrations, outcome, canChange, onC
   const { url, hub, reload } = integrations;
   const [message, setMessage] = useState<Outcome | undefined>(outcome);
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const connection = provider.connection!;
   const people = state.employees.filter((e) => e.status !== "fired");
-  const Icon = look.icon;
 
   const run = async (work: () => Promise<Outcome | undefined | void>) => {
     setBusy(true);
@@ -169,23 +149,15 @@ function ServiceSettings({ look, provider, integrations, outcome, canChange, onC
 
   return (
     <Modal title={`${provider.name} settings`} onClose={onClose} wide>
-      <div className="hub-account-box">
-        <span className="hub-icon" style={{ color: look.color }}><Icon size={24} aria-hidden /></span>
-        <div className="hub-name">
-          <div className="tool-name">{connection.accountLabel}</div>
-          <div className="hub-status">
-            <span className={clsx("hub-dot", connection.status === "connected" ? "ok" : "warn")} aria-hidden />
-            {connection.status === "connected" ? "Connected" : "Needs reconnect"}
-            {connection.checkedAt && <span className="muted" suppressHydrationWarning> · checked {formatDateTime(Date.parse(connection.checkedAt))}</span>}
-          </div>
-        </div>
+      <AccountBox look={look} account={connection.accountLabel} health={connection.status === "connected" ? "ok" : "warn"}
+        note={connection.checkedAt ? `checked ${formatDateTime(Date.parse(connection.checkedAt))}` : undefined}>
         {canChange && (
-          <div className="hub-actions">
+          <>
             <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void check()}>Check</button>
             <button className="btn btn-secondary btn-sm" disabled={busy} onClick={onConnect}>Change account</button>
-          </div>
+          </>
         )}
-      </div>
+      </AccountBox>
       {message && <p className={message.ok ? "small" : "error-text"} role="status">{message.text}</p>}
 
       <h3 className="overline hub-title">Who may use it</h3>
@@ -220,17 +192,7 @@ function ServiceSettings({ look, provider, integrations, outcome, canChange, onC
         })}
       </ul>
 
-      {canChange && (
-        <div className="hub-danger">
-          {confirming ? (
-            <>
-              <span className="small">Disconnect {provider.name}? Every employee loses access to it.</span>
-              <button className="btn btn-ghost btn-sm" onClick={() => setConfirming(false)}>Cancel</button>
-              <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => void disconnect()}>Yes, disconnect</button>
-            </>
-          ) : <button className="btn btn-ghost btn-sm" onClick={() => setConfirming(true)}>Disconnect</button>}
-        </div>
-      )}
+      {canChange && <DisconnectRow name={provider.name} warning="Every employee loses access to it." busy={busy} onDisconnect={() => void disconnect()} />}
     </Modal>
   );
 }
@@ -242,12 +204,11 @@ export function GoogleAccessSummary({ employee }: { employee: Employee }) {
   return (
     <>
       {connected.map((s) => {
-        const Icon = s.icon;
         const grant = grantOf(hub, employee.id, s.id);
         return (
           <div key={s.id} className={clsx("tool-card", grant && "on")} data-testid={`${s.id}-summary-${employee.name}`}>
             <div className="hub-head">
-              <span className="hub-icon" style={{ color: s.color }}><Icon size={22} aria-hidden /></span>
+              <ToolIcon look={s} size={22} />
               <div className="hub-name">
                 <div className="tool-name">{hub!.providers.find((p) => p.id === s.id)!.name}</div>
                 <div className="small muted">{describeAccess(s.id, grant)}</div>

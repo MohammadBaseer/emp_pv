@@ -36,9 +36,9 @@ Each service is one module in `apps/api/src/integrations/<provider>/` that decla
 The hub, not each tool, checks: connection exists and is connected, grant exists, capability class allowed. One shared contract test suite runs against every provider with a fake `fetcher`.
 
 ## Screens
-Integration Tools section of the Tools page. The pattern every service follows when it moves in:
+The Tools page, grouped as Google, Code, and Team and tasks. The pattern every service follows (`apps/web/src/features/tools/ToolCard.tsx`; GitHub, Slack, Linear and Notion use it since 10 December 2026, before their data moves):
 1. **One card per service**: icon, name, one line on what it may do, a status dot (connected, needs reconnect, not connected), the account, how many employees use it, and a Connect button for admins.
-2. **A settings icon** on a connected card opens that service's window: the account (check, change account), who may use it (off, read, read and draft) with each employee's limit, and Disconnect behind a confirmation.
+2. **A settings icon** on a connected card opens that service's window: the account (check, change account), what employees may use (channels, teams, pages or repositories, where the service has them), who may use it with each employee's level and limit, and Disconnect behind a confirmation.
 3. After a sign-in the window opens by itself, so giving access is the obvious next step.
 4. Activity per service (reusing approvals and activity data): later.
 

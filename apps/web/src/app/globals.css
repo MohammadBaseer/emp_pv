@@ -472,4 +472,10 @@ button { cursor: pointer; }
 .hub-level { width: auto; flex-shrink: 0; }
 .hub-limit { display: flex; gap: 8px; margin-top: 10px; }
 .hub-limit .input { flex: 1; min-width: 0; }
+.hub-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 18px 0 10px; }
+.hub-section-head .hub-title { margin: 0; }
+.hub-items { list-style: none; margin: 0 0 18px; padding: 0; }
+.hub-items li { padding: 10px 0; border-top: 1px solid var(--border); }
+/* An employee's access card, shown as a plain row inside a settings window. */
+.hub-people .tool-card { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
 .hub-danger { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }

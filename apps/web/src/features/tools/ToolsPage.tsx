@@ -52,10 +52,14 @@ export function ToolsPage() {
       <>
         <PageHeader crumb={`${state.project.name} / Tools`} title="Tools" subtitle="Connect apps once, then choose what each employee may do. Nothing changes outside Uswah without approval." />
         <IntegrationHub />
-        <GitHubTool />
-        <SlackTool />
-        <LinearTool />
-        <NotionTool />
+        <section className="hub">
+          <h2 className="overline hub-title">Code</h2>
+          <div className="tool-grid"><GitHubTool /></div>
+        </section>
+        <section className="hub">
+          <h2 className="overline hub-title">Team and tasks</h2>
+          <div className="tool-grid"><SlackTool /><LinearTool /><NotionTool /></div>
+        </section>
       </>
     );
   }
