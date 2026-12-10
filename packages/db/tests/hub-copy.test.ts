@@ -41,6 +41,11 @@ beforeAll(async () => {
     INSERT INTO slack_channels (project_id, organization_id, channel_id, name, private) VALUES ('${project}', '${org}', 'C1', 'general', false);
     INSERT INTO slack_access (employee_id, organization_id, project_id, level) VALUES
       ('${reader}', '${org}', '${project}', 'read'), ('${writer}', '${org}', '${project}', 'post');
+
+    INSERT INTO linear_connections (project_id, organization_id, workspace_id, workspace_name, url_key, user_name, key_encrypted)
+      VALUES ('${project}', '${org}', 'W1', 'Acme', 'acme', 'Sam', 'sealed-linear');
+    INSERT INTO linear_teams (project_id, organization_id, team_id, key, name) VALUES ('${project}', '${org}', 'team-1', 'ENG', 'Engineering');
+    INSERT INTO linear_access (employee_id, organization_id, project_id, level) VALUES ('${writer}', '${org}', '${project}', 'write');
   `);
 
   // A server's migrations run as the owner of the tables, which row-level security also applies to.
@@ -77,6 +82,14 @@ describe("moving connections into the hub", () => {
       config: { teamId: "T1", botUserId: "U1", channels: [{ id: "C1", name: "general", private: false }] },
     }]);
     expect(await grants("slack")).toEqual([{ name: "Reader", level: "read", scope: {} }, { name: "Writer", level: "write", scope: {} }]);
+  });
+
+  it("keeps Linear's key, teams and who may use it", async () => {
+    expect(await connection("linear")).toEqual([{
+      account_label: "Acme", credential_encrypted: "sealed-linear", status: "connected",
+      config: { workspaceId: "W1", urlKey: "acme", userName: "Sam", teams: [{ id: "team-1", key: "ENG", name: "Engineering" }] },
+    }]);
+    expect(await grants("linear")).toEqual([{ name: "Writer", level: "write", scope: {} }]);
   });
 
   it("forces row-level security again on every table it copied between", async () => {

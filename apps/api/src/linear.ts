@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import type { Vault } from "./github.js";
+import { hubStore } from "./integrations/store.js";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { recordInOrg } from "./org-log.js";
@@ -13,7 +14,7 @@ import { oauthRoutes, postForm, type OAuthApp } from "./oauth.js";
 import type { createState } from "./github-app.js";
 import { ActionError, type Tx } from "./tools/types.js";
 
-const { aiEmployees, linearAccess: access, linearTeams: teams, linearConnections: connections, projects } = schema;
+const { aiEmployees, projects } = schema;
 
 /** What a stored key is bound to: it cannot be moved to another project. */
 export const sealedFor = (projectId: string) => `linear-key:${projectId}`;
@@ -113,25 +114,23 @@ export function createLinear(fetcher: typeof fetch = fetch, getApp?: () => Promi
 }
 export type Linear = ReturnType<typeof createLinear>;
 
+/** What the hub keeps for Linear besides the key. */
+const store = hubStore<{ workspaceId: string; urlKey: string; userName: string; teams: LinearTeam[] }>("linear");
+
 /** The workspace and teams this employee may use, and what they may do. */
 export async function employeeLinear(tx: Tx, orgId: string, employeeId: string) {
-  const [row] = await tx.select({ level: access.level, projectId: access.projectId, status: connections.status, workspace: connections.workspaceName, urlKey: connections.urlKey })
-    .from(access)
-    .innerJoin(connections, eq(connections.projectId, access.projectId))
-    .where(and(eq(access.employeeId, employeeId), eq(access.organizationId, orgId)));
-  if (!row || row.status !== "connected") return undefined;
-  const allowed = await tx.select({ id: teams.teamId, key: teams.key, name: teams.name }).from(teams)
-    .where(and(eq(teams.projectId, row.projectId), eq(teams.organizationId, orgId)));
-  return allowed.length ? { level: row.level, projectId: row.projectId, workspace: row.workspace, urlKey: row.urlKey, teams: allowed } : undefined;
+  const found = await store.employee(tx, orgId, employeeId);
+  if (!found || found.connection.status !== "connected") return undefined;
+  const { teams = [], urlKey = "" } = found.connection.config;
+  return teams.length ? { level: found.level, projectId: found.projectId, workspace: found.connection.accountLabel, urlKey, teams } : undefined;
 }
 
 /** The key of a project, opened only when it is needed. */
 export async function linearKey(tx: Tx, vault: Vault, orgId: string, projectId: string) {
-  const [row] = await tx.select({ sealed: connections.keyEncrypted }).from(connections)
-    .where(and(eq(connections.projectId, projectId), eq(connections.organizationId, orgId)));
+  const row = await store.connection(tx, orgId, projectId);
   if (!row) return undefined;
   try {
-    return vault.open(row.sealed, sealedFor(projectId));
+    return vault.open(row.credentialEncrypted, sealedFor(projectId));
   } catch {
     return undefined;
   }
@@ -147,7 +146,6 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear, s
   const path = "/orgs/:orgId/projects/:projectId/linear";
   const hasProject = async (orgId: string, projectId: string) =>
     isId(projectId) && (await withOrg(db, orgId, (tx) => tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId))))).length > 0;
-  const own = (orgId: string, projectId: string) => and(eq(connections.projectId, projectId), eq(connections.organizationId, orgId));
   /** Answers with Linear's reason when Linear refuses; anything else is a bug. */
   const asked = async <T>(res: Parameters<typeof sendError>[0], work: Promise<T>) => {
     try {
@@ -162,10 +160,9 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear, s
   /** Stores a key the way pasting it does (the chosen teams stay). */
   const connectWith = async (orgId: string, projectId: string, user: Parameters<typeof recordInOrg>[2], key: string) => {
     const who = await linear.identify(key);
-    const values = { ...who, keyEncrypted: vault!.seal(key, sealedFor(projectId)), status: "connected", checkedAt: new Date() };
     await withOrg(db, orgId, async (tx) => {
-      await tx.insert(connections).values({ projectId, organizationId: orgId, ...values })
-        .onConflictDoUpdate({ target: connections.projectId, set: values });
+      const { workspaceId, workspaceName, urlKey, userName } = who;
+      await store.save(tx, orgId, projectId, { accountLabel: workspaceName, credential: vault!.seal(key, sealedFor(projectId)), config: { workspaceId, urlKey, userName } });
       await recordInOrg(tx, orgId, user, { action: "linear.connected", targetType: "project", targetId: projectId, details: { workspace: who.workspaceName } });
     });
     return who;
@@ -177,12 +174,13 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear, s
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     const found = await withOrg(db, orgId, async (tx) => {
-      const [row] = await tx.select({ workspaceName: connections.workspaceName, userName: connections.userName, status: connections.status, checkedAt: connections.checkedAt, createdAt: connections.createdAt }).from(connections).where(own(orgId, projectId));
-      const selected = await tx.select({ id: teams.teamId, key: teams.key, name: teams.name }).from(teams)
-        .where(and(eq(teams.projectId, projectId), eq(teams.organizationId, orgId)));
-      const allowed = await tx.select({ employeeId: access.employeeId, level: access.level }).from(access)
-        .where(and(eq(access.projectId, projectId), eq(access.organizationId, orgId)));
-      return { connected: !!row, workspaceName: row?.workspaceName ?? null, userName: row?.userName ?? null, status: row?.status ?? null, checkedAt: row?.checkedAt ?? null, connectedAt: row?.createdAt ?? null, teams: selected, access: allowed };
+      const row = await store.connection(tx, orgId, projectId);
+      const allowed = (await store.access(tx, orgId, projectId)).map(({ employeeId, level }) => ({ employeeId, level }));
+      return {
+        connected: !!row, workspaceName: row?.accountLabel ?? null, userName: row?.config.userName ?? null,
+        status: row ? (row.status === "connected" ? "connected" : "revoked") : null,
+        checkedAt: row?.checkedAt ?? null, connectedAt: row?.createdAt ?? null, teams: row?.config.teams ?? [], access: allowed,
+      };
     });
     res.json({ ...found, available: !!vault, signIn: !!vault && !!state && await linear.oauth.configured() });
   });
@@ -221,12 +219,9 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear, s
     if (!listed) return;
     const chosen = [...new Set(input.teams)].map((id) => listed.find((t) => t.id === id));
     if (chosen.some((t) => !t)) return sendError(res, 400, "validation_failed", "Choose teams from the list");
-    const rows = chosen.map((t) => ({ projectId, organizationId: orgId, teamId: t!.id, key: t!.key, name: t!.name }));
-    await withOrg(db, orgId, async (tx) => {
-      await tx.delete(teams).where(and(eq(teams.projectId, projectId), eq(teams.organizationId, orgId)));
-      if (rows.length) await tx.insert(teams).values(rows);
-    });
-    res.json({ teams: rows.map((r) => ({ id: r.teamId, key: r.key, name: r.name })) });
+    const picked = chosen.map((t) => ({ id: t!.id, key: t!.key, name: t!.name }));
+    await withOrg(db, orgId, (tx) => store.update(tx, orgId, projectId, { config: { teams: picked } }));
+    res.json({ teams: picked });
   });
 
   // Asks Linear whether the key still works.
@@ -239,8 +234,9 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear, s
       if (!(error instanceof LinearError)) throw error;
       return { ok: false, message: error.message, revoked: error.code === "invalid_auth" };
     });
-    await withOrg(db, orgId, (tx) => tx.update(connections)
-      .set({ status: outcome.revoked ? "revoked" : "connected", ...(outcome.ok ? { checkedAt: new Date() } : {}) }).where(own(orgId, projectId)));
+    await withOrg(db, orgId, (tx) => store.update(tx, orgId, projectId, {
+      status: outcome.revoked ? "needs_reconnect" : "connected", ...(outcome.ok ? { checkedAt: new Date() } : {}),
+    }));
     res.json({ ok: outcome.ok, message: outcome.message });
   });
 
@@ -254,21 +250,20 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear, s
         ? await tx.select({ status: aiEmployees.status }).from(aiEmployees)
           .where(and(eq(aiEmployees.id, employeeId), eq(aiEmployees.organizationId, orgId), eq(aiEmployees.projectId, projectId)))
         : [];
-      const [connected] = await tx.select({ projectId: connections.projectId }).from(connections).where(own(orgId, projectId));
-      const picked = await tx.select({ id: teams.teamId }).from(teams).where(and(eq(teams.projectId, projectId), eq(teams.organizationId, orgId)));
+      const connected = await store.connection(tx, orgId, projectId);
+      const picked = connected?.config.teams ?? [];
       return [found, connected, picked] as const;
     });
     if (!employee) return sendError(res, 404, "not_found", "Employee not found");
     const { level } = input;
     if (level === "none") {
-      await withOrg(db, orgId, (tx) => tx.delete(access).where(and(eq(access.employeeId, employeeId), eq(access.organizationId, orgId))));
+      await withOrg(db, orgId, (tx) => store.revoke(tx, orgId, employeeId));
       return res.json({ employeeId, level });
     }
     if (!row) return sendError(res, 409, "conflict", "Connect Linear on the Tools page first");
     if (employee.status === "fired") return sendError(res, 409, "conflict", "This employee has been fired");
     if (!selected.length) return sendError(res, 409, "conflict", "Choose at least one team on the Tools page first");
-    await withOrg(db, orgId, (tx) => tx.insert(access).values({ employeeId, organizationId: orgId, projectId, level })
-      .onConflictDoUpdate({ target: access.employeeId, set: { level } }));
+    await withOrg(db, orgId, (tx) => store.grant(tx, orgId, projectId, employeeId, level));
     res.json({ employeeId, level });
   });
 
@@ -277,7 +272,7 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear, s
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     await withOrg(db, orgId, async (tx) => {
-      await tx.delete(connections).where(own(orgId, projectId));
+      await store.remove(tx, orgId, projectId);
       await recordInOrg(tx, orgId, res.locals.user, { action: "linear.disconnected", targetType: "project", targetId: projectId });
     });
     res.status(204).end();
