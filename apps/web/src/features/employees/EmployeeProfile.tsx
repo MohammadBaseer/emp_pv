@@ -21,6 +21,8 @@ import { SlackAccess } from "@/features/tools/SlackAccess";
 import { useSlack } from "@/features/tools/useSlack";
 import { LinearAccess } from "@/features/tools/LinearAccess";
 import { useLinear } from "@/features/tools/useLinear";
+import { GitLabAccess } from "@/features/tools/GitLabAccess";
+import { useGitLab } from "@/features/tools/useGitLab";
 import { NotionAccess } from "@/features/tools/NotionAccess";
 import { useNotion } from "@/features/tools/useNotion";
 import { GoogleAccessSummary } from "@/features/tools/IntegrationHub";
@@ -270,6 +272,7 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
   const github = useGitHub();
   const slack = useSlack();
   const linear = useLinear();
+  const gitlab = useGitLab();
   const notion = useNotion();
   return (
     <section>
@@ -286,6 +289,7 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
         {github.connection?.repo && <GitHubAccess employee={e} github={github} />}
         {slack.connection?.connected && slack.connection.channels.length > 0 && <SlackAccess employee={e} slack={slack} />}
         {linear.connection?.connected && linear.connection.teams.length > 0 && <LinearAccess employee={e} linear={linear} />}
+        {gitlab.connection?.connected && gitlab.connection.projects.length > 0 && <GitLabAccess employee={e} gitlab={gitlab} />}
         {notion.connection?.connected && notion.connection.items.length > 0 && <NotionAccess employee={e} notion={notion} />}
         <GoogleAccessSummary employee={e} />
       </div>

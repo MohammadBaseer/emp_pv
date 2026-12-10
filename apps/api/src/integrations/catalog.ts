@@ -63,13 +63,9 @@ export const catalog: ProviderInfo[] = [
     ],
   },
   {
-    id: "gitlab", name: "GitLab", connect: "oauth", available: false,
+    id: "gitlab", name: "GitLab", connect: "token", available: true,
     scopeFields: [{ key: "projects", label: "Projects" }],
-    capabilities: [
-      c("code.read", "Read projects, files, issues and merge requests", "read"), c("ci.read", "Read pipelines, logs and deployments", "read"),
-      c("code.write", "Create branches, commit, open merge requests, comment, manage issues", "write"), c("ci.trigger", "Trigger pipelines", "write"),
-      c("code.merge", "Merge merge requests", "destructive"), c("repo.admin", "Manage members and releases", "destructive"),
-    ],
+    capabilities: [c("code.read", "Read projects, files, issues and merge requests", "read"), c("issues.write", "Create issues", "write")],
   },
   {
     id: "linear", name: "Linear", connect: "oauth", available: true,

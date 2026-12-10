@@ -539,6 +539,42 @@ test("a real workspace is created and its employees are saved in the database", 
   await linearWindow.getByRole("button", { name: "Yes, disconnect" }).click();
   await expect(linear).toContainText("Not connected");
 
+  // GitLab is connected by pasting a token; the employee drafts an issue and it is created only after approval.
+  await page.goto(`${base}/tools`);
+  const gitlab = page.getByTestId("gitlab-tool");
+  const gitlabWindow = page.getByRole("dialog", { name: "GitLab settings" });
+  await gitlab.getByRole("button", { name: "Connect GitLab" }).click();
+  await gitlabWindow.getByLabel("Access token").fill("glpat-" + "x".repeat(26));
+  await gitlabWindow.getByRole("button", { name: "Connect GitLab" }).click();
+  await expect(gitlabWindow).toContainText("@dana");
+  await gitlabWindow.getByRole("checkbox", { name: "acme/web" }).check();
+  await gitlabWindow.getByRole("button", { name: "Save projects" }).click();
+  await expect(page.getByTestId("gitlab-project-acme/web")).toBeVisible();
+  await page.getByLabel("GitLab access for Robin").selectOption("write");
+  await expect(page.getByTestId("gitlab-access-Robin")).toContainText("Reads code and drafts issues in acme/web");
+  await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "GitLab: read and draft issues" })).toBeVisible();
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("File the build problem");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("File the build problem").click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  const ticket = page.getByTestId("approval-card");
+  await expect(ticket).toContainText("Create a GitLab issue in acme/web: Slow build");
+  await ticket.getByLabel(/Issue description/).fill("It takes ten minutes. (edited)");
+  await ticket.getByRole("button", { name: "Approve edited" }).click();
+  await expect(ticket).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open on GitLab" })).toBeVisible();
+  await page.goto(`${base}/tools`);
+  await gitlab.getByRole("button", { name: "GitLab settings" }).click();
+  await gitlabWindow.getByRole("button", { name: "Disconnect" }).click();
+  await gitlabWindow.getByRole("button", { name: "Yes, disconnect" }).click();
+  await expect(gitlab).toContainText("Not connected");
+
   // Integration Tools: Gmail, Calendar, Drive and Sheets are separate cards; nothing is connected yet, so there are no settings to open.
   await page.goto(`${base}/tools`);
   for (const [id, name] of [["gmail", "Gmail"], ["calendar", "Google Calendar"], ["drive", "Google Drive"], ["sheets", "Google Sheets"]] as const) {

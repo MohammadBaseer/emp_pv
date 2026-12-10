@@ -1,6 +1,6 @@
 # Integrations
 
-Tools: GitHub (issues, code), Slack, Linear, Notion, Gmail, Google Calendar, Google Drive, Google Sheets, web pages, memory, subtasks.
+Tools: GitHub (issues, code), GitLab (read, issues), Slack, Linear, Notion, Gmail, Google Calendar, Google Drive, Google Sheets, web pages, memory, subtasks.
 
 - Settings and tokens are entered in the app by an admin and stored encrypted by the vault. No environment variables for tools.
 - Google: one Google app (entered by a platform admin) and Gmail, Calendar, Drive and Sheets are each connected per project, with access given per employee (see `integration-hub.md`). In Google's testing mode, accounts must be test users and refresh tokens expire after 7 days.

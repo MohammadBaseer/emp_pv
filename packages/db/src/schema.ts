@@ -435,6 +435,7 @@ type Proposal = {
   issue?: { repo: string; title: string; body: string };
   slack?: { channel: string; text: string };
   linear?: { team: string; title: string; description: string };
+  gitlab?: { project: string; title: string; description: string };
   notion?: { parent: string; title: string; text: string };
   /** `to` is one address as text in drafts made before copies existed. */
   email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string };

@@ -9,7 +9,7 @@ import type { Employee } from "@/lib/types";
 import { SignInButton, useSignInOutcome } from "./SignInWindow";
 import { AccountBox, DisconnectRow, ToolCard, type ToolHealth, type ToolLook } from "./ToolCard";
 
-/** What the Slack, Linear and Notion connections have in common. */
+/** What the Slack, Linear, Notion and GitLab connections have in common. */
 interface Connection {
   connected: boolean; status: "connected" | "revoked" | null; checkedAt: string | null; connectedAt: string | null;
   access: { employeeId: string }[];
@@ -23,7 +23,7 @@ export interface ToolState {
 }
 
 export interface WorkspaceToolProps<Item extends { id: string }> {
-  id: "slack" | "linear" | "notion";
+  id: "slack" | "linear" | "notion" | "gitlab";
   name: string;
   look: ToolLook;
   about: string;
@@ -33,9 +33,9 @@ export interface WorkspaceToolProps<Item extends { id: string }> {
   owner?: string;
   /** The secret that can be pasted: where it is sent, what it is called and how to get one. */
   secret: { field: "token" | "key"; label: string; placeholder: string; steps: string[] };
-  /** What admins pick for employees to use: channels, teams or pages. */
+  /** What admins pick for employees to use: channels, teams, pages or projects. */
   items: {
-    path: "channels" | "teams" | "items";
+    path: "channels" | "teams" | "items" | "projects";
     heading: string;
     loading: string;
     none: string;

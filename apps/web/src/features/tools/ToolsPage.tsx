@@ -6,6 +6,7 @@ import { plural } from "@/lib/format";
 import { actions, useAppState } from "@/lib/store";
 import { isDemo } from "@/lib/workspace";
 import { GitHubTool } from "./GitHubTool";
+import { GitLabTool } from "./GitLabTool";
 import { SlackTool } from "./SlackTool";
 import { LinearTool } from "./LinearTool";
 import { NotionTool } from "./NotionTool";
@@ -54,7 +55,7 @@ export function ToolsPage() {
         <IntegrationHub />
         <section className="hub">
           <h2 className="overline hub-title">Code</h2>
-          <div className="tool-grid"><GitHubTool /></div>
+          <div className="tool-grid"><GitHubTool /><GitLabTool /></div>
         </section>
         <section className="hub">
           <h2 className="overline hub-title">Team and tasks</h2>

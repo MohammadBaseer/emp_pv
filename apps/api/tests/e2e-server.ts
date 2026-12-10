@@ -111,6 +111,15 @@ const app = createApp({
     if (query.includes("issueCreate")) return answer({ issueCreate: { success: true, issue: { url: "https://linear.app/acme/issue/ENG-7/plan-the-sprint" } } });
     return answer({ team: { issues: { nodes: [{ identifier: "ENG-1", title: "Fix login", state: { name: "Todo" }, assignee: null }] } } });
   },
+  // A pretend GitLab with one project: no request leaves the machine.
+  gitlabFetch: async (input, init) => {
+    const path = new URL(String(input)).pathname.replace("/api/v4", "");
+    const answer = (data: object) => new Response(JSON.stringify(data));
+    if (path === "/user") return answer({ username: "dana", name: "Dana Reyes" });
+    if (path === "/projects") return answer([{ id: 11, path_with_namespace: "acme/web" }]);
+    if (path.endsWith("/issues") && init?.method === "POST") return answer({ web_url: "https://gitlab.com/acme/web/-/issues/7" });
+    return answer([]);
+  },
   // A pretend Notion workspace (Acme) with a page and a database: no request leaves the machine.
   notionFetch: async (input) => {
     const path = new URL(String(input)).pathname.replace(/^\/v1\//, "");
@@ -184,6 +193,9 @@ const app = createApp({
     }
     if (prompt.startsWith("Task: Announce the launch")) {
       return { text: "", toolCalls: [{ name: "propose_slack_message", args: { channel: "general", text: "The beta is live. Thank you all!" } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: File the build problem")) {
+      return { text: "", toolCalls: [{ name: "propose_gitlab_issue", args: { project: "acme/web", title: "Slow build", description: "It takes ten minutes." } }], inputTokens: 1, outputTokens: 1 };
     }
     if (prompt.startsWith("Task: Plan the sprint")) {
       return { text: "", toolCalls: [{ name: "propose_linear_issue", args: { team: "ENG", title: "Plan the sprint", description: "List the work for next week." } }], inputTokens: 1, outputTokens: 1 };

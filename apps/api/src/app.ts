@@ -26,6 +26,8 @@ import { integrationRoutes } from "./integrations.js";
 import type { OAuthApp } from "./oauth.js";
 import { linearTool } from "./tools/linear.js";
 import { createLinear, linearRoutes } from "./linear.js";
+import { createGitLab, gitlabRoutes } from "./gitlab.js";
+import { gitlabTool } from "./tools/gitlab.js";
 import { notionTool } from "./tools/notion.js";
 import { createNotion, notionRoutes } from "./notion.js";
 import { gmailTool } from "./tools/gmail.js";
@@ -77,6 +79,8 @@ export interface AppOptions {
   slackFetch?: typeof fetch;
   /** Replaces fetch for Linear, for the same reason. */
   linearFetch?: typeof fetch;
+  /** Replaces fetch for GitLab, for the same reason. */
+  gitlabFetch?: typeof fetch;
   /** Replaces fetch for Notion, for the same reason. */
   notionFetch?: typeof fetch;
   /** Replaces fetch for Google, for the same reason. */
@@ -118,7 +122,7 @@ export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, rateLimits, trustProxy, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, notionFetch, oauthApps, googleFetch, onGoogleAppChanged, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
+  auth, db, rateLimits, trustProxy, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, gitlabFetch, notionFetch, oauthApps, googleFetch, onGoogleAppChanged, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -184,6 +188,7 @@ export function createApp({
     const apps = createOAuthApps(db, vault, oauthApps);
     const slack = createSlack(slackFetch, apps.lookup("slack"));
     const linear = createLinear(linearFetch, apps.lookup("linear"));
+    const gitlab = createGitLab(gitlabFetch);
     const notion = createNotion(notionFetch, apps.lookup("notion"));
     const gmail = createGmail(apps.lookup("google"), googleFetch);
     // Calendar and Drive use the same Google app as Gmail and their own small client.
@@ -192,7 +197,7 @@ export function createApp({
     const drive = createDrive(google);
     const sheets = createSheets(google);
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
-    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault }), sheetsTool({ db, google, sheets, vault })]);
+    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), gitlabTool({ db, gitlab, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault }), sheetsTool({ db, google, sheets, vault })]);
     // The server calls start() on this; without that it only works when woken by a new run.
     const startRun = llm && createRunStarter({ registry: tools, llm, dailyRunLimit, embedder });
     const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin }, schedule: createRecurringSweep(db, startRun, () => app.locals.worker?.wake()) });
@@ -202,6 +207,7 @@ export function createApp({
     api.use(githubRoutes(db, provider));
     api.use(slackRoutes(db, vault, slack, state, webOrigin));
     api.use(linearRoutes(db, vault, linear, state, webOrigin));
+    api.use(gitlabRoutes(db, vault, gitlab));
     api.use(notionRoutes(db, vault, notion, state, webOrigin));
     api.use(integrationRoutes(db, vault, google, drive, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }, sheets));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
