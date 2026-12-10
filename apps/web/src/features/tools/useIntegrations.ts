@@ -35,3 +35,31 @@ export function useIntegrations() {
 
   return { url, hub, canChange, error, setError, reload: () => setVersion((v) => v + 1) };
 }
+
+export interface GoogleGrant {
+  level: "read" | "write";
+  gmail: boolean; calendar: boolean; drive: boolean;
+  gmailQuery: string; folderId: string | null; folderName: string | null;
+}
+
+/** What one employee may do with the project's Google account; undefined when it is not connected or the employee has no access. */
+export function googleGrant(hub: Hub | undefined, employeeId: string): GoogleGrant | undefined {
+  const google = hub?.providers.find((p) => p.id === "google");
+  const grant = hub?.access.find((a) => a.employeeId === employeeId && a.provider === "google");
+  if (!grant || google?.connection?.status !== "connected") return undefined;
+  const scope = grant.scope as { services?: string[]; gmailQuery?: string; driveFolderId?: string; driveFolderName?: string };
+  const on = (name: string) => !scope.services || scope.services.includes(name);
+  return { level: grant.level, gmail: on("gmail"), calendar: on("calendar"), drive: on("drive"), gmailQuery: scope.gmailQuery ?? "", folderId: scope.driveFolderId ?? null, folderName: scope.driveFolderName ?? null };
+}
+
+/** One sentence for an employee's Google access, in the words the pages use. */
+export function describeGoogle(grant: GoogleGrant | undefined): string {
+  if (!grant) return "No access to Google.";
+  const write = grant.level === "write";
+  const parts = [
+    grant.gmail && (write ? "reads and drafts emails" : "reads emails"),
+    grant.calendar && (write ? "reads and drafts calendar events" : "reads the calendar"),
+    grant.drive && (grant.folderId ? `reads the Drive folder ${grant.folderName ?? ""}`.trim() : "Drive (no folder chosen yet)"),
+  ].filter(Boolean);
+  return parts.length ? `${parts.join(", ")}.` : "No access to Google.";
+}

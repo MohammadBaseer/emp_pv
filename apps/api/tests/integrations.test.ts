@@ -78,7 +78,7 @@ describe("integration routes", () => {
     await alice.put(`${base}/google/access/${employeeId}`).send({ level: "read", scope: { gmailQuery: "label:support" } }).expect(200);
     await alice.put(`${base}/google/access/${employeeId}`).send({ level: "write" }).expect(200);
     const listed = (await alice.get(base).expect(200)).body;
-    expect(listed.access).toEqual([{ employeeId, provider: "google", level: "write", scope: {} }]);
+    expect(listed.access).toEqual([{ employeeId, provider: "google", level: "write", scope: { gmailQuery: "label:support" } }]);
     expect(listed.providers.find((p: { id: string }) => p.id === "google").connection).toMatchObject({ accountLabel: "team@example.test", status: "connected" });
     await alice.put(`${base}/google/access/${employeeId}`).send({ level: "read", scope: { nope: 1 } }).expect(400);
     await alice.put(`${base}/google/access/${employeeId}`).send({ level: "admin" }).expect(400);

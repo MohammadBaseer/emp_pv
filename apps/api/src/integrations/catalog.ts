@@ -34,7 +34,7 @@ const c = (id: string, label: string, kind: CapabilityClass): Capability => ({ i
 export const catalog: ProviderInfo[] = [
   {
     id: "google", name: "Google (Gmail, Calendar, Drive, Sheets)", connect: "oauth", available: true,
-    scopeFields: [{ key: "gmailQuery", label: "Gmail search the employee may read" }, { key: "driveFolderId", label: "Drive folder" }, { key: "calendarId", label: "Calendar" }],
+    scopeFields: [{ key: "services", label: "Which Google services" }, { key: "gmailQuery", label: "Gmail search the employee may read" }, { key: "driveFolder", label: "Drive folder" }],
     capabilities: [
       c("gmail.read", "Read and search email", "read"), c("gmail.send", "Send, reply and forward email", "write"), c("gmail.draft", "Create and edit drafts", "write"),
       c("gmail.organize", "Labels, archive and read state", "write"), c("gmail.delete", "Delete email or drafts", "destructive"),

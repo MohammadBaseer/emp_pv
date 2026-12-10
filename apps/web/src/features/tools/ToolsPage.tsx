@@ -9,8 +9,6 @@ import { GitHubTool } from "./GitHubTool";
 import { SlackTool } from "./SlackTool";
 import { LinearTool } from "./LinearTool";
 import { NotionTool } from "./NotionTool";
-import { GmailTool } from "./GmailTool";
-import { GoogleTool } from "./GoogleTools";
 import { IntegrationHub } from "./IntegrationHub";
 
 export function ToolsPage() {
@@ -58,9 +56,6 @@ export function ToolsPage() {
         <SlackTool />
         <LinearTool />
         <NotionTool />
-        <GmailTool />
-        <GoogleTool service="calendar" />
-        <GoogleTool service="drive" />
       </>
     );
   }

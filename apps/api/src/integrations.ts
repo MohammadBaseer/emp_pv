@@ -5,27 +5,30 @@ import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
-import { CALENDAR_SCOPES } from "./calendar.js";
-import { DRIVE_SCOPES } from "./drive.js";
+import { folderIdFrom, type Drive } from "./drive.js";
 import { GoogleError, type Google } from "./google-api.js";
 import type { Vault } from "./github.js";
 import type { createState } from "./github-app.js";
 import { sendError } from "./http.js";
+import { GOOGLE_SCOPES, GOOGLE_SERVICES, sealedFor } from "./integrations/google.js";
 import { allowedCapabilities, catalog, providerInfo, type Provider } from "./integrations/catalog.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { recordInOrg } from "./org-log.js";
 
 const { aiEmployees, integrationGrants: grants, integrations, memberships, organizations, projects } = schema;
 
-/** What one Google sign-in asks for: Gmail, Calendar and Drive for the project's account. Sheets is added with its tool. */
-export const GOOGLE_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send", ...CALENDAR_SCOPES, ...DRIVE_SCOPES];
-/** What a stored refresh token is bound to: it cannot be moved to another project. */
-export const sealedFor = (projectId: string) => `hub-google:${projectId}`;
+export { GOOGLE_SCOPES };
 const isId = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 const grantBody = z.object({ level: z.enum(["read", "write"]), scope: z.record(z.string(), z.unknown()).default({}) }).strict();
+const googleScope = z.strictObject({
+  services: z.array(z.enum(GOOGLE_SERVICES)).max(3).optional(),
+  gmailQuery: z.string().trim().max(200).optional(),
+  /** A link or id of a Drive folder; an empty text removes the folder. */
+  driveFolder: z.string().trim().max(500).optional(),
+});
 
-export function integrationRoutes(db: Db, vault?: Vault, google?: Google, state?: ReturnType<typeof createState>, urls?: { callback: string; web: string }) {
+export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?: Drive, state?: ReturnType<typeof createState>, urls?: { callback: string; web: string }) {
   const router = Router();
   const base = "/orgs/:orgId/projects/:projectId/integrations";
   const hasProject = async (orgId: string, projectId: string) =>
@@ -58,16 +61,48 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, state?
     const info = providerInfo(provider);
     if (!info) return sendError(res, 404, "not_found", "Unknown service");
     if (!isId(employeeId) || !(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Not found");
-    const allowedKeys = info.scopeFields.map((f) => f.key);
-    const unknown = Object.keys(input.scope).filter((key) => !allowedKeys.includes(key));
-    if (unknown.length) return sendError(res, 400, "validation_failed", `This service has no limit called ${unknown.join(", ")}`);
+    let scope: Record<string, unknown> = input.scope;
+    let folder: { id: string; name: string } | null | undefined;
+    if (provider === "google") {
+      // Google's limits change a little at a time: what is not sent stays. A Drive folder is checked with Google first.
+      const parsed = googleScope.safeParse(input.scope);
+      if (!parsed.success) return sendError(res, 400, "validation_failed", "Unknown or invalid limit for Google");
+      const { driveFolder, ...rest } = parsed.data;
+      scope = rest;
+      if (driveFolder !== undefined) {
+        if (driveFolder === "") folder = null;
+        else {
+          const id = folderIdFrom(driveFolder);
+          if (!id) return sendError(res, 400, "validation_failed", "Paste the link of a Drive folder");
+          const refresh = vault && google && drive ? await openGoogle(orgId, projectId) : undefined;
+          if (!refresh) return sendError(res, 409, "not_connected", "Google is not connected to this project");
+          try {
+            folder = await drive!.folder(await google!.accessToken(refresh), id);
+          } catch (error) {
+            if (!(error instanceof GoogleError)) throw error;
+            return sendError(res, 502, "google_failed", error.message);
+          }
+        }
+      }
+    } else {
+      const allowedKeys = info.scopeFields.map((f) => f.key);
+      const unknown = Object.keys(input.scope).filter((key) => !allowedKeys.includes(key));
+      if (unknown.length) return sendError(res, 400, "validation_failed", `This service has no limit called ${unknown.join(", ")}`);
+    }
     const result = await withOrg(db, orgId, async (tx) => {
       const [employee] = await tx.select({ id: aiEmployees.id }).from(aiEmployees).where(and(eq(aiEmployees.id, employeeId), eq(aiEmployees.projectId, projectId), eq(aiEmployees.organizationId, orgId)));
       if (!employee) return "no_employee" as const;
       const [connection] = await tx.select({ status: integrations.status }).from(integrations)
         .where(and(eq(integrations.projectId, projectId), eq(integrations.provider, provider as Provider), eq(integrations.organizationId, orgId)));
       if (!connection) return "not_connected" as const;
-      const values = { level: input.level, scope: input.scope };
+      if (provider === "google") {
+        const [existing] = await tx.select({ scope: grants.scope }).from(grants).where(and(eq(grants.employeeId, employeeId), eq(grants.provider, "google"), eq(grants.organizationId, orgId)));
+        scope = { ...(existing?.scope ?? {}), ...scope };
+        if (folder === null) { delete scope.driveFolderId; delete scope.driveFolderName; }
+        else if (folder) { scope.driveFolderId = folder.id; scope.driveFolderName = folder.name; }
+        if (scope.gmailQuery === "") delete scope.gmailQuery;
+      }
+      const values = { level: input.level, scope };
       await tx.insert(grants).values({ employeeId, provider: provider as Provider, organizationId: orgId, projectId, ...values })
         .onConflictDoUpdate({ target: [grants.employeeId, grants.provider], set: values });
       await recordInOrg(tx, orgId, res.locals.user, { action: "integration.access_set", targetType: "project", targetId: projectId, details: { provider, employeeId, level: input.level } });
@@ -75,7 +110,7 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, state?
     });
     if (result === "no_employee") return sendError(res, 404, "not_found", "Employee not found");
     if (result === "not_connected") return sendError(res, 409, "not_connected", `${info.name} is not connected to this project`);
-    res.json({ employeeId, provider, level: input.level, scope: input.scope, capabilities: allowedCapabilities(provider as Provider, input.level).map((c) => c.id) });
+    res.json({ employeeId, provider, level: input.level, scope, capabilities: allowedCapabilities(provider as Provider, input.level).map((c) => c.id) });
   });
 
   // Takes the access away (back to off).
@@ -140,10 +175,10 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, state?
   }
 
   // Google sends the browser back to one address for every tool; the signed state says this one is the hub's.
-  router.get("/google/callback", async (req, res, next) => {
+  router.get("/google/callback", async (req, res) => {
     const signed = state?.read(req.query.state);
-    if (signed?.service !== "hub") return next();
     const back = (projectId: string | undefined, outcome: string) => res.redirect(`${urls!.web}${projectId ? `/p/${projectId}/tools` : "/start"}?hub=google-${outcome}`);
+    if (signed?.service !== "hub") return back(undefined, "invalid");
     const { userId, orgId, projectId } = signed;
     if (!(await googleReady()) || !orgId || !projectId || userId !== res.locals.user.id) return back(undefined, "invalid");
     // Roles can change between leaving and coming back.

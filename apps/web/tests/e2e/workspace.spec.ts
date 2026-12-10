@@ -569,29 +569,32 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
   await expect(notion).toContainText("Not connected");
 
-  // Gmail is connected through Google's sign-in (pretended here); the employee drafts an email and it is sent only after approval.
+  // Google is connected once for the project through Google's sign-in (pretended here); each employee is then given access.
   await page.goto(`${base}/tools`);
-  const gmailTool = page.getByTestId("gmail-tool");
-  const gmail = page.getByTestId("gmail-access-Robin");
   await page.route("https://accounts.google.com/**", (route) => {
     const sent = new URL(route.request().url());
-    // The permissions asked for say which service this is; the pretend Google gives that service's account.
-    const asked = sent.searchParams.get("scope") ?? "";
-    const code = asked.includes("calendar") ? "cal" : asked.includes("drive") ? "drive" : "good";
-    const back = `${sent.searchParams.get("redirect_uri")}?code=${code}&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
+    const back = `${sent.searchParams.get("redirect_uri")}?code=good&state=${encodeURIComponent(sent.searchParams.get("state")!)}`;
     return route.fulfill({ status: 302, headers: { location: back } });
   });
-  await gmail.getByRole("button", { name: "Connect with Google" }).click();
-  await expect(gmail).toContainText("ops@acme.test", { timeout: 15_000 });
-  await expect(gmailTool).toContainText("Gmail connected.");
-  await gmail.getByLabel(/Emails Robin may read/).fill("label:support newer_than:7d");
-  await gmail.getByRole("button", { name: "Save search" }).click();
+  await hub.getByRole("button", { name: "Connect Google" }).click();
+  await expect(hub).toContainText("Connected as ops@acme.test", { timeout: 15_000 });
+  await expect(page.getByTestId("integration-hub")).toContainText("Google connected.");
+  const robin = page.getByTestId("hub-access-Robin");
+  await expect(robin).toContainText("No access to Google");
+  await page.getByLabel("Google access for Robin").selectOption("write");
+  await expect(robin).toContainText("reads and drafts emails, reads and drafts calendar events");
+  await robin.getByLabel(/Emails Robin may read/).fill("label:support newer_than:7d");
+  await robin.getByRole("button", { name: "Save search" }).click();
   await page.reload();
-  await expect(page.getByTestId("gmail-access-Robin").getByLabel(/Emails Robin may read/)).toHaveValue("label:support newer_than:7d");
-  await page.getByLabel("Gmail access for Robin").selectOption("send");
-  await expect(page.getByTestId("gmail-access-Robin")).toContainText("reads and drafts emails");
+  await expect(page.getByTestId("hub-access-Robin").getByLabel(/Emails Robin may read/)).toHaveValue("label:support newer_than:7d");
+  await page.getByTestId("hub-access-Robin").getByLabel(/Folder Robin may read/).fill("https://drive.google.com/drive/folders/FOLDER1AAAAAAAA?usp=sharing");
+  await page.getByTestId("hub-access-Robin").getByRole("button", { name: "Save folder" }).click();
+  await expect(page.getByTestId("hub-access-Robin")).toContainText("reads the Drive folder Shared folder");
   await page.goto(`${base}/employees`);
   await expect(page.getByRole("img", { name: "Gmail: read and draft emails" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Calendar: read and draft events" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Drive: read a folder" })).toBeVisible();
+  // The employee drafts an email and it is sent only after approval.
   await page.goto(`${base}/kanban`);
   await page.getByRole("button", { name: "New task" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Answer the client");
@@ -623,31 +626,6 @@ test("a real workspace is created and its employees are saved in the database", 
   await email.getByRole("button", { name: "Approve edited" }).click();
   await expect(email).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open in Gmail" })).toBeVisible();
-  await page.goto(`${base}/tools`);
-  await page.getByTestId("gmail-access-Robin").getByRole("button", { name: "Disconnect" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
-  await expect(page.getByTestId("gmail-access-Robin")).toContainText("No Gmail account");
-
-  // Calendar and Drive: each employee has an account of their own; the same Google sign-in (pretended) serves both.
-  await page.goto(`${base}/tools`);
-  const calendarTool = page.getByTestId("calendar-tool");
-  const calendar = page.getByTestId("calendar-access-Robin");
-  await calendar.getByRole("button", { name: "Connect with Google" }).click();
-  await expect(calendar).toContainText("robin.cal@acme.test", { timeout: 15_000 });
-  await expect(calendarTool).toContainText("Google Calendar connected.");
-  await page.getByLabel("Calendar access for Robin").selectOption("write");
-  await expect(page.getByTestId("calendar-access-Robin")).toContainText("reads events and drafts events");
-  const driveTool = page.getByTestId("drive-tool");
-  const drive = page.getByTestId("drive-access-Robin");
-  await drive.getByRole("button", { name: "Connect with Google" }).click();
-  await expect(drive).toContainText("robin.drive@acme.test", { timeout: 15_000 });
-  await expect(driveTool).toContainText("Google Drive connected.");
-  await page.getByTestId("drive-access-Robin").getByLabel(/Folder Robin may read/).fill("https://drive.google.com/drive/folders/FOLDER1AAAAAAAA?usp=sharing");
-  await page.getByTestId("drive-access-Robin").getByRole("button", { name: "Save folder" }).click();
-  await expect(page.getByTestId("drive-access-Robin")).toContainText("reads the folder Shared folder");
-  await page.goto(`${base}/employees`);
-  await expect(page.getByRole("img", { name: "Calendar: read and draft events" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Drive: read a folder" })).toBeVisible();
   // A drafted event waits for approval, can be edited, and is added only then.
   await page.goto(`${base}/kanban`);
   await page.getByRole("button", { name: "New task" }).click();
@@ -675,12 +653,11 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("button", { name: "Start work" }).click();
   await expect(page.getByTestId("run")).toContainText("Read drive:Refund policy", { timeout: 40_000 });
   await expect(page.getByTestId("run")).toContainText("The policy says refunds take 5 days.", { timeout: 40_000 });
+  // Disconnecting Google takes every employee's access with it.
   await page.goto(`${base}/tools`);
-  for (const [id, name] of [["calendar-access-Robin", "Calendar"], ["drive-access-Robin", "Drive"]] as const) {
-    await page.getByTestId(id).getByRole("button", { name: "Disconnect" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
-    await expect(page.getByTestId(id)).toContainText(`No ${name} account`);
-  }
+  await hub.getByRole("button", { name: "Disconnect" }).click();
+  await expect(hub).toContainText("Not connected");
+  await expect(page.getByTestId("integration-hub")).toContainText("Every employee lost access");
 
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);

@@ -13,8 +13,7 @@ import { useGitHub } from "@/features/tools/useGitHub";
 import { useSlack } from "@/features/tools/useSlack";
 import { useLinear } from "@/features/tools/useLinear";
 import { useNotion } from "@/features/tools/useNotion";
-import { useGmail } from "@/features/tools/useGmail";
-import { useGoogleAccounts } from "@/features/tools/useGoogleAccounts";
+import { googleGrant, useIntegrations } from "@/features/tools/useIntegrations";
 import { grantsFor, OPEN } from "./shared";
 import { actions, DEMO_PROJECT_ID, useAppState } from "@/lib/store";
 import type { EmployeeStatus } from "@/lib/types";
@@ -32,8 +31,7 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
   const slack = useSlack().connection;
   const linear = useLinear().connection;
   const notion = useNotion().connection;
-  const gmail = useGmail().connection;
-  const google = useGoogleAccounts().connection;
+  const hub = useIntegrations().hub;
 
   const teammates = state.employees.filter((e) => e.kind === "teammate");
   const fired = teammates.filter((e) => e.status === "fired").length;
@@ -89,9 +87,10 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                 const allTools = state.grants.filter((g) => g.employeeId === e.id).map((g) => state.integrations.find((i) => i.id === g.integrationId)!);
                 const shown = e.status === "fired" ? allTools : tools;
                 const level = e.status === "fired" ? undefined : github?.access.find((a) => a.employeeId === e.id)?.level;
-                const calendarLevel = e.status === "fired" ? undefined : google?.accounts.find((a) => a.employeeId === e.id && a.service === "calendar" && a.status === "connected")?.level;
-                const driveOn = e.status !== "fired" && !!google?.accounts.find((a) => a.employeeId === e.id && a.service === "drive" && a.status === "connected" && a.folderId);
-                const gmailLevel = e.status === "fired" ? undefined : gmail?.accounts.find((a) => a.employeeId === e.id && a.status === "connected")?.level;
+                const google = e.status === "fired" ? undefined : googleGrant(hub, e.id);
+                const calendarLevel = google?.calendar ? google.level : undefined;
+                const driveOn = !!google?.drive && !!google.folderId;
+                const gmailLevel = google?.gmail ? (google.level === "write" ? "send" : "read") : undefined;
                 const notionLevel = e.status === "fired" ? undefined : notion?.access.find((a) => a.employeeId === e.id)?.level;
                 const linearLevel = e.status === "fired" ? undefined : linear?.access.find((a) => a.employeeId === e.id)?.level;
                 const slackLevel = e.status === "fired" ? undefined : slack?.access.find((a) => a.employeeId === e.id)?.level;

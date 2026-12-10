@@ -74,6 +74,7 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 
 ## Integration Tools hub (started 9 December 2026, not merged)
 Plan: `docs/architecture/integration-hub.md`. Built so far on branch `feat/integration-hub-foundation`:
-- Tables `integrations` and `integration_grants` (migration 0068, row-level security), the service catalog with capability classes, routes to see the catalog and set or remove each employee's access (off, read, write).
-- Connecting the project's Google account (one sign-in for Gmail, Calendar and Drive), checking it, and disconnecting it; an "Integration Tools" card with an access table at the top of the Tools page.
-- Tried with the fake services in tests only. **Not tried with the real Google**, and the existing Gmail, Calendar and Drive tools still use the old per-employee accounts: they do not read the hub's tables yet. Slack, GitHub, Linear and Notion are not moved. GitLab, Sheets, Facebook and Instagram are not built.
+- Tables `integrations` and `integration_grants` (migration 0068, row-level security), the service catalog with capability classes, and routes to see the catalog and set or remove each employee's access (off, read, write).
+- The project's one Google account (Gmail, Calendar and Drive, one sign-in): connect, check, disconnect. Per employee: read or propose changes, which of Gmail, Calendar and Drive, a Gmail search, and one Drive folder. The Gmail, Calendar and Drive tools now read these tables; the old per-employee Google routes, screens and tests were removed (the old tables `gmail_connections` and `google_connections` are still in the database, unused, and are dropped by a later migration).
+- Tried with the fake services in tests and the browser test only. **Not tried with the real Google** since the move: the first real try is the sign-in on the Tools page, then reading mail, creating an event and reading a Drive file. Sheets is not built (needs a new Google permission, so a second sign-in).
+- Slack, GitHub, Linear and Notion are not moved. GitLab, Sheets, Facebook and Instagram are not built.
