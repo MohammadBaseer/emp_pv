@@ -433,15 +433,16 @@ type Proposal = {
   subtasks?: { title: string; description?: string; assigneeEmployeeId?: string; assigneeName?: string }[];
   memories?: { content: string; type: "preference" | "fact" | "procedure" | "event" }[];
   issue?: { repo: string; title: string; body: string };
-  slack?: { channel: string; text: string };
-  linear?: { team: string; title: string; description: string };
+  /** The ids, like `from` and `account` below, say where the draft was meant to go; older drafts lack them. */
+  slack?: { channel: string; text: string; channelId?: string };
+  linear?: { team: string; title: string; description: string; teamId?: string };
   gitlab?: { project: string; title: string; description: string };
   facebook?: { page: string; pageId: string; message: string };
   instagram?: { account: string; accountId: string; imageUrl: string; caption: string };
   notion?: { parent: string; title: string; text: string };
   /** `to` is one address as text in drafts made before copies existed. */
-  email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string };
-  calendar?: { title: string; start: string; end: string; description: string; location: string };
+  email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; from?: string };
+  calendar?: { title: string; start: string; end: string; description: string; location: string; account?: string };
   /** `cell` and `before` are for "update": where the change starts and what was there when it was drafted. */
   sheet?: { spreadsheetId: string; spreadsheetTitle: string; action: "append" | "update"; tab: string; cell: string; rows: string[][]; before?: string[][] };
   pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] };

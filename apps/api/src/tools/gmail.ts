@@ -27,7 +27,7 @@ const mailText = z.strictObject({
   to: addresses.pipe(z.array(address).min(1, "Give at least one address")), cc: addresses.optional(), bcc: addresses.optional(),
   subject: z.string().trim().min(1).max(MAX_SUBJECT).regex(/^[^\r\n]*$/, "One line"), body: z.string().trim().min(1).max(MAX_BODY),
 }).refine((mail) => total(mail) <= MAX_RECIPIENTS, `At most ${MAX_RECIPIENTS} addresses in all`);
-type Email = { to: string[]; cc: string[]; bcc: string[]; subject: string; body: string };
+type Email = { to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; from?: string };
 /** Without repeats: an address in more than one list is kept once, where it is most visible (To, then Cc, then Bcc). */
 const recipients = (mail: { to: unknown; cc?: unknown; bcc?: unknown }) => {
   const seen = new Set<string>();
@@ -95,28 +95,30 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
       return to.length && subject && body ? { to, cc, bcc, subject, body } : undefined;
     },
     // Only plain addresses are accepted, at most ten in all; the model is told otherwise and may try again.
-    async prepare(value) {
+    async prepare(value, _settings, { orgId, employeeId }) {
       const bad = [...value.to, ...value.cc, ...value.bcc].find((a) => !address.safeParse(a).success);
       if (bad) return { problem: `"${bad.slice(0, 80)}" is not a plain email address. Give addresses such as name@example.com.` };
       if (total(value) > MAX_RECIPIENTS) return { problem: `Too many addresses. Use at most ${MAX_RECIPIENTS} in all.` };
-      return { value };
+      const linked = await withOrg(db, orgId, (tx) => employeeGmail(tx, orgId, employeeId));
+      return { value: { ...value, from: linked?.email } };
     },
     request: (mail) => {
       const extra = mail.cc.length + mail.bcc.length;
       const who = mail.to.length > 2 ? `${mail.to.slice(0, 2).join(", ")} and ${mail.to.length - 2} more` : mail.to.join(", ");
       return { summary: `Send an email to ${who}${extra ? ` (and ${extra} in copy)` : ""}: ${mail.subject}`, payload: { email: mail } };
     },
-    edited: (_payload, edit) => {
+    edited: (payload, edit) => {
       const mail = edit as z.infer<typeof mailText>;
-      return { email: { ...recipients(mail), subject: mail.subject, body: mail.body } };
+      return { email: { ...recipients(mail), subject: mail.subject, body: mail.body, from: payload.email!.from } };
     },
     async approve(tx, { approval, payload }) {
       // Drafts made before copies existed hold one address as text.
-      const { subject, body } = payload.email!;
+      const { subject, body, from } = payload.email!;
       const { to, cc, bcc } = recipients(payload.email!);
       // Access may have been switched off since the draft was written.
       const linked = await employeeGmail(tx, approval.organizationId, approval.employeeId);
       if (!linked || linked.level !== "send") return conflict("This employee can no longer send email. Allow it again, or reject this request");
+      if (from && linked.email !== from) return conflict(`This was written to be sent from ${from}, but ${linked.email} is connected now. Reject this request and ask again`);
       const refresh = vault ? await googleRefreshToken(tx, vault, approval.organizationId, approval.employeeId, "gmail") : undefined;
       if (!refresh) return conflict("Gmail is not connected any more. Connect it again, or reject this request");
       return {

@@ -149,7 +149,7 @@ function CalendarApprovalCard({ a, projectId }: { a: Approval; projectId: string
         <label htmlFor={`event-text-${a.id}`}>Description (you can edit it)</label>
         <textarea id={`event-text-${a.id}`} className="textarea mono" value={description} readOnly={!mayDecide} onChange={(ev) => setDescription(ev.target.value)} />
       </div>
-      <p className="small muted">{mayDecide ? "This will be added to the employee's own Google Calendar. Nobody is invited." : "Only an admin or owner can decide this."}</p>
+      <p className="small muted">{mayDecide ? `This will be added to the calendar of ${event.account ?? "the connected Google account"}. Nobody is invited.` : "Only an admin or owner can decide this."}</p>
       {failure && <p className="error-text" role="alert">{failure}</p>}
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
         <button className="btn btn-ghost" disabled={busy || !mayDecide} onClick={() => decide("reject")}><LuX /> Reject</button>
@@ -305,7 +305,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
       {a.email && (
         <>
           {([
-            ["to", "To (separate several addresses with commas; the email is sent from this employee's own Gmail account)", to, setTo],
+            ["to", `To (separate several addresses with commas; the email is sent from ${a.email.from ?? "the connected Gmail account"})`, to, setTo],
             ["cc", "Cc (copied openly; everyone sees these addresses)", cc, setCc],
             ["bcc", "Bcc (copied secretly; the others do not see these addresses)", bcc, setBcc],
           ] as const).map(([field, label, value, set]) => {
@@ -362,7 +362,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
       )}
       {posting && <p className="small muted">{!mayDecide ? "Only an admin or owner can decide this." : a.slack ? "This will be posted in Slack by the app your admin connected." : `This will be published on ${a.facebook ? "Facebook" : "Instagram"} as soon as you approve it.`}</p>}
       {written && (
-        <p className="small muted">{mayDecide ? a.email ? "This will be sent from the employee's own Gmail account." : a.notion ? "This will be created in Notion by the integration your admin connected." : a.linear ? "This will be created in Linear as the person whose key your admin connected." : a.gitlab ? "This will be created on GitLab as the account whose token your admin connected." : `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
+        <p className="small muted">{mayDecide ? a.email ? `This will be sent from ${a.email.from ?? "the connected Gmail account"}.` : a.notion ? "This will be created in Notion by the integration your admin connected." : a.linear ? "This will be created in Linear as the person whose key your admin connected." : a.gitlab ? "This will be created on GitLab as the account whose token your admin connected." : `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
       )}
       {failure && <p className="error-text" role="alert">{failure}</p>}
       {canContinue && mayDecide && (

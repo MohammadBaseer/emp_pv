@@ -5,6 +5,7 @@ import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
+import { cappedText } from "./capped-text.js";
 import type { Vault } from "./github.js";
 import { sendError } from "./http.js";
 import { hubStore } from "./integrations/store.js";
@@ -89,9 +90,9 @@ export function createGitLab(fetcher: typeof fetch = fetch) {
         throw error;
       }
     },
-    /** One file from the default branch, as text. */
-    async file(token: string, projectId: string, path: string) {
-      return (await send(token, `${of(projectId)}/repository/files/${encodeURIComponent(path)}/raw?ref=HEAD`)).text();
+    /** The start of one file from the default branch, as text: at most `limit` characters. */
+    async file(token: string, projectId: string, path: string, limit: number) {
+      return cappedText(await send(token, `${of(projectId)}/repository/files/${encodeURIComponent(path)}/raw?ref=HEAD`), limit);
     },
     /** Creates an issue and returns a link to it. */
     async createIssue(token: string, projectId: string, title: string, description: string) {

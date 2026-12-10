@@ -201,6 +201,18 @@ describe("Slack for employees", () => {
     await alice.put(`${url}/channels`).send({ channels: ["C0000001", "G0000003"] });
     expect(slack.calls.some((c) => c.method === "chat.postMessage")).toBe(false);
 
+    // Another channel with the same name (after connecting another workspace): the old draft is not sent there.
+    const moveChannel = async (id: string) => {
+      await client.exec("RESET ROLE");
+      await client.query("update approvals set payload = jsonb_set(payload, '{slack,channelId}', to_jsonb($2::text)) where id = $1", [approval.id, id]);
+      await client.exec("SET ROLE uswah_app");
+    };
+    expect(approval.payload.slack.channelId).toBe("C0000001");
+    await moveChannel("C9999999");
+    expect((await decide({ decision: "approve" })).status).toBe(409);
+    await moveChannel("C0000001");
+    expect(slack.calls.some((c) => c.method === "chat.postMessage")).toBe(false);
+
     // Slack refuses (the app is not in the channel): the request stays waiting, with the reason.
     slack.full = true;
     const refused = await decide({ decision: "approve" });
@@ -211,11 +223,12 @@ describe("Slack for employees", () => {
     slack.full = false;
 
     // Approved with an edit: the edited text is posted to the channel, once.
-    const approved = await decide({ decision: "approve", slack: { text: "The release moves to Monday. Thanks!" } });
+    const approved = await decide({ decision: "approve", slack: { text: "The release moves to Monday. Thanks! <!channel> & <https://evil.test|our site>" } });
     expect(approved.body).toMatchObject({ status: "edited_approved", resultUrl: "https://acme.slack.com/archives/C0000001/p1700000300000" });
     const posts = slack.calls.filter((c) => c.method === "chat.postMessage" && JSON.parse(c.body).text.includes("Thanks"));
     expect(posts).toHaveLength(1);
-    expect(JSON.parse(posts[0].body)).toMatchObject({ channel: "C0000001", text: "The release moves to Monday. Thanks!" });
+    // Markup is sent as plain text: no hidden link and nobody is notified who the approver did not see.
+    expect(JSON.parse(posts[0].body)).toMatchObject({ channel: "C0000001", text: "The release moves to Monday. Thanks! &lt;!channel&gt; &amp; &lt;https://evil.test|our site&gt;" });
     expect((await decide({ decision: "approve" })).status).toBe(409);
 
     // A revoked token is noticed by the check, and the employee then gets no Slack.
@@ -232,7 +245,14 @@ describe("Slack for employees", () => {
     // Taking the access away, then disconnecting, removes everything.
     expect((await give("none")).body).toEqual({ employeeId: employee.id, level: "none" });
     expect(names((await run("No access again")).last)).not.toContain("propose_slack_message");
+    // A token left in the table used before Integration Tools is forgotten too.
+    await client.exec("RESET ROLE");
+    await client.query("insert into slack_connections (project_id, organization_id, team_id, team_name, bot_user_id, token_encrypted) values ($1, $2, 'T1', 'Acme', 'UBOT', 'old')", [project, orgId]);
+    await client.exec("SET ROLE uswah_app");
     expect((await alice.delete(url)).status).toBe(204);
     expect((await alice.get(url)).body).toMatchObject({ connected: false, channels: [], access: [] });
+    await client.exec("RESET ROLE");
+    expect((await client.query("select 1 from slack_connections where project_id = $1", [project])).rows).toEqual([]);
+    await client.exec("SET ROLE uswah_app");
   });
 });

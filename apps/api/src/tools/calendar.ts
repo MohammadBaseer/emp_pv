@@ -28,7 +28,7 @@ const eventText = z.strictObject({
 
 const conflict = (message: string): Refusal => ({ status: 409, code: "conflict", message });
 
-export function calendarTool({ db, google, calendar, vault }: { db: Db; google: Google; calendar: Calendar; vault: Vault | undefined }): AgentTool<CalendarEvent> {
+export function calendarTool({ db, google, calendar, vault }: { db: Db; google: Google; calendar: Calendar; vault: Vault | undefined }): AgentTool<CalendarEvent & { account?: string }> {
   return {
     definition: {
       name: NAME,
@@ -88,17 +88,19 @@ export function calendarTool({ db, google, calendar, vault }: { db: Db; google: 
       return title && start && end ? { title, start, end, description: text(args?.description, MAX_TEXT), location: text(args?.location, 300) } : undefined;
     },
     // Wrong times go back to the model, which may try again.
-    async prepare(value) {
+    async prepare(value, _settings, { orgId, employeeId }) {
       const checked = eventText.safeParse(value);
-      return checked.success ? { value: checked.data } : { problem: `The event is not valid (${checked.error.issues[0]?.message ?? "check the times"}). Give start and end as date and time with a UTC offset, like 2026-12-10T15:00:00+01:00, the end after the start.` };
+      const linked = checked.success ? await withOrg(db, orgId, (tx) => employeeGoogle(tx, orgId, employeeId, "calendar")) : undefined;
+      return checked.success ? { value: { ...checked.data, account: linked?.email } } : { problem: `The event is not valid (${checked.error.issues[0]?.message ?? "check the times"}). Give start and end as date and time with a UTC offset, like 2026-12-10T15:00:00+01:00, the end after the start.` };
     },
     request: (event) => ({ summary: `Add a calendar event: ${event.title} (${event.start.slice(0, 16).replace("T", " ")})`, payload: { calendar: event } }),
-    edited: (_payload, edit) => ({ calendar: edit as z.infer<typeof eventText> }),
+    edited: (payload, edit) => ({ calendar: { ...(edit as z.infer<typeof eventText>), account: payload.calendar!.account } }),
     async approve(tx, { approval, payload }) {
       const event = payload.calendar!;
       // Access may have been lowered since the draft was written.
       const linked = await employeeGoogle(tx, approval.organizationId, approval.employeeId, "calendar");
       if (!linked || linked.level !== "write") return conflict("This employee can no longer create events. Allow it again, or reject this request");
+      if (event.account && linked.email !== event.account) return conflict(`This was written for the calendar of ${event.account}, but ${linked.email} is connected now. Reject this request and ask again`);
       const refresh = vault ? await googleRefreshToken(tx, vault, approval.organizationId, approval.employeeId, "calendar") : undefined;
       if (!refresh) return conflict("The calendar is not connected any more. Connect it again, or reject this request");
       return {

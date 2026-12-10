@@ -195,6 +195,21 @@ describe("Gmail for employees", () => {
     await give("write");
     expect(google.calls.some((c) => c.url.endsWith("/messages/send"))).toBe(false);
 
+    // Another mailbox was connected after the draft: it is not sent from there.
+    const mailbox = async (address: string) => {
+      await client.exec("RESET ROLE");
+      await client.query("update integrations set account_label = $1 where provider = 'gmail'", [address]);
+      await client.exec("SET ROLE uswah_app");
+    };
+    const written = approval.payload.email.from as string;
+    expect(written).toContain("@");
+    await mailbox("someone.else@acme.test");
+    const moved = await decide({ decision: "approve" });
+    expect(moved.status).toBe(409);
+    expect(moved.body.error.message).toContain(written);
+    await mailbox(written);
+    expect(google.calls.some((c) => c.url.endsWith("/messages/send"))).toBe(false);
+
     // Google refuses: the request stays waiting, with the reason.
     google.fail = true;
     const refused = await decide({ decision: "approve" });

@@ -233,7 +233,11 @@ export function githubRoutes(db: Db, appProvider: AppProvider) {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     // Repositories and employee access go with it.
-    await withOrg(db, orgId, (tx) => githubStore.remove(tx, orgId, projectId));
+    await withOrg(db, orgId, async (tx) => {
+      await githubStore.remove(tx, orgId, projectId);
+      // And what is left from before Integration Tools.
+      await tx.delete(schema.githubConnections).where(and(eq(schema.githubConnections.projectId, projectId), eq(schema.githubConnections.organizationId, orgId)));
+    });
     res.status(204).end();
   });
 
