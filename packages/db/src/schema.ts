@@ -797,7 +797,10 @@ export const integrations = pgTable(
     organizationId: uuid("organization_id").notNull(),
     /** What the admin sees: the mailbox address, workspace name or account. Never a secret. */
     accountLabel: text("account_label").notNull(),
+    /** The sealed token or key. Empty for GitHub, whose app needs nothing stored per project. */
     credentialEncrypted: text("credential_encrypted").notNull(),
+    /** Details of this service and what admins chose for employees to use: channels, teams, pages or repositories. */
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
     /** What the service agreed to, for example the Google scopes. */
     scopes: jsonb("scopes").$type<string[]>().notNull().default([]),
     /** "connected", or "needs_reconnect" once the service refuses the credential. */
