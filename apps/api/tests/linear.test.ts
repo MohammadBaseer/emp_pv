@@ -121,7 +121,7 @@ describe("Linear for employees", () => {
     expect(shown).toMatchObject({ connected: true, workspaceName: "Acme", userName: "Bot Owner", status: "connected" });
     expect(JSON.stringify(shown)).not.toContain("lin_api");
     await client.exec("RESET ROLE");
-    const stored = await client.query("select * from linear_connections");
+    const stored = await client.query("select * from integrations where provider = 'linear'");
     await client.exec("SET ROLE uswah_app");
     expect(JSON.stringify(stored.rows)).not.toContain("lin_api");
 

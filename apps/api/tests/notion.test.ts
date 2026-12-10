@@ -139,7 +139,7 @@ describe("Notion for employees", () => {
     expect(shown).toMatchObject({ connected: true, workspaceName: "Acme", botName: "Uswah bot", status: "connected" });
     expect(JSON.stringify(shown)).not.toContain("ntn_");
     await client.exec("RESET ROLE");
-    const stored = await client.query("select * from notion_connections");
+    const stored = await client.query("select * from integrations where provider = 'notion'");
     await client.exec("SET ROLE uswah_app");
     expect(JSON.stringify(stored.rows)).not.toContain("ntn_");
 

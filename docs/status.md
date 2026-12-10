@@ -71,3 +71,14 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 - A hire that fails partway can leave a draft job description or employee behind.
 - "Refine selection" in the editor is a demo.
 
+
+## Integration Tools hub (started 9 December 2026, not merged)
+Plan: `docs/architecture/integration-hub.md`. Built so far on branch `feat/integration-hub-foundation`:
+- Tables `integrations` and `integration_grants` (migration 0068, row-level security), the service catalog with capability classes, and routes to see the catalog and set or remove each employee's access.
+- Gmail, Google Calendar and Google Drive, each connected on its own (10 December 2026): a card with icon and status, a settings window (check, change account, disconnect, who may use it, Gmail search, Drive folder). The old per-employee Google routes and screens are removed; the old tables `gmail_connections` and `google_connections` are still in the database, unused.
+- Checked with fake services in the API tests and the browser test. The owner tried the earlier single-account version with the real Google on 10 December: a run could not read Drive, most likely because the development PC shares its database with production, whose older worker took the run (not confirmed). **The separate connections have not been tried with the real Google.**
+- GitHub, Slack, Linear and Notion have the same cards and settings windows (10 December 2026), grouped on the Tools page as Google, Code, and Team and tasks. Only the screens changed: they connect as before and nothing needs reconnecting. Checked in the browser test with fake services.
+- GitHub, Slack, Linear and Notion now keep their connections and access in the hub tables too (10 December 2026). Migrations 0069 to 0072 add a settings column and copy existing connections, so nothing has to be connected again; a database test runs the copy as a non-superuser owner. Their old tables are still in the database, unused. Their routes are unchanged, and the generic hub access route now serves only the Google services.
+- Before deploying: apply the migrations (0068 to 0072) before the new API starts. A connection made with the old version after the copy ran would not be carried over.
+- The move was checked with fake services only. **GitHub, Slack, Linear and Notion have not been tried with the real services since the move.**
+- GitLab, Sheets, Facebook and Instagram are not built.

@@ -128,7 +128,7 @@ describe("Slack for employees", () => {
     expect(shown).toMatchObject({ connected: true, teamName: "Acme", status: "connected" });
     expect(JSON.stringify(shown)).not.toContain("xoxb");
     await client.exec("RESET ROLE");
-    const stored = await client.query("select * from slack_connections");
+    const stored = await client.query("select * from integrations where provider = 'slack'");
     await client.exec("SET ROLE uswah_app");
     expect(JSON.stringify(stored.rows)).not.toContain("xoxb");
     expect(slack.calls.filter((c) => c.method === "auth.test").at(-1)!.auth).toBe(`Bearer ${slack.token}`);

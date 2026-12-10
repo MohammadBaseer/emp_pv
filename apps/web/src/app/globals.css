@@ -448,3 +448,34 @@ button { cursor: pointer; }
   .page-actions { margin-left: 0; justify-content: flex-start; }
   .page-title { font-size: 28px; }
 }
+
+/* ---------- Integration Tools ---------- */
+.hub { max-width: 960px; margin-bottom: 28px; }
+.hub-title { margin: 0 0 12px; }
+.hub-head { display: flex; align-items: center; gap: 12px; }
+.hub-icon { width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; background: var(--bg-muted); }
+.hub-name { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.hub-status { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); }
+.hub-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex-shrink: 0; }
+.hub-dot.ok { background: #1fa463; box-shadow: 0 0 0 3px rgba(31, 164, 99, .16); }
+.hub-dot.warn { background: #e0a021; box-shadow: 0 0 0 3px rgba(224, 160, 33, .18); }
+.hub-gear { width: 34px; height: 34px; flex-shrink: 0; box-shadow: none; }
+.hub-gear svg { width: 16px; height: 16px; }
+.hub-about { margin: 0; flex: 1; }
+.hub-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; }
+.hub-account { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-account-box { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px; margin: 8px 0 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.hub-actions { display: flex; gap: 8px; }
+.hub-people { list-style: none; margin: 0; padding: 0; }
+.hub-people li { padding: 12px 0; border-top: 1px solid var(--border); }
+.hub-person { display: flex; align-items: center; gap: 12px; }
+.hub-level { width: auto; flex-shrink: 0; }
+.hub-limit { display: flex; gap: 8px; margin-top: 10px; }
+.hub-limit .input { flex: 1; min-width: 0; }
+.hub-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 18px 0 10px; }
+.hub-section-head .hub-title { margin: 0; }
+.hub-items { list-style: none; margin: 0 0 18px; padding: 0; }
+.hub-items li { padding: 10px 0; border-top: 1px solid var(--border); }
+/* An employee's access card, shown as a plain row inside a settings window. */
+.hub-people .tool-card { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+.hub-danger { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }

@@ -5,7 +5,7 @@ import type { Drive, DriveFile } from "../drive.js";
 import { isReadable } from "../drive.js";
 import type { Vault } from "../github.js";
 import { GoogleError, type Google } from "../google-api.js";
-import { employeeGoogle, googleRefreshToken } from "../google-accounts.js";
+import { employeeGoogle, googleRefreshToken } from "../integrations/google.js";
 import type { Db } from "../organizations.js";
 import type { AgentTool, Refusal } from "./types.js";
 
