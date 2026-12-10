@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import type { Vault } from "./github.js";
+import { hubStore } from "./integrations/store.js";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { recordInOrg } from "./org-log.js";
@@ -13,7 +14,7 @@ import { oauthRoutes, postForm, type OAuthApp } from "./oauth.js";
 import type { createState } from "./github-app.js";
 import { ActionError, type Tx } from "./tools/types.js";
 
-const { aiEmployees, slackAccess: access, slackChannels: channels, slackConnections: connections, projects } = schema;
+const { aiEmployees, projects } = schema;
 
 /** What a stored token is bound to: it cannot be moved to another project. */
 export const sealedFor = (projectId: string) => `slack-token:${projectId}`;
@@ -125,25 +126,25 @@ export function createSlack(fetcher: typeof fetch = fetch, getApp?: () => Promis
 }
 export type Slack = ReturnType<typeof createSlack>;
 
+/** What the hub keeps for Slack besides the token. */
+const store = hubStore<{ teamId: string; botUserId: string; channels: SlackChannel[] }>("slack");
+/** Slack's own word for "write" is "post". */
+const asLevel = (level: "read" | "write") => (level === "write" ? ("post" as const) : level);
+
 /** The workspace and channels this employee may use, and what they may do. */
 export async function employeeSlack(tx: Tx, orgId: string, employeeId: string) {
-  const [row] = await tx.select({ level: access.level, projectId: access.projectId, status: connections.status, team: connections.teamName })
-    .from(access)
-    .innerJoin(connections, eq(connections.projectId, access.projectId))
-    .where(and(eq(access.employeeId, employeeId), eq(access.organizationId, orgId)));
-  if (!row || row.status !== "connected") return undefined;
-  const allowed = await tx.select({ id: channels.channelId, name: channels.name }).from(channels)
-    .where(and(eq(channels.projectId, row.projectId), eq(channels.organizationId, orgId)));
-  return allowed.length ? { level: row.level, projectId: row.projectId, team: row.team, channels: allowed } : undefined;
+  const found = await store.employee(tx, orgId, employeeId);
+  if (!found || found.connection.status !== "connected") return undefined;
+  const allowed = (found.connection.config.channels ?? []).map(({ id, name }) => ({ id, name }));
+  return allowed.length ? { level: asLevel(found.level), projectId: found.projectId, team: found.connection.accountLabel, channels: allowed } : undefined;
 }
 
 /** The token of a project, opened only when it is needed. */
 export async function slackToken(tx: Tx, vault: Vault, orgId: string, projectId: string) {
-  const [row] = await tx.select({ sealed: connections.tokenEncrypted }).from(connections)
-    .where(and(eq(connections.projectId, projectId), eq(connections.organizationId, orgId)));
+  const row = await store.connection(tx, orgId, projectId);
   if (!row) return undefined;
   try {
-    return vault.open(row.sealed, sealedFor(projectId));
+    return vault.open(row.credentialEncrypted, sealedFor(projectId));
   } catch {
     return undefined;
   }
@@ -159,7 +160,6 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack, stat
   const path = "/orgs/:orgId/projects/:projectId/slack";
   const hasProject = async (orgId: string, projectId: string) =>
     isId(projectId) && (await withOrg(db, orgId, (tx) => tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId))))).length > 0;
-  const own = (orgId: string, projectId: string) => and(eq(connections.projectId, projectId), eq(connections.organizationId, orgId));
   /** Answers with Slack's reason when Slack refuses; anything else is a bug. */
   const asked = async <T>(res: Parameters<typeof sendError>[0], work: Promise<T>) => {
     try {
@@ -174,10 +174,8 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack, stat
   /** Stores a token the way pasting it does (the chosen channels stay). */
   const connectWith = async (orgId: string, projectId: string, user: Parameters<typeof recordInOrg>[2], token: string) => {
     const who = await slack.identify(token);
-    const values = { ...who, tokenEncrypted: vault!.seal(token, sealedFor(projectId)), status: "connected", checkedAt: new Date() };
     await withOrg(db, orgId, async (tx) => {
-      await tx.insert(connections).values({ projectId, organizationId: orgId, ...values })
-        .onConflictDoUpdate({ target: connections.projectId, set: values });
+      await store.save(tx, orgId, projectId, { accountLabel: who.teamName, credential: vault!.seal(token, sealedFor(projectId)), config: { teamId: who.teamId, botUserId: who.botUserId } });
       await recordInOrg(tx, orgId, user, { action: "slack.connected", targetType: "project", targetId: projectId, details: { team: who.teamName } });
     });
     return who;
@@ -189,12 +187,12 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack, stat
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     const found = await withOrg(db, orgId, async (tx) => {
-      const [row] = await tx.select({ teamName: connections.teamName, status: connections.status, checkedAt: connections.checkedAt, createdAt: connections.createdAt }).from(connections).where(own(orgId, projectId));
-      const selected = await tx.select({ id: channels.channelId, name: channels.name, private: channels.private }).from(channels)
-        .where(and(eq(channels.projectId, projectId), eq(channels.organizationId, orgId)));
-      const allowed = await tx.select({ employeeId: access.employeeId, level: access.level }).from(access)
-        .where(and(eq(access.projectId, projectId), eq(access.organizationId, orgId)));
-      return { connected: !!row, teamName: row?.teamName ?? null, status: row?.status ?? null, checkedAt: row?.checkedAt ?? null, connectedAt: row?.createdAt ?? null, channels: selected, access: allowed };
+      const row = await store.connection(tx, orgId, projectId);
+      const allowed = (await store.access(tx, orgId, projectId)).map((a) => ({ employeeId: a.employeeId, level: asLevel(a.level) }));
+      return {
+        connected: !!row, teamName: row?.accountLabel ?? null, status: row ? (row.status === "connected" ? "connected" : "revoked") : null,
+        checkedAt: row?.checkedAt ?? null, connectedAt: row?.createdAt ?? null, channels: row?.config.channels ?? [], access: allowed,
+      };
     });
     res.json({ ...found, available: !!vault, signIn: !!vault && !!state && await slack.oauth.configured() });
   });
@@ -233,12 +231,9 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack, stat
     if (!listed) return;
     const chosen = [...new Set(input.channels)].map((id) => listed.find((c) => c.id === id));
     if (chosen.some((c) => !c)) return sendError(res, 400, "validation_failed", "Choose channels from the list");
-    const rows = chosen.map((c) => ({ projectId, organizationId: orgId, channelId: c!.id, name: c!.name, private: c!.private }));
-    await withOrg(db, orgId, async (tx) => {
-      await tx.delete(channels).where(and(eq(channels.projectId, projectId), eq(channels.organizationId, orgId)));
-      if (rows.length) await tx.insert(channels).values(rows);
-    });
-    res.json({ channels: rows.map((r) => ({ id: r.channelId, name: r.name, private: r.private })) });
+    const picked = chosen.map((c) => ({ id: c!.id, name: c!.name, private: c!.private }));
+    await withOrg(db, orgId, (tx) => store.update(tx, orgId, projectId, { config: { channels: picked } }));
+    res.json({ channels: picked });
   });
 
   // Asks Slack whether the token still works.
@@ -251,8 +246,9 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack, stat
       if (!(error instanceof SlackError)) throw error;
       return { ok: false, message: error.message, revoked: ["invalid_auth", "token_revoked", "account_inactive"].includes(error.code ?? "") };
     });
-    await withOrg(db, orgId, (tx) => tx.update(connections)
-      .set({ status: outcome.ok ? "connected" : "revoked" in outcome && outcome.revoked ? "revoked" : "connected", ...(outcome.ok ? { checkedAt: new Date() } : {}) }).where(own(orgId, projectId)));
+    await withOrg(db, orgId, (tx) => store.update(tx, orgId, projectId, {
+      status: "revoked" in outcome && outcome.revoked ? "needs_reconnect" : "connected", ...(outcome.ok ? { checkedAt: new Date() } : {}),
+    }));
     res.json({ ok: outcome.ok, message: outcome.message });
   });
 
@@ -266,21 +262,20 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack, stat
         ? await tx.select({ status: aiEmployees.status }).from(aiEmployees)
           .where(and(eq(aiEmployees.id, employeeId), eq(aiEmployees.organizationId, orgId), eq(aiEmployees.projectId, projectId)))
         : [];
-      const [connected] = await tx.select({ projectId: connections.projectId }).from(connections).where(own(orgId, projectId));
-      const picked = await tx.select({ id: channels.channelId }).from(channels).where(and(eq(channels.projectId, projectId), eq(channels.organizationId, orgId)));
+      const connected = await store.connection(tx, orgId, projectId);
+      const picked = connected?.config.channels ?? [];
       return [found, connected, picked] as const;
     });
     if (!employee) return sendError(res, 404, "not_found", "Employee not found");
     const { level } = input;
     if (level === "none") {
-      await withOrg(db, orgId, (tx) => tx.delete(access).where(and(eq(access.employeeId, employeeId), eq(access.organizationId, orgId))));
+      await withOrg(db, orgId, (tx) => store.revoke(tx, orgId, employeeId));
       return res.json({ employeeId, level });
     }
     if (!row) return sendError(res, 409, "conflict", "Connect Slack on the Tools page first");
     if (employee.status === "fired") return sendError(res, 409, "conflict", "This employee has been fired");
     if (!selected.length) return sendError(res, 409, "conflict", "Choose at least one channel on the Tools page first");
-    await withOrg(db, orgId, (tx) => tx.insert(access).values({ employeeId, organizationId: orgId, projectId, level })
-      .onConflictDoUpdate({ target: access.employeeId, set: { level } }));
+    await withOrg(db, orgId, (tx) => store.grant(tx, orgId, projectId, employeeId, level === "post" ? "write" : "read"));
     res.json({ employeeId, level });
   });
 
@@ -289,7 +284,7 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack, stat
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     await withOrg(db, orgId, async (tx) => {
-      await tx.delete(connections).where(own(orgId, projectId));
+      await store.remove(tx, orgId, projectId);
       await recordInOrg(tx, orgId, res.locals.user, { action: "slack.disconnected", targetType: "project", targetId: projectId });
     });
     res.status(204).end();

@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Calendar, CalendarEvent } from "../calendar.js";
 import type { Vault } from "../github.js";
 import { GoogleError, type Google } from "../google-api.js";
-import { employeeGoogle, googleRefreshToken } from "../google-accounts.js";
+import { employeeGoogle, googleRefreshToken } from "../integrations/google.js";
 import type { Db } from "../organizations.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 

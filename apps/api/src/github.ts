@@ -7,22 +7,33 @@ import { Router } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
 import type { AppProvider } from "./github-setup.js";
+import { hubStore } from "./integrations/store.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { ActionError, type Tx } from "./tools/types.js";
 
-const { aiEmployees, githubAccess: access, githubConnections: connections, githubRepositories: repositories, projects } = schema;
+const { aiEmployees, projects } = schema;
+
+export type GitHubAccount = (typeof schema.githubConnections.$inferSelect)["accounts"][number];
+export interface GitHubRepository {
+  repositoryId: number; installationId: number; fullName: string; private: boolean; description: string | null; defaultBranch: string; branch: string;
+}
+/** What the hub keeps for GitHub. `repo` is the main repository. The app needs no stored credential per project. */
+export const githubStore = hubStore<{ repo: string | null; accounts: GitHubAccount[]; repositories: GitHubRepository[] }>("github");
+
+/** In the hub, "code" is "write" with a mark in the scope, and an employee's own repository is part of the scope too. */
+const asAccess = ({ level, scope }: { level: "read" | "write"; scope: Record<string, unknown> }) => ({
+  level: level === "write" && scope.code === true ? ("code" as const) : level,
+  repo: typeof scope.repo === "string" ? scope.repo : null,
+});
 
 /** The repository this employee may use and what they may do there. */
 export async function employeeRepo(tx: Tx, orgId: string, employeeId: string) {
-  const [row] = await tx.select({ own: access.repo, main: connections.repo, level: access.level, projectId: access.projectId })
-    .from(access)
-    .innerJoin(connections, eq(connections.projectId, access.projectId))
-    .where(and(eq(access.employeeId, employeeId), eq(access.organizationId, orgId)));
-  const repo = row?.own ?? row?.main;
-  if (!row || !repo) return undefined;
-  const [selected] = await tx.select().from(repositories)
-    .where(and(eq(repositories.projectId, row.projectId), eq(repositories.fullName, repo), eq(repositories.organizationId, orgId)));
-  return selected && { repo, branch: selected.branch, level: row.level, projectId: row.projectId, installationId: selected.installationId, repositoryId: selected.repositoryId };
+  const found = await githubStore.employee(tx, orgId, employeeId);
+  if (!found) return undefined;
+  const { level, repo: own } = asAccess(found);
+  const repo = own ?? found.connection.config.repo;
+  const selected = found.connection.config.repositories?.find((r) => r.fullName === repo);
+  return selected && { repo: selected.fullName, branch: selected.branch, level, projectId: found.projectId, installationId: selected.installationId, repositoryId: selected.repositoryId };
 }
 
 /** Encrypts secrets with a key derived from the server secret; changing that secret means reconnecting. */
@@ -135,24 +146,19 @@ export function githubRoutes(db: Db, appProvider: AppProvider) {
   const path = "/orgs/:orgId/projects/:projectId/github";
   const hasProject = async (orgId: string, projectId: string) =>
     isId(projectId) && (await withOrg(db, orgId, (tx) => tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId))))).length > 0;
-  const own = (orgId: string, projectId: string) => and(eq(connections.projectId, projectId), eq(connections.organizationId, orgId));
-  const repos = (orgId: string, projectId: string) => and(eq(repositories.projectId, projectId), eq(repositories.organizationId, orgId));
-
   // Everyone in the project sees what is connected; only admins change it.
   router.get(path, requireRole(db, "viewer"), async (req, res) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     const state = await withOrg(db, orgId, async (tx) => {
-      const [row] = await tx.select().from(connections).where(own(orgId, projectId));
-      const selected = await tx.select().from(repositories).where(repos(orgId, projectId));
-      const allowed = await tx.select({ employeeId: access.employeeId, level: access.level, repo: access.repo }).from(access)
-        .where(and(eq(access.projectId, projectId), eq(access.organizationId, orgId)));
+      const row = await githubStore.connection(tx, orgId, projectId);
+      const allowed = (await githubStore.access(tx, orgId, projectId)).map((a) => ({ employeeId: a.employeeId, ...asAccess(a) }));
       return {
-        connected: !!row, repo: row?.repo ?? null, connectedAt: row?.createdAt ?? null, access: allowed,
-        status: row?.status ?? null,
-        lastSyncedAt: row?.lastSyncedAt ?? null,
-        accounts: (row?.accounts ?? []).map(({ login, avatarUrl }) => ({ login, avatarUrl })),
-        repositories: selected.map((r) => ({
+        connected: !!row, repo: row?.config.repo ?? null, connectedAt: row?.createdAt ?? null, access: allowed,
+        status: row ? (row.status === "connected" ? "connected" : "revoked") : null,
+        lastSyncedAt: row?.checkedAt ?? null,
+        accounts: (row?.config.accounts ?? []).map(({ login, avatarUrl }) => ({ login, avatarUrl })),
+        repositories: (row?.config.repositories ?? []).map((r) => ({
           id: r.repositoryId, fullName: r.fullName, private: r.private, description: r.description,
           defaultBranch: r.defaultBranch, branch: r.branch, url: `https://github.com/${r.fullName}`,
         })),
@@ -165,30 +171,27 @@ export function githubRoutes(db: Db, appProvider: AppProvider) {
   router.post(`${path}/check`, requireRole(db, "admin"), async (req, res) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    const [row, selected] = await withOrg(db, orgId, async (tx) => {
-      const [connected] = await tx.select().from(connections).where(own(orgId, projectId));
-      return [connected, await tx.select().from(repositories).where(repos(orgId, projectId))] as const;
-    });
+    const row = await withOrg(db, orgId, (tx) => githubStore.connection(tx, orgId, projectId));
     if (!row) return sendError(res, 409, "conflict", "GitHub is not connected");
+    const selected = row.config.repositories ?? [];
     const app = await appProvider();
     if (!app) return res.json({ ok: false, message: "GitHub is not set up on this server" });
     // Also records when the connection last worked.
     const answer = async (status: "connected" | "revoked", message: string) => {
-      await withOrg(db, orgId, (tx) => tx.update(connections)
-        .set({ status, ...(status === "connected" ? { lastSyncedAt: new Date() } : {}) }).where(own(orgId, projectId)));
+      await withOrg(db, orgId, (tx) => githubStore.update(tx, orgId, projectId,
+        status === "connected" ? { status, checkedAt: new Date() } : { status: "needs_reconnect" }));
       res.json({ ok: status === "connected", message });
     };
     try {
-      const available = await app.repositories(row.accounts);
+      const available = await app.repositories(row.config.accounts ?? []);
       const missing = selected.filter((s) => !available.some((r) => r.id === s.repositoryId));
       if (missing.length) return answer("revoked", `Access was removed for ${missing.map((m) => m.fullName).join(", ")}. Reconnect or change the selection.`);
       // Visibility, descriptions and default branches can change on GitHub.
-      await withOrg(db, orgId, async (tx) => {
-        for (const r of available) {
-          await tx.update(repositories).set({ private: r.private, description: r.description, defaultBranch: r.defaultBranch })
-            .where(and(repos(orgId, projectId), eq(repositories.repositoryId, r.id)));
-        }
+      const repositories = selected.map((s) => {
+        const now = available.find((r) => r.id === s.repositoryId)!;
+        return { ...s, private: now.private, description: now.description, defaultBranch: now.defaultBranch };
       });
+      await withOrg(db, orgId, (tx) => githubStore.update(tx, orgId, projectId, { config: { repositories } }));
     } catch (error) {
       if (!(error instanceof GitHubError)) throw error;
       if (![401, 403, 404].includes(error.status ?? 0)) return res.json({ ok: false, message: error.message });
@@ -202,27 +205,27 @@ export function githubRoutes(db: Db, appProvider: AppProvider) {
     const input = parse(res, employeeAccess, req.body);
     if (!input) return;
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    const [employee, row, selected] = await withOrg(db, orgId, async (tx) => {
+    const [employee, row] = await withOrg(db, orgId, async (tx) => {
       const [found] = isId(employeeId)
         ? await tx.select({ status: aiEmployees.status }).from(aiEmployees)
           .where(and(eq(aiEmployees.id, employeeId), eq(aiEmployees.organizationId, orgId), eq(aiEmployees.projectId, projectId)))
         : [];
-      const [connected] = await tx.select().from(connections).where(own(orgId, projectId));
-      return [found, connected, await tx.select({ fullName: repositories.fullName }).from(repositories).where(repos(orgId, projectId))] as const;
+      return [found, await githubStore.connection(tx, orgId, projectId)] as const;
     });
     if (!employee) return sendError(res, 404, "not_found", "Employee not found");
     const { level } = input;
     if (level === "none") {
-      await withOrg(db, orgId, (tx) => tx.delete(access).where(and(eq(access.employeeId, employeeId), eq(access.organizationId, orgId))));
+      await withOrg(db, orgId, (tx) => githubStore.revoke(tx, orgId, employeeId));
       return res.json({ employeeId, level, repo: null });
     }
     if (!row) return sendError(res, 409, "conflict", "Connect GitHub on the Tools page first");
     if (employee.status === "fired") return sendError(res, 409, "conflict", "This employee has been fired");
+    const selected = row.config.repositories ?? [];
     if (!selected.length) return sendError(res, 409, "conflict", "Select a repository on the Tools page first");
-    const repo = input.repo && input.repo !== row.repo ? input.repo : null;
+    const repo = input.repo && input.repo !== row.config.repo ? input.repo : null;
     if (repo && !selected.some((r) => r.fullName === repo)) return sendError(res, 400, "validation_failed", "Choose one of the project's selected repositories");
-    await withOrg(db, orgId, (tx) => tx.insert(access).values({ employeeId, organizationId: orgId, projectId, level, repo })
-      .onConflictDoUpdate({ target: access.employeeId, set: { level, repo } }));
+    await withOrg(db, orgId, (tx) => githubStore.grant(tx, orgId, projectId, employeeId, level === "read" ? "read" : "write",
+      { ...(repo ? { repo } : {}), ...(level === "code" ? { code: true } : {}) }));
     res.json({ employeeId, level, repo });
   });
 
@@ -230,7 +233,7 @@ export function githubRoutes(db: Db, appProvider: AppProvider) {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     // Repositories and employee access go with it.
-    await withOrg(db, orgId, (tx) => tx.delete(connections).where(own(orgId, projectId)));
+    await withOrg(db, orgId, (tx) => githubStore.remove(tx, orgId, projectId));
     res.status(204).end();
   });
 
