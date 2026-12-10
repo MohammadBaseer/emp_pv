@@ -46,6 +46,11 @@ beforeAll(async () => {
       VALUES ('${project}', '${org}', 'W1', 'Acme', 'acme', 'Sam', 'sealed-linear');
     INSERT INTO linear_teams (project_id, organization_id, team_id, key, name) VALUES ('${project}', '${org}', 'team-1', 'ENG', 'Engineering');
     INSERT INTO linear_access (employee_id, organization_id, project_id, level) VALUES ('${writer}', '${org}', '${project}', 'write');
+
+    INSERT INTO notion_connections (project_id, organization_id, workspace_name, bot_name, token_encrypted)
+      VALUES ('${project}', '${org}', 'Acme', 'Uswah', 'sealed-notion');
+    INSERT INTO notion_items (project_id, organization_id, item_id, kind, title) VALUES ('${project}', '${org}', 'page-1', 'page', 'Handbook');
+    INSERT INTO notion_access (employee_id, organization_id, project_id, level) VALUES ('${reader}', '${org}', '${project}', 'read');
   `);
 
   // A server's migrations run as the owner of the tables, which row-level security also applies to.
@@ -90,6 +95,14 @@ describe("moving connections into the hub", () => {
       config: { workspaceId: "W1", urlKey: "acme", userName: "Sam", teams: [{ id: "team-1", key: "ENG", name: "Engineering" }] },
     }]);
     expect(await grants("linear")).toEqual([{ name: "Writer", level: "write", scope: {} }]);
+  });
+
+  it("keeps Notion's token, pages and who may use them", async () => {
+    expect(await connection("notion")).toEqual([{
+      account_label: "Acme", credential_encrypted: "sealed-notion", status: "connected",
+      config: { botName: "Uswah", items: [{ id: "page-1", kind: "page", title: "Handbook" }] },
+    }]);
+    expect(await grants("notion")).toEqual([{ name: "Reader", level: "read", scope: {} }]);
   });
 
   it("forces row-level security again on every table it copied between", async () => {
