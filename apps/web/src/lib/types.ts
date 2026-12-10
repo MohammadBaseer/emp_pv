@@ -171,6 +171,10 @@ export interface Approval {
   linear?: { team: string; title: string };
   /** Set on requests to create a GitLab issue; `payload` is then its description. */
   gitlab?: { project: string; title: string };
+  /** Set on requests to post on a Facebook Page; `payload` is then the post's text. */
+  facebook?: { page: string };
+  /** Set on requests to post a photo on Instagram; `payload` is then its caption. */
+  instagram?: { account: string; imageUrl: string };
   /** Set on requests to create a Notion page; `payload` is then its text. */
   notion?: { parent: string; title: string };
   /** Set on requests to send an email; `payload` is then its body. */

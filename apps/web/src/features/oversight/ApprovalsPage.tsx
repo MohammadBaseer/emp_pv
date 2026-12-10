@@ -31,7 +31,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
           <div className="card">
             {decided.map((a) => (
               <div key={a.id} className="list-row">
-                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : a.email ? "Open in Gmail" : a.calendar ? "Open in Calendar" : a.sheet ? "Open in Sheets" : a.gitlab ? "Open on GitLab" : "Open on GitHub"}</a></>}</span>
+                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : a.email ? "Open in Gmail" : a.calendar ? "Open in Calendar" : a.sheet ? "Open in Sheets" : a.gitlab ? "Open on GitLab" : a.facebook ? "Open on Facebook" : a.instagram ? "Open on Instagram" : "Open on GitHub"}</a></>}</span>
                 <span className={`badge ${a.status === "approved" ? "success" : a.status === "expired" ? "warning" : "danger"}`}>{a.automatic ? "saved without asking" : a.status === "expired" ? "expired, nobody decided" : a.status}</span>
                 <span className="small faint"><TimeAgo at={a.decidedAt} /></span>
               </div>
@@ -260,14 +260,16 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const [bcc, setBcc] = useState(a.email?.bcc ?? "");
   const written = a.issue ?? a.pull ?? a.linear ?? a.gitlab ?? a.notion ?? (a.email && { title: a.email.subject });
   const remember = a.toolName === "propose_memory";
-  const posting = !!a.slack;
+  // A message or post: its text is what there is to edit.
+  const posting = !!(a.slack || a.facebook || a.instagram);
+  const [imageUrl, setImageUrl] = useState(a.instagram?.imageUrl ?? "");
   const subtasks = !isDemo(state.project.id) && !written && !remember && !posting;
-  const edited = payload !== a.payload || (!!written && title !== written.title) || (!!a.email && (to !== a.email.to || cc !== a.email.cc || bcc !== a.email.bcc));
+  const edited = payload !== a.payload || (!!a.instagram && imageUrl !== a.instagram.imageUrl) || (!!written && title !== written.title) || (!!a.email && (to !== a.email.to || cc !== a.email.cc || bcc !== a.email.bcc));
   const mail = a.email ? checkEmail({ to, cc, bcc, subject: title, body: payload }) : undefined;
   // A message shows once the person has changed or left that field, so a fresh card is not covered in warnings.
   const [seen, setSeen] = useState<Record<string, boolean>>({});
   const touch = (field: string) => setSeen((s) => (s[field] ? s : { ...s, [field]: true }));
-  const empty = mail ? !mail.ok : written ? !title.trim() : !payload.trim();
+  const empty = a.instagram ? !imageUrl.trim() : mail ? !mail.ok : written ? !title.trim() : !payload.trim();
   // The demo has no roles: everything can be decided there.
   const mayDecide = a.canDecide !== false;
   const details = subtasks ? proposedSubtasks(a.id).filter((s) => s.description || s.assigneeName) : [];
@@ -275,7 +277,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
     setBusy(true);
     setFailure("");
     try {
-      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload, to: a.email ? to : undefined, cc: a.email ? cc : undefined, bcc: a.email ? bcc : undefined } : payload) : undefined, remember ? "memory" : posting ? "slack" : a.linear ? "linear" : a.gitlab ? "gitlab" : a.notion ? "notion" : a.email ? "email" : a.pull ? "pull" : "issue");
+      await decideApproval(a.id, decision, decision === "approve" && edited ? (a.instagram ? { title: "", body: payload, imageUrl } : written ? { title, body: payload, to: a.email ? to : undefined, cc: a.email ? cc : undefined, bcc: a.email ? bcc : undefined } : payload) : undefined, remember ? "memory" : a.slack ? "slack" : a.facebook ? "facebook" : a.instagram ? "instagram" : a.linear ? "linear" : a.gitlab ? "gitlab" : a.notion ? "notion" : a.email ? "email" : a.pull ? "pull" : "issue");
       toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
       if (decision === "approve" && canContinue && carryOn) {
         // The approval stands even if the next run cannot start, for example at the daily limit.
@@ -331,8 +333,15 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
           {(seen.subject || title.trim()) && mail?.subject && <p className="small error-text" role="alert" style={{ margin: "4px 0 0" }}>{mail.subject}</p>}
         </div>
       )}
+      {a.instagram && (
+        <div className="field" style={{ marginBottom: 10 }}>
+          <label htmlFor={`image-${a.id}`}>Picture address (open it to check it before approving)</label>
+          <input id={`image-${a.id}`} className="input" value={imageUrl} readOnly={!mayDecide} onChange={(ev) => setImageUrl(ev.target.value)} />
+          {imageUrl.startsWith("https://") && <a className="link-btn small" href={imageUrl} target="_blank" rel="noreferrer noopener">Open the picture</a>}
+        </div>
+      )}
       <div className="field">
-        <label htmlFor={`payload-${a.id}`}>{posting ? `Message for #${a.slack!.channel} (everyone in the channel will see it; you can edit it)` : remember ? `Notes ${e?.name ?? "the employee"} will get on every task, one per line (you can edit them)` : subtasks ? "Subtasks to add, one per line (you can edit them)" : a.email ? "Email text (plain text; you can edit it)" : a.notion ? "Page text (everyone with access to the parent page will see it; you can edit it)" : a.linear ? "Issue description (everyone in the Linear team will see it; you can edit it)" : a.gitlab ? "Issue description (everyone who can see the project on GitLab will see it; you can edit it)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
+        <label htmlFor={`payload-${a.id}`}>{a.slack ? `Message for #${a.slack.channel} (everyone in the channel will see it; you can edit it)` : a.facebook ? `Post for the Facebook Page ${a.facebook.page} (it will be public; you can edit it)` : a.instagram ? `Caption for ${a.instagram.account} (it will be public; you can edit it)` : remember ? `Notes ${e?.name ?? "the employee"} will get on every task, one per line (you can edit them)` : subtasks ? "Subtasks to add, one per line (you can edit them)" : a.email ? "Email text (plain text; you can edit it)" : a.notion ? "Page text (everyone with access to the parent page will see it; you can edit it)" : a.linear ? "Issue description (everyone in the Linear team will see it; you can edit it)" : a.gitlab ? "Issue description (everyone who can see the project on GitLab will see it; you can edit it)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
         <textarea id={`payload-${a.id}`} className="textarea mono" value={payload} readOnly={!mayDecide} aria-invalid={!!((seen.body || payload.trim()) && mail?.body)}
           onChange={(ev) => { setPayload(ev.target.value); touch("body"); }} onBlur={() => touch("body")} />
         {(seen.body || payload.trim()) && mail?.body && <p className="small error-text" role="alert" style={{ margin: "4px 0 0" }}>{mail.body}</p>}
@@ -351,7 +360,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
       {details.length > 0 && (
         <ul className="small muted">{details.map((s, i) => <li key={i}><strong>{s.title}</strong>{s.assigneeName ? ` → ${s.assigneeName}` : ""}{s.description ? `: ${s.description}` : ""}</li>)}</ul>
       )}
-      {posting && <p className="small muted">{mayDecide ? "This will be posted in Slack by the app your admin connected." : "Only an admin or owner can decide this."}</p>}
+      {posting && <p className="small muted">{!mayDecide ? "Only an admin or owner can decide this." : a.slack ? "This will be posted in Slack by the app your admin connected." : `This will be published on ${a.facebook ? "Facebook" : "Instagram"} as soon as you approve it.`}</p>}
       {written && (
         <p className="small muted">{mayDecide ? a.email ? "This will be sent from the employee's own Gmail account." : a.notion ? "This will be created in Notion by the integration your admin connected." : a.linear ? "This will be created in Linear as the person whose key your admin connected." : a.gitlab ? "This will be created on GitLab as the account whose token your admin connected." : `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
       )}

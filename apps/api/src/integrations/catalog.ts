@@ -85,14 +85,14 @@ export const catalog: ProviderInfo[] = [
     capabilities: [c("notion.read", "Read pages and databases", "read"), c("notion.write", "Create and edit pages", "write")],
   },
   {
-    id: "facebook", name: "Facebook Pages", connect: "oauth", available: false,
-    scopeFields: [{ key: "pages", label: "Pages" }],
-    capabilities: [c("pages.read", "Read Page information, comments and insights", "read"), c("pages.write", "Create, schedule and edit posts, reply to comments", "write"), c("pages.delete", "Delete posts", "destructive")],
+    id: "facebook", name: "Facebook Pages", connect: "token", available: true,
+    scopeFields: [],
+    capabilities: [c("pages.read", "Read the Page's recent posts and comments", "read"), c("pages.write", "Publish posts", "write")],
   },
   {
-    id: "instagram", name: "Instagram", connect: "oauth", available: false,
-    scopeFields: [{ key: "accounts", label: "Professional accounts" }],
-    capabilities: [c("ig.read", "Read account information, comments, mentions and insights", "read"), c("ig.write", "Publish and schedule posts, Reels and carousels, reply to comments", "write"), c("ig.delete", "Delete content", "destructive")],
+    id: "instagram", name: "Instagram", connect: "token", available: true,
+    scopeFields: [],
+    capabilities: [c("ig.read", "Read recent posts", "read"), c("ig.write", "Publish a photo with a caption", "write")],
   },
 ];
 

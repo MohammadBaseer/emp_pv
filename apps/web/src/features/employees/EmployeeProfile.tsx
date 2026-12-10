@@ -23,6 +23,8 @@ import { LinearAccess } from "@/features/tools/LinearAccess";
 import { useLinear } from "@/features/tools/useLinear";
 import { GitLabAccess } from "@/features/tools/GitLabAccess";
 import { useGitLab } from "@/features/tools/useGitLab";
+import { MetaAccess } from "@/features/tools/MetaAccess";
+import { useMeta } from "@/features/tools/useMeta";
 import { NotionAccess } from "@/features/tools/NotionAccess";
 import { useNotion } from "@/features/tools/useNotion";
 import { GoogleAccessSummary } from "@/features/tools/IntegrationHub";
@@ -273,6 +275,8 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
   const slack = useSlack();
   const linear = useLinear();
   const gitlab = useGitLab();
+  const facebook = useMeta("facebook");
+  const instagram = useMeta("instagram");
   const notion = useNotion();
   return (
     <section>
@@ -290,6 +294,8 @@ function GitHubToolsTab({ e, projectId }: { e: Employee; projectId: string }) {
         {slack.connection?.connected && slack.connection.channels.length > 0 && <SlackAccess employee={e} slack={slack} />}
         {linear.connection?.connected && linear.connection.teams.length > 0 && <LinearAccess employee={e} linear={linear} />}
         {gitlab.connection?.connected && gitlab.connection.projects.length > 0 && <GitLabAccess employee={e} gitlab={gitlab} />}
+        {facebook.connection?.connected && <MetaAccess employee={e} meta={facebook} />}
+        {instagram.connection?.connected && <MetaAccess employee={e} meta={instagram} />}
         {notion.connection?.connected && notion.connection.items.length > 0 && <NotionAccess employee={e} notion={notion} />}
         <GoogleAccessSummary employee={e} />
       </div>

@@ -7,6 +7,7 @@ import { actions, useAppState } from "@/lib/store";
 import { isDemo } from "@/lib/workspace";
 import { GitHubTool } from "./GitHubTool";
 import { GitLabTool } from "./GitLabTool";
+import { MetaTool } from "./MetaTool";
 import { SlackTool } from "./SlackTool";
 import { LinearTool } from "./LinearTool";
 import { NotionTool } from "./NotionTool";
@@ -60,6 +61,10 @@ export function ToolsPage() {
         <section className="hub">
           <h2 className="overline hub-title">Team and tasks</h2>
           <div className="tool-grid"><SlackTool /><LinearTool /><NotionTool /></div>
+        </section>
+        <section className="hub">
+          <h2 className="overline hub-title">Social media</h2>
+          <div className="tool-grid"><MetaTool service="facebook" /><MetaTool service="instagram" /></div>
         </section>
       </>
     );

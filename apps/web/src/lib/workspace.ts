@@ -78,7 +78,7 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
 
 interface Subtask { title: string; description?: string; assigneeEmployeeId?: string; assigneeName?: string }
 interface Note { content: string; type: MemoryType }
-interface Proposal { automatic?: boolean; gitlab?: { project: string; title: string; description: string }; sheet?: NonNullable<Approval["sheet"]>; calendar?: { title: string; start: string; end: string; description: string; location: string }; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string }; linear?: { team: string; title: string; description: string }; notion?: { parent: string; title: string; text: string }; email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string } }
+interface Proposal { automatic?: boolean; facebook?: { page: string; message: string }; instagram?: { account: string; imageUrl: string; caption: string }; gitlab?: { project: string; title: string; description: string }; sheet?: NonNullable<Approval["sheet"]>; calendar?: { title: string; start: string; end: string; description: string; location: string }; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string }; linear?: { team: string; title: string; description: string }; notion?: { parent: string; title: string; text: string }; email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string } }
 /** The addresses of one list as one text for a field. Older drafts hold a single address as text. */
 const joined = (list: string | string[] | undefined) => (Array.isArray(list) ? list.join(", ") : list ?? "");
 interface ApiApproval {
@@ -96,13 +96,13 @@ const suggested = new Map<ID, Note[]>();
 async function fetchApprovals(orgId: string, projectId: string): Promise<Approval[]> {
   const { data } = await api<{ data: ApiApproval[] }>(`/orgs/${orgId}/projects/${projectId}/approvals`);
   return data.map((a) => {
-    const { subtasks = [], issue, pull, slack, linear, notion, email, calendar, sheet, gitlab, memories: notes } = a.editedPayload ?? a.payload;
+    const { subtasks = [], issue, pull, slack, linear, notion, email, calendar, sheet, gitlab, facebook, instagram, memories: notes } = a.editedPayload ?? a.payload;
     proposed.set(a.id, subtasks);
     if (notes) suggested.set(a.id, notes);
     return {
       id: a.id, taskId: a.taskId, runId: a.runId, employeeId: a.employeeId, integrationId: "", toolName: a.action, summary: a.summary,
       // One title or note per line; this is what the person can edit.
-      payload: issue ? issue.body : pull ? pull.body : linear ? linear.description : gitlab ? gitlab.description : email ? email.body : calendar ? calendar.description : notion ? notion.text : slack ? slack.text : notes ? notes.map((n) => n.content).join("\n") : subtasks.map((s) => s.title).join("\n"),
+      payload: issue ? issue.body : pull ? pull.body : linear ? linear.description : gitlab ? gitlab.description : facebook ? facebook.message : instagram ? instagram.caption : email ? email.body : calendar ? calendar.description : notion ? notion.text : slack ? slack.text : notes ? notes.map((n) => n.content).join("\n") : subtasks.map((s) => s.title).join("\n"),
       issue: issue && { repo: issue.repo, title: issue.title },
       slack: slack && { channel: slack.channel },
       linear: linear && { team: linear.team, title: linear.title },
@@ -111,6 +111,8 @@ async function fetchApprovals(orgId: string, projectId: string): Promise<Approva
       calendar: calendar && { title: calendar.title, start: calendar.start, end: calendar.end, location: calendar.location },
       sheet,
       gitlab: gitlab && { project: gitlab.project, title: gitlab.title },
+      facebook: facebook && { page: facebook.page },
+      instagram: instagram && { account: instagram.account, imageUrl: instagram.imageUrl },
       pull: pull && { repo: pull.repo, base: pull.base, title: pull.title, files: pull.files }, resultUrl: a.resultUrl ?? undefined,
       canDecide: a.canDecide,
       status: a.status === "edited_approved" ? "approved" : a.status, automatic: a.payload.automatic,
@@ -469,13 +471,14 @@ export const agent = {
 };
 
 /** Decisions on what employees ask to do. A string edit is one subtask title per line. */
-export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string; to?: string; cc?: string; bcc?: string; start?: string; end?: string; location?: string; rows?: string[][] }, kind: "issue" | "pull" | "memory" | "slack" | "linear" | "notion" | "email" | "calendar" | "sheet" | "gitlab" = "issue") {
+export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string; to?: string; cc?: string; bcc?: string; start?: string; end?: string; location?: string; rows?: string[][]; imageUrl?: string }, kind: "issue" | "pull" | "memory" | "slack" | "linear" | "notion" | "email" | "calendar" | "sheet" | "gitlab" | "facebook" | "instagram" = "issue") {
   if (!current) return actions.decideApproval(approvalId, decision === "approve" ? "approved" : "rejected", edited as string | undefined);
   const { orgId } = current;
   const before = proposedSubtasks(approvalId);
-  // A Slack message has only its text to edit.
-  const text = kind === "slack" && typeof edited === "string" ? { slack: { text: edited } } : typeof edited === "object" ? (kind === "sheet" ? { sheet: { rows: edited.rows } } : kind === "gitlab" ? { gitlab: { title: edited.title, description: edited.body } } : kind === "linear" ? { linear: { title: edited.title, description: edited.body } } : kind === "notion" ? { notion: { title: edited.title, text: edited.body } } : kind === "email" ? { email: { to: edited.to, cc: edited.cc ?? "", bcc: edited.bcc ?? "", subject: edited.title, body: edited.body } } : kind === "calendar" ? { calendar: { title: edited.title, start: edited.start, end: edited.end, description: edited.body, location: edited.location ?? "" } } : { [kind]: edited }) : {};
-  const lines = typeof edited === "string" && kind !== "slack" ? edited.split("\n").map((line) => line.trim()).filter(Boolean) : undefined;
+  // A Slack message or a Facebook post has only its text to edit.
+  const onlyText = kind === "slack" || kind === "facebook";
+  const text = kind === "slack" && typeof edited === "string" ? { slack: { text: edited } } : kind === "facebook" && typeof edited === "string" ? { facebook: { message: edited } } : typeof edited === "object" ? (kind === "instagram" ? { instagram: { imageUrl: edited.imageUrl, caption: edited.body } } : kind === "sheet" ? { sheet: { rows: edited.rows } } : kind === "gitlab" ? { gitlab: { title: edited.title, description: edited.body } } : kind === "linear" ? { linear: { title: edited.title, description: edited.body } } : kind === "notion" ? { notion: { title: edited.title, text: edited.body } } : kind === "email" ? { email: { to: edited.to, cc: edited.cc ?? "", bcc: edited.bcc ?? "", subject: edited.title, body: edited.body } } : kind === "calendar" ? { calendar: { title: edited.title, start: edited.start, end: edited.end, description: edited.body, location: edited.location ?? "" } } : { [kind]: edited }) : {};
+  const lines = typeof edited === "string" && !onlyText ? edited.split("\n").map((line) => line.trim()).filter(Boolean) : undefined;
   const notes = suggested.get(approvalId) ?? [];
   const change = !lines ? {}
     : kind === "memory" ? { memories: lines.map((content, i) => ({ content, type: notes.find((n) => n.content === content)?.type ?? notes[i]?.type ?? "fact" })) }

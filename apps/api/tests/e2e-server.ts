@@ -120,6 +120,19 @@ const app = createApp({
     if (path.endsWith("/issues") && init?.method === "POST") return answer({ web_url: "https://gitlab.com/acme/web/-/issues/7" });
     return answer([]);
   },
+  // A pretend Facebook Page with a linked Instagram account: no request leaves the machine.
+  metaFetch: async (input, init) => {
+    const url = new URL(String(input));
+    const answer = (data: object) => new Response(JSON.stringify(data));
+    if (url.pathname === "/me") {
+      return answer((url.searchParams.get("fields") ?? "").startsWith("instagram") ? { instagram_business_account: { id: "900", username: "acme.shop" } } : { id: "100", name: "Acme Shop", category: "Store" });
+    }
+    if (url.pathname === "/100/feed") return answer({ id: "100_555" });
+    if (url.pathname === "/900/media" && init?.method === "POST") return answer({ id: "777" });
+    if (url.pathname === "/900/media_publish") return answer({ id: "888" });
+    if (url.pathname === "/888") return answer({ permalink: "https://www.instagram.com/p/abc/" });
+    return answer({ data: [] });
+  },
   // A pretend Notion workspace (Acme) with a page and a database: no request leaves the machine.
   notionFetch: async (input) => {
     const path = new URL(String(input)).pathname.replace(/^\/v1\//, "");
@@ -196,6 +209,12 @@ const app = createApp({
     }
     if (prompt.startsWith("Task: File the build problem")) {
       return { text: "", toolCalls: [{ name: "propose_gitlab_issue", args: { project: "acme/web", title: "Slow build", description: "It takes ten minutes." } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Tell people the news")) {
+      return { text: "", toolCalls: [{ name: "propose_facebook_post", args: { message: "We are open on Sunday." } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Show the new mugs")) {
+      return { text: "", toolCalls: [{ name: "propose_instagram_post", args: { imageUrl: "https://example.com/mug.jpg", caption: "New mugs are here" } }], inputTokens: 1, outputTokens: 1 };
     }
     if (prompt.startsWith("Task: Plan the sprint")) {
       return { text: "", toolCalls: [{ name: "propose_linear_issue", args: { team: "ENG", title: "Plan the sprint", description: "List the work for next week." } }], inputTokens: 1, outputTokens: 1 };
