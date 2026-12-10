@@ -111,7 +111,7 @@ jobs:
             echo "::error title=Nothing deployed::Add the missing secrets in Settings, Secrets and variables, Actions, or set the variable AUTO_DEPLOY to off to deploy by hand."
             exit 1
           fi
-          status=$(curl --silent --show-error --max-time 60 --output response.json --write-out '%{http_code}' -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$UUIDS&force=false")
+          status=$(curl --request POST --silent --show-error --max-time 60 --output response.json --write-out '%{http_code}' -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$UUIDS&force=false")
           body=$(head -c 400 response.json | tr -s '[:space:]' ' ')
           echo "::notice title=Coolify answered::HTTP $status $body"
           case "$status" in 2*) ;; *) echo "::error title=Deploy request failed::HTTP $status"; exit 1 ;; esac
