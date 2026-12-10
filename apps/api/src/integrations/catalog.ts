@@ -49,9 +49,9 @@ export const catalog: ProviderInfo[] = [
     capabilities: [c("drive.read", "List, search and read files", "read"), c("drive.write", "Upload, create folders, rename, move and copy", "write"), c("drive.share", "Share files and change permissions", "destructive"), c("drive.delete", "Delete files", "destructive")],
   },
   {
-    id: "sheets", name: "Google Sheets", connect: "oauth", available: false,
-    scopeFields: [],
-    capabilities: [c("sheets.read", "Read spreadsheets", "read"), c("sheets.write", "Create spreadsheets, edit cells, rows and worksheets", "write"), c("sheets.delete", "Delete rows, columns and worksheets", "destructive")],
+    id: "sheets", name: "Google Sheets", connect: "oauth", available: true,
+    scopeFields: [{ key: "sheetLink", label: "Spreadsheet" }],
+    capabilities: [c("sheets.read", "Read one spreadsheet", "read"), c("sheets.write", "Add rows and change cells", "write")],
   },
   {
     id: "github", name: "GitHub", connect: "app", available: true,
@@ -63,13 +63,9 @@ export const catalog: ProviderInfo[] = [
     ],
   },
   {
-    id: "gitlab", name: "GitLab", connect: "oauth", available: false,
+    id: "gitlab", name: "GitLab", connect: "token", available: true,
     scopeFields: [{ key: "projects", label: "Projects" }],
-    capabilities: [
-      c("code.read", "Read projects, files, issues and merge requests", "read"), c("ci.read", "Read pipelines, logs and deployments", "read"),
-      c("code.write", "Create branches, commit, open merge requests, comment, manage issues", "write"), c("ci.trigger", "Trigger pipelines", "write"),
-      c("code.merge", "Merge merge requests", "destructive"), c("repo.admin", "Manage members and releases", "destructive"),
-    ],
+    capabilities: [c("code.read", "Read projects, files, issues and merge requests", "read"), c("issues.write", "Create issues", "write")],
   },
   {
     id: "linear", name: "Linear", connect: "oauth", available: true,
@@ -89,14 +85,14 @@ export const catalog: ProviderInfo[] = [
     capabilities: [c("notion.read", "Read pages and databases", "read"), c("notion.write", "Create and edit pages", "write")],
   },
   {
-    id: "facebook", name: "Facebook Pages", connect: "oauth", available: false,
-    scopeFields: [{ key: "pages", label: "Pages" }],
-    capabilities: [c("pages.read", "Read Page information, comments and insights", "read"), c("pages.write", "Create, schedule and edit posts, reply to comments", "write"), c("pages.delete", "Delete posts", "destructive")],
+    id: "facebook", name: "Facebook Pages", connect: "token", available: true,
+    scopeFields: [],
+    capabilities: [c("pages.read", "Read the Page's recent posts and comments", "read"), c("pages.write", "Publish posts", "write")],
   },
   {
-    id: "instagram", name: "Instagram", connect: "oauth", available: false,
-    scopeFields: [{ key: "accounts", label: "Professional accounts" }],
-    capabilities: [c("ig.read", "Read account information, comments, mentions and insights", "read"), c("ig.write", "Publish and schedule posts, Reels and carousels, reply to comments", "write"), c("ig.delete", "Delete content", "destructive")],
+    id: "instagram", name: "Instagram", connect: "token", available: true,
+    scopeFields: [],
+    capabilities: [c("ig.read", "Read recent posts", "read"), c("ig.write", "Publish a photo with a caption", "write")],
   },
 ];
 

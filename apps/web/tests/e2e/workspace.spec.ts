@@ -539,9 +539,83 @@ test("a real workspace is created and its employees are saved in the database", 
   await linearWindow.getByRole("button", { name: "Yes, disconnect" }).click();
   await expect(linear).toContainText("Not connected");
 
-  // Integration Tools: Gmail, Calendar and Drive are separate cards; nothing is connected yet, so there are no settings to open.
+  // GitLab is connected by pasting a token; the employee drafts an issue and it is created only after approval.
   await page.goto(`${base}/tools`);
-  for (const [id, name] of [["gmail", "Gmail"], ["calendar", "Google Calendar"], ["drive", "Google Drive"]] as const) {
+  const gitlab = page.getByTestId("gitlab-tool");
+  const gitlabWindow = page.getByRole("dialog", { name: "GitLab settings" });
+  await gitlab.getByRole("button", { name: "Connect GitLab" }).click();
+  await gitlabWindow.getByLabel("Access token").fill("glpat-" + "x".repeat(26));
+  await gitlabWindow.getByRole("button", { name: "Connect GitLab" }).click();
+  await expect(gitlabWindow).toContainText("@dana");
+  await gitlabWindow.getByRole("checkbox", { name: "acme/web" }).check();
+  await gitlabWindow.getByRole("button", { name: "Save projects" }).click();
+  await expect(page.getByTestId("gitlab-project-acme/web")).toBeVisible();
+  await page.getByLabel("GitLab access for Robin").selectOption("write");
+  await expect(page.getByTestId("gitlab-access-Robin")).toContainText("Reads code and drafts issues in acme/web");
+  await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "GitLab: read and draft issues" })).toBeVisible();
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("File the build problem");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("File the build problem").click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  const ticket = page.getByTestId("approval-card");
+  await expect(ticket).toContainText("Create a GitLab issue in acme/web: Slow build");
+  await ticket.getByLabel(/Issue description/).fill("It takes ten minutes. (edited)");
+  await ticket.getByRole("button", { name: "Approve edited" }).click();
+  await expect(ticket).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open on GitLab" })).toBeVisible();
+  await page.goto(`${base}/tools`);
+  await gitlab.getByRole("button", { name: "GitLab settings" }).click();
+  await gitlabWindow.getByRole("button", { name: "Disconnect" }).click();
+  await gitlabWindow.getByRole("button", { name: "Yes, disconnect" }).click();
+  await expect(gitlab).toContainText("Not connected");
+
+  // Facebook and Instagram are connected by pasting a Page token; a drafted post is published only after approval.
+  for (const social of [
+    { id: "facebook", name: "Facebook", account: "Acme Shop", task: "Tell people the news", summary: "Post on the Facebook Page Acme Shop", field: /Post for the Facebook Page/, open: "Open on Facebook" },
+    { id: "instagram", name: "Instagram", account: "@acme.shop", task: "Show the new mugs", summary: "Post a photo on Instagram as @acme.shop", field: /Caption for @acme.shop/, open: "Open on Instagram" },
+  ]) {
+    await page.goto(`${base}/tools`);
+    const card = page.getByTestId(`${social.id}-tool`);
+    const settings = page.getByRole("dialog", { name: `${social.name} settings` });
+    await card.getByRole("button", { name: `Connect ${social.name}` }).click();
+    await settings.getByLabel("Page access token").fill("EAA" + "x".repeat(40));
+    await settings.getByRole("button", { name: `Connect ${social.name}` }).click();
+    await expect(settings).toContainText(social.account);
+    await settings.getByLabel(`${social.name} access for Robin`).selectOption("write");
+    await expect(settings.getByTestId(`${social.id}-access-Robin`)).toContainText(`Reads and drafts posts for ${social.account}`);
+    await page.goto(`${base}/employees`);
+    await expect(page.getByRole("img", { name: `${social.name}: read and draft posts` })).toBeVisible();
+    await page.goto(`${base}/kanban`);
+    await page.getByRole("button", { name: "New task" }).click();
+    await page.getByLabel("Title", { exact: true }).fill(social.task);
+    await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+    await page.getByRole("button", { name: "Create task" }).click();
+    await page.getByText(social.task).click();
+    await page.waitForTimeout(1500);
+    await page.getByRole("button", { name: "Start work" }).click();
+    await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+    const request = page.getByTestId("approval-card");
+    await expect(request).toContainText(social.summary);
+    await request.getByLabel(social.field).fill("Edited before publishing.");
+    await request.getByRole("button", { name: "Approve edited" }).click();
+    await expect(request).toHaveCount(0);
+    await expect(page.getByRole("link", { name: social.open })).toBeVisible();
+    await page.goto(`${base}/tools`);
+    await card.getByRole("button", { name: `${social.name} settings` }).click();
+    await settings.getByRole("button", { name: "Disconnect" }).click();
+    await settings.getByRole("button", { name: "Yes, disconnect" }).click();
+    await expect(card).toContainText("Not connected");
+  }
+
+  // Integration Tools: Gmail, Calendar, Drive and Sheets are separate cards; nothing is connected yet, so there are no settings to open.
+  await page.goto(`${base}/tools`);
+  for (const [id, name] of [["gmail", "Gmail"], ["calendar", "Google Calendar"], ["drive", "Google Drive"], ["sheets", "Google Sheets"]] as const) {
     await expect(page.getByTestId(`hub-${id}`)).toContainText("Not connected");
     await expect(page.getByTestId(`hub-${id}`).getByRole("button", { name: `Connect ${name}` })).toBeVisible();
     await expect(page.getByRole("button", { name: `${name} settings` })).toHaveCount(0);
@@ -630,7 +704,16 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(driveWindow.getByTestId("hub-access-Robin")).toContainText("Reads the folder Shared folder");
   await driveWindow.getByRole("button", { name: "Close" }).click();
 
+  const sheetsWindow = page.getByRole("dialog", { name: "Google Sheets settings" });
+  await page.getByRole("button", { name: "Connect Google Sheets" }).click();
+  await sheetsWindow.getByLabel("Google Sheets access for Robin").selectOption("write", { timeout: 15_000 });
+  await sheetsWindow.getByLabel("Spreadsheet Robin may use").fill("https://docs.google.com/spreadsheets/d/SHEET1AAAAAAAAAAAA/edit");
+  await sheetsWindow.getByRole("button", { name: "Save spreadsheet" }).click();
+  await expect(sheetsWindow.getByTestId("hub-access-Robin")).toContainText("Reads and drafts changes to the spreadsheet Stock list");
+  await sheetsWindow.getByRole("button", { name: "Close" }).click();
+
   await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "Sheets: one spreadsheet" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Gmail: read and draft emails" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Calendar: read and draft events" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Drive: read a folder" })).toBeVisible();
@@ -682,6 +765,22 @@ test("a real workspace is created and its employees are saved in the database", 
   await event.getByRole("button", { name: "Approve edited" }).click();
   await expect(event).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open in Calendar" })).toBeVisible();
+  // A drafted spreadsheet change is shown as cells, can be edited, and is written only after approval.
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Add the new stock");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Add the new stock").click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  const rows = page.getByTestId("approval-card");
+  await expect(rows).toContainText('Add 1 row to "Stock list" (Items)');
+  await rows.getByLabel("Row New 1, column B").fill("10");
+  await rows.getByRole("button", { name: "Approve edited" }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open in Sheets" })).toBeVisible();
   // The employee reads a file from the chosen folder.
   await page.goto(`${base}/kanban`);
   await page.getByRole("button", { name: "New task" }).click();
@@ -695,7 +794,7 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByTestId("run")).toContainText("The policy says refunds take 5 days.", { timeout: 40_000 });
   // Each service is disconnected from its own window, after a confirmation.
   await page.goto(`${base}/tools`);
-  for (const [id, name] of [["gmail", "Gmail"], ["calendar", "Google Calendar"], ["drive", "Google Drive"]] as const) {
+  for (const [id, name] of [["gmail", "Gmail"], ["calendar", "Google Calendar"], ["drive", "Google Drive"], ["sheets", "Google Sheets"]] as const) {
     await page.getByRole("button", { name: `${name} settings` }).click();
     const settings = page.getByRole("dialog", { name: `${name} settings` });
     await settings.getByRole("button", { name: "Disconnect" }).click();

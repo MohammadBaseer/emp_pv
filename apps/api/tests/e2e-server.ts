@@ -111,6 +111,28 @@ const app = createApp({
     if (query.includes("issueCreate")) return answer({ issueCreate: { success: true, issue: { url: "https://linear.app/acme/issue/ENG-7/plan-the-sprint" } } });
     return answer({ team: { issues: { nodes: [{ identifier: "ENG-1", title: "Fix login", state: { name: "Todo" }, assignee: null }] } } });
   },
+  // A pretend GitLab with one project: no request leaves the machine.
+  gitlabFetch: async (input, init) => {
+    const path = new URL(String(input)).pathname.replace("/api/v4", "");
+    const answer = (data: object) => new Response(JSON.stringify(data));
+    if (path === "/user") return answer({ username: "dana", name: "Dana Reyes" });
+    if (path === "/projects") return answer([{ id: 11, path_with_namespace: "acme/web" }]);
+    if (path.endsWith("/issues") && init?.method === "POST") return answer({ web_url: "https://gitlab.com/acme/web/-/issues/7" });
+    return answer([]);
+  },
+  // A pretend Facebook Page with a linked Instagram account: no request leaves the machine.
+  metaFetch: async (input, init) => {
+    const url = new URL(String(input));
+    const answer = (data: object) => new Response(JSON.stringify(data));
+    if (url.pathname === "/me") {
+      return answer((url.searchParams.get("fields") ?? "").startsWith("instagram") ? { instagram_business_account: { id: "900", username: "acme.shop" } } : { id: "100", name: "Acme Shop", category: "Store" });
+    }
+    if (url.pathname === "/100/feed") return answer({ id: "100_555" });
+    if (url.pathname === "/900/media" && init?.method === "POST") return answer({ id: "777" });
+    if (url.pathname === "/900/media_publish") return answer({ id: "888" });
+    if (url.pathname === "/888") return answer({ permalink: "https://www.instagram.com/p/abc/" });
+    return answer({ data: [] });
+  },
   // A pretend Notion workspace (Acme) with a page and a database: no request leaves the machine.
   notionFetch: async (input) => {
     const path = new URL(String(input)).pathname.replace(/^\/v1\//, "");
@@ -132,7 +154,7 @@ const app = createApp({
     const url = new URL(String(input));
     const answer = (data: object) => new Response(JSON.stringify(data));
     const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
-    // Gmail, Calendar and Drive each sign in on their own; the pretend Google allows whatever is asked.
+    // Gmail, Calendar, Drive and Sheets each sign in on their own; the pretend Google allows whatever is asked.
     if (url.pathname === "/token") {
       const form = new URLSearchParams(String(init?.body ?? ""));
       if (form.get("grant_type") === "authorization_code") return answer({ refresh_token: "1//e2e-refresh", access_token: "ya29.e2e", scope: `openid email ${Object.values(GOOGLE_SCOPES).flat().join(" ")}` });
@@ -147,6 +169,10 @@ const app = createApp({
     if (url.pathname === "/drive/v3/files/FOLDER1AAAAAAAA") return answer({ id: "FOLDER1AAAAAAAA", name: "Shared folder", mimeType: "application/vnd.google-apps.folder" });
     if (url.pathname === "/drive/v3/files") return answer({ files: (url.searchParams.get("q") ?? "").includes("FOLDER1AAAAAAAA") ? [{ id: "FILEDOC1AAAAAAA", name: "Refund policy", mimeType: "application/vnd.google-apps.document", modifiedTime: "2026-12-01T10:00:00Z" }] : [] });
     if (url.pathname === "/drive/v3/files/FILEDOC1AAAAAAA/export") return new Response("Refunds take 5 days.");
+    if (url.host === "sheets.googleapis.com") {
+      if (url.pathname === "/v4/spreadsheets/SHEET1AAAAAAAAAAAA") return answer({ properties: { title: "Stock list" }, sheets: [{ properties: { title: "Items" } }] });
+      return init?.method ? answer({}) : answer({ values: [["Item", "Count"], ["Pens", "4"]] });
+    }
     if (url.pathname.endsWith("/profile")) return answer({ emailAddress: "ops@acme.test" });
     if (url.pathname.endsWith("/messages/send")) return answer({ id: "m9", threadId: "t9" });
     if (url.pathname.endsWith("/messages")) return answer({ messages: [{ id: "m1" }] });
@@ -181,6 +207,15 @@ const app = createApp({
     if (prompt.startsWith("Task: Announce the launch")) {
       return { text: "", toolCalls: [{ name: "propose_slack_message", args: { channel: "general", text: "The beta is live. Thank you all!" } }], inputTokens: 1, outputTokens: 1 };
     }
+    if (prompt.startsWith("Task: File the build problem")) {
+      return { text: "", toolCalls: [{ name: "propose_gitlab_issue", args: { project: "acme/web", title: "Slow build", description: "It takes ten minutes." } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Tell people the news")) {
+      return { text: "", toolCalls: [{ name: "propose_facebook_post", args: { message: "We are open on Sunday." } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Show the new mugs")) {
+      return { text: "", toolCalls: [{ name: "propose_instagram_post", args: { imageUrl: "https://example.com/mug.jpg", caption: "New mugs are here" } }], inputTokens: 1, outputTokens: 1 };
+    }
     if (prompt.startsWith("Task: Plan the sprint")) {
       return { text: "", toolCalls: [{ name: "propose_linear_issue", args: { team: "ENG", title: "Plan the sprint", description: "List the work for next week." } }], inputTokens: 1, outputTokens: 1 };
     }
@@ -192,6 +227,9 @@ const app = createApp({
     }
     if (prompt.startsWith("Task: Book a meeting")) {
       return { text: "", toolCalls: [{ name: "propose_calendar_event", args: { title: "Budget talk", start: "2026-12-09T15:00:00+01:00", end: "2026-12-09T16:00:00+01:00", description: "Prepare the numbers", location: "Room 4" } }], inputTokens: 1, outputTokens: 1 };
+    }
+    if (prompt.startsWith("Task: Add the new stock")) {
+      return { text: "", toolCalls: [{ name: "propose_sheet_change", args: { action: "append", tab: "Items", rows: [["Paper", "9"]] } }], inputTokens: 1, outputTokens: 1 };
     }
     if (prompt.startsWith("Task: Check the shared folder")) {
       return prompt.includes("Result of read_drive_file")

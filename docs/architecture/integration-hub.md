@@ -1,6 +1,6 @@
 # Integration Tools: one hub for every tool (plan)
 
-Status: accepted, being built (10 December 2026). Gmail, Calendar, Drive, GitHub, Slack, Linear and Notion are in the hub (see `docs/status.md`). Decision records: `docs/decisions/0008-integration-hub.md` and `docs/decisions/0009-google-services-connected-separately.md`.
+Status: accepted, being built (10 December 2026). Gmail, Calendar, Drive, Sheets, GitHub, GitLab, Slack, Linear, Notion, Facebook Pages and Instagram are in the hub (see `docs/status.md`). Decision records: `docs/decisions/0008-integration-hub.md` and `docs/decisions/0009-google-services-connected-separately.md`.
 
 ## Goal
 Every outside service an AI employee can use is managed in one place inside Uswah ("Integration Tools"). A project connects a service once; an admin then decides, per employee, what it may do. This replaces today's seven separate setups (GitHub, Slack, Linear, Notion, Gmail, Calendar, Drive), each with its own tables, routes and screens.
@@ -46,10 +46,10 @@ The Tools page, grouped as Google, Code, and Team and tasks. The pattern every s
 ## Phases
 Each phase ends with `pnpm run check`, browser tests, `docs/status.md` updated, and a real-service try written down with its date.
 1. **Foundation**: tables, backfill, provider interface and contract tests, hub routes (`requireRole`, Zod, manifest, cross-organization tests), new page with the access matrix. Existing tools keep working through adapters over the new tables. Each service is cut over in turn: its tool reads the hub tables and its old screen goes away.
-2. **Google**: Gmail, Calendar and Drive connected separately in the hub (done 10 December 2026); add Sheets; widen Gmail (reply, forward, drafts, labels, attachments) and Calendar (availability, invitations, recurring events).
-3. **Code hosts**: GitHub (branches, commits, pull requests, review, Actions status) and new GitLab (same set plus pipelines).
+2. **Google**: Gmail, Calendar and Drive connected separately in the hub (done 10 December 2026); Sheets added the same way (done 10 December 2026); widen Gmail (reply, forward, drafts, labels, attachments) and Calendar (availability, invitations, recurring events).
+3. **Code hosts**: GitHub (branches, commits, pull requests, review, Actions status) and GitLab (same set plus pipelines). GitLab's first version is done (10 December 2026): read issues, merge requests and files, and create issues.
 4. **Linear, then Slack and Notion** into the hub; Linear gains projects, cycles, milestones, labels.
-5. **Meta**: Facebook Pages and Instagram professional accounts (posts, comments, insights).
+5. **Meta**: Facebook Pages and Instagram professional accounts (posts, comments, insights). The first version is done (10 December 2026): a pasted Page token, reading posts and publishing a post after approval.
 Order inside a phase is by value and risk; phases 3 to 5 can be reordered by you.
 
 ## Things the list asks for that need their own design (not in the phases above)

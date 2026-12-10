@@ -1,27 +1,30 @@
 // The project's Google connections as the employees' tools see them (docs/architecture/integration-hub.md).
-// Gmail, Calendar and Drive are connected separately: each is one row of `integrations`, with its own sign-in, so they
-// can be the same Google account or three different ones. What an employee may do is one row of `integration_grants`
+// Gmail, Calendar, Drive and Sheets are connected separately: each is one row of `integrations`, with its own sign-in, so they
+// can be the same Google account or different ones. What an employee may do is one row of `integration_grants`
 // per service:
-//   level  "read" or "write" (write: may also draft an email or an event, which a person approves; Drive is read only)
+//   level  "read" or "write" (write: may also draft an email, an event or a spreadsheet change, which a person approves; Drive is read only)
 //   scope  Gmail: { gmailQuery? }   Drive: { driveFolderId?, driveFolderName? } (Drive reads nothing until a folder is chosen)
+//          Sheets: { sheetId?, sheetTitle? } (nothing until a spreadsheet is chosen)
 import { schema } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { CALENDAR_SCOPES } from "../calendar.js";
 import { DRIVE_SCOPES } from "../drive.js";
 import type { Vault } from "../github.js";
+import { SHEETS_SCOPES } from "../sheets.js";
 import type { Tx } from "../tools/types.js";
 
 const { integrationGrants: grants, integrations } = schema;
 
-export const GOOGLE_SERVICES = ["gmail", "calendar", "drive"] as const;
+export const GOOGLE_SERVICES = ["gmail", "calendar", "drive", "sheets"] as const;
 export type GoogleService = (typeof GOOGLE_SERVICES)[number];
 export const isGoogleService = (value: string): value is GoogleService => (GOOGLE_SERVICES as readonly string[]).includes(value);
-export const GOOGLE_NAMES: Record<GoogleService, string> = { gmail: "Gmail", calendar: "Google Calendar", drive: "Google Drive" };
+export const GOOGLE_NAMES: Record<GoogleService, string> = { gmail: "Gmail", calendar: "Google Calendar", drive: "Google Drive", sheets: "Google Sheets" };
 /** What each service's own sign-in asks Google for: only what that service needs. */
 export const GOOGLE_SCOPES: Record<GoogleService, string[]> = {
   gmail: ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"],
   calendar: CALENDAR_SCOPES,
   drive: DRIVE_SCOPES,
+  sheets: SHEETS_SCOPES,
 };
 /** What a stored refresh token is bound to: it cannot be moved to another project or service. */
 export const sealedFor = (projectId: string, service: GoogleService) => `hub-${service}:${projectId}`;
@@ -31,6 +34,8 @@ export interface GoogleScope {
   gmailQuery?: string;
   driveFolderId?: string;
   driveFolderName?: string;
+  sheetId?: string;
+  sheetTitle?: string;
 }
 
 /** The employee's grant for a service and the account connected for it, or undefined when either is missing. */
@@ -57,6 +62,12 @@ export async function employeeGoogle(tx: Tx, orgId: string, employeeId: string, 
     level: service === "calendar" ? found.level : ("read" as const), projectId: found.projectId, email: found.email,
     folderId: found.scope.driveFolderId ?? null, folderName: found.scope.driveFolderName ?? null,
   };
+}
+
+/** The spreadsheet this employee may use; undefined until an admin chooses one. */
+export async function employeeSheet(tx: Tx, orgId: string, employeeId: string) {
+  const found = await grantFor(tx, orgId, employeeId, "sheets");
+  return found?.scope.sheetId ? { level: found.level, projectId: found.projectId, spreadsheetId: found.scope.sheetId, title: found.scope.sheetTitle ?? "Spreadsheet" } : undefined;
 }
 
 /** The refresh token of a service's account, opened only when it is needed. Only for an employee who has a grant. */

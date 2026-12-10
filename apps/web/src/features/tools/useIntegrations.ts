@@ -4,14 +4,14 @@ import { useEffect, useState } from "react";
 import { api, ROLE_RANK, type Me } from "@/lib/api";
 import { useAppState } from "@/lib/store";
 
-export type GoogleService = "gmail" | "calendar" | "drive";
+export type GoogleService = "gmail" | "calendar" | "drive" | "sheets";
 export interface HubProvider {
   id: string; name: string; connect: "oauth" | "token" | "app"; available: boolean;
   scopeFields: { key: string; label: string }[];
   capabilities: { id: string; label: string; class: "read" | "write" | "destructive" }[];
   connection: { accountLabel: string; status: "connected" | "needs_reconnect"; checkedAt: string | null; createdAt: string } | null;
 }
-export interface HubAccess { employeeId: string; provider: string; level: "read" | "write"; scope: { gmailQuery?: string; driveFolderId?: string; driveFolderName?: string } }
+export interface HubAccess { employeeId: string; provider: string; level: "read" | "write"; scope: { gmailQuery?: string; driveFolderId?: string; driveFolderName?: string; sheetId?: string; sheetTitle?: string } }
 export interface Hub { providers: HubProvider[]; access: HubAccess[] }
 
 /** The open project's Integration Tools: what is connected and what each employee may do. Admins change it; everyone sees it, never a credential. */
@@ -49,5 +49,9 @@ export function describeAccess(service: GoogleService, grant: HubAccess | undefi
   const write = grant.level === "write";
   if (service === "gmail") return write ? "Reads and drafts emails" : "Reads emails";
   if (service === "calendar") return write ? "Reads and drafts calendar events" : "Reads the calendar";
+  if (service === "sheets") {
+    if (!grant.scope.sheetId) return "Choose a spreadsheet to use";
+    return `${write ? "Reads and drafts changes to" : "Reads"} the spreadsheet ${grant.scope.sheetTitle ?? ""}`.trim();
+  }
   return grant.scope.driveFolderId ? `Reads the folder ${grant.scope.driveFolderName ?? ""}`.trim() : "Choose a folder to read";
 }

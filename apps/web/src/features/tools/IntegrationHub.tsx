@@ -3,14 +3,14 @@
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 import type { IconType } from "react-icons";
-import { SiGmail, SiGooglecalendar, SiGoogledrive } from "react-icons/si";
+import { SiGmail, SiGooglecalendar, SiGoogledrive, SiGooglesheets } from "react-icons/si";
 import { Modal } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDateTime, plural } from "@/lib/format";
 import { useAppState } from "@/lib/store";
 import type { Employee } from "@/lib/types";
 import { AccountBox, DisconnectRow, ToolCard, ToolIcon } from "./ToolCard";
-import { describeAccess, grantOf, useIntegrations, type GoogleService, type HubProvider } from "./useIntegrations";
+import { describeAccess, grantOf, useIntegrations, type GoogleService, type HubAccess, type HubProvider } from "./useIntegrations";
 
 interface ServiceLook {
   id: GoogleService;
@@ -25,7 +25,15 @@ const SERVICES: ServiceLook[] = [
   { id: "gmail", icon: SiGmail, color: "#EA4335", about: "Read email and draft replies. Nothing is sent until a person approves it.", levels: [OFF, { value: "read", label: "Read only" }, { value: "write", label: "Read and draft" }] },
   { id: "calendar", icon: SiGooglecalendar, color: "#4285F4", about: "See the next two weeks and draft events. Nothing is added until a person approves it.", levels: [OFF, { value: "read", label: "Read only" }, { value: "write", label: "Read and draft" }] },
   { id: "drive", icon: SiGoogledrive, color: "#1FA463", about: "Read the documents in one folder you choose. Nothing in Drive is ever changed.", levels: [OFF, { value: "read", label: "Read only" }] },
+  { id: "sheets", icon: SiGooglesheets, color: "#0F9D58", about: "Read one spreadsheet you choose and draft new rows or cell changes. Nothing is written until a person approves it.", levels: [OFF, { value: "read", label: "Read only" }, { value: "write", label: "Read and draft" }] },
 ];
+
+/** The extra limit a service has for each employee: which part of the account it may use. Calendar has none. */
+const LIMITS: Partial<Record<GoogleService, { key: string; label: (name: string) => string; placeholder: (scope: HubAccess["scope"]) => string; save: string; saved: (scope: HubAccess["scope"] | undefined) => string }>> = {
+  gmail: { key: "gmailQuery", label: (name) => `Emails ${name} may read`, placeholder: () => "Gmail search, for example: in:inbox newer_than:7d", save: "Save search", saved: (s) => s?.gmailQuery ?? "" },
+  drive: { key: "driveFolder", label: (name) => `Folder ${name} may read`, placeholder: (s) => (s.driveFolderName ? `Current: ${s.driveFolderName}. Paste another link to change it` : "Paste the link of a Drive folder"), save: "Save folder", saved: () => "" },
+  sheets: { key: "sheetLink", label: (name) => `Spreadsheet ${name} may use`, placeholder: (s) => (s.sheetTitle ? `Current: ${s.sheetTitle}. Paste another link to change it` : "Paste the link of a Google spreadsheet"), save: "Save spreadsheet", saved: () => "" },
+};
 
 /** What the API's callback reports after the visit to Google (`?hub=<service>-<outcome>`). */
 const OUTCOMES: Record<string, { ok: boolean; text: string }> = {
@@ -166,8 +174,8 @@ function ServiceSettings({ look, provider, integrations, outcome, canChange, onC
         {people.map((e) => {
           const grant = hub?.access.find((a) => a.employeeId === e.id && a.provider === look.id);
           const level = grant?.level ?? "off";
-          const saved = look.id === "gmail" ? grant?.scope.gmailQuery ?? "" : "";
-          const value = drafts[e.id] ?? saved;
+          const limit = LIMITS[look.id];
+          const value = drafts[e.id] ?? limit?.saved(grant?.scope) ?? "";
           return (
             <li key={e.id} data-testid={`hub-access-${e.name}`}>
               <div className="hub-person">
@@ -179,12 +187,12 @@ function ServiceSettings({ look, provider, integrations, outcome, canChange, onC
                   {look.levels.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
               </div>
-              {grant && canChange && look.id !== "calendar" && (
-                <form className="hub-limit" onSubmit={(ev) => { ev.preventDefault(); void change(e.id, level, look.id === "gmail" ? { gmailQuery: value } : { driveFolder: value }); }}>
+              {grant && canChange && limit && (
+                <form className="hub-limit" onSubmit={(ev) => { ev.preventDefault(); void change(e.id, level, { [limit.key]: value }); }}>
                   <input className="input" value={value} onChange={(ev) => setDrafts({ ...drafts, [e.id]: ev.target.value })}
-                    aria-label={look.id === "gmail" ? `Emails ${e.name} may read` : `Folder ${e.name} may read`}
-                    placeholder={look.id === "gmail" ? "Gmail search, for example: in:inbox newer_than:7d" : grant.scope.driveFolderName ? `Current: ${grant.scope.driveFolderName}. Paste another link to change it` : "Paste the link of a Drive folder"} />
-                  <button className="btn btn-secondary btn-sm" disabled={busy || drafts[e.id] === undefined || (look.id === "drive" && !value)}>{look.id === "gmail" ? "Save search" : "Save folder"}</button>
+                    aria-label={limit.label(e.name)} placeholder={limit.placeholder(grant.scope)} />
+                  {/* An empty search is allowed (it removes the limit); an empty folder or spreadsheet changes nothing. */}
+                  <button className="btn btn-secondary btn-sm" disabled={busy || drafts[e.id] === undefined || (look.id !== "gmail" && !value)}>{limit.save}</button>
                 </form>
               )}
             </li>

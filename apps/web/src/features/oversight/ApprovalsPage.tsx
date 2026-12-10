@@ -22,7 +22,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
       {pending.length === 0 ? (
         <div className="card"><EmptyState icon={<LuShieldCheck />} title="Nothing to approve" body={isDemo(state.project.id) ? "When an employee wants to write to one of your apps, the request appears here." : "When an employee asks to add subtasks, remember a note, create a GitHub issue, open a pull request or post in Slack, the request appears here."} /></div>
       ) : (
-        <div className="stack">{pending.map((a) => (a.calendar ? <CalendarApprovalCard key={a.id} a={a} projectId={projectId} /> : <ApprovalCard key={a.id} a={a} projectId={projectId} />))}</div>
+        <div className="stack">{pending.map((a) => (a.calendar ? <CalendarApprovalCard key={a.id} a={a} projectId={projectId} /> : a.sheet ? <SheetApprovalCard key={a.id} a={a} projectId={projectId} /> : <ApprovalCard key={a.id} a={a} projectId={projectId} />))}</div>
       )}
       {!isDemo(state.project.id) && <EmailChoice projectId={projectId} />}
       {decided.length > 0 && (
@@ -31,7 +31,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
           <div className="card">
             {decided.map((a) => (
               <div key={a.id} className="list-row">
-                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : a.email ? "Open in Gmail" : a.calendar ? "Open in Calendar" : "Open on GitHub"}</a></>}</span>
+                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : a.email ? "Open in Gmail" : a.calendar ? "Open in Calendar" : a.sheet ? "Open in Sheets" : a.gitlab ? "Open on GitLab" : a.facebook ? "Open on Facebook" : a.instagram ? "Open on Instagram" : "Open on GitHub"}</a></>}</span>
                 <span className={`badge ${a.status === "approved" ? "success" : a.status === "expired" ? "warning" : "danger"}`}>{a.automatic ? "saved without asking" : a.status === "expired" ? "expired, nobody decided" : a.status}</span>
                 <span className="small faint"><TimeAgo at={a.decidedAt} /></span>
               </div>
@@ -161,6 +161,87 @@ function CalendarApprovalCard({ a, projectId }: { a: Approval; projectId: string
   );
 }
 
+/** A column's letters: 1 is A, 27 is AA. */
+const columnLetters = (n: number): string => (n > 26 ? columnLetters(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(65 + ((n - 1) % 26));
+
+/** A drafted spreadsheet change, shown as cells. Their text can be edited; an update also shows what it replaces. */
+function SheetApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
+  const state = useAppState();
+  const e = byId(state, a.employeeId);
+  const task = state.tasks.find((t) => t.id === a.taskId);
+  const change = a.sheet!;
+  const [rows, setRows] = useState(change.rows);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const mayDecide = a.canDecide !== false;
+  const edited = JSON.stringify(rows) !== JSON.stringify(change.rows);
+  const update = change.action === "update";
+  // An update starts at its cell; new rows start in column A, below what is there.
+  const [, letters = "A", number = "1"] = /^([A-Z]+)([0-9]+)$/.exec(change.cell) ?? [];
+  const firstColumn = [...letters].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0);
+  const columns = Array.from({ length: Math.max(...change.rows.map((r) => r.length)) }, (_, i) => columnLetters(firstColumn + i));
+  const rowName = (i: number) => (update ? String(Number(number) + i) : `New ${i + 1}`);
+  const decide = async (decision: "approve" | "reject") => {
+    setBusy(true);
+    setFailure("");
+    try {
+      await decideApproval(a.id, decision, decision === "approve" && edited ? { title: "", body: "", rows } : undefined, "sheet");
+      toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
+    } catch (error) {
+      // Stays on the card: these messages are long and say what to do.
+      setFailure((error as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <article className="card card-pad" data-testid="approval-card">
+      <div className="row" style={{ marginBottom: 14, flexWrap: "wrap" }}>
+        {e && <Avatar employee={e} size={38} />}
+        <div style={{ flex: 1 }}>
+          <strong style={{ color: "var(--text-strong)" }}>{a.summary}</strong>
+          <div className="small muted">
+            {task && <Link className="link-btn" href={`${routes.kanban(projectId)}?task=${task.id}`}>{taskKey(state, task)} {task.title}</Link>} · waiting <TimeAgo at={a.createdAt} />
+            {a.expiresAt && <> · expires {new Date(a.expiresAt).toLocaleDateString()} if nobody decides</>}
+          </div>
+        </div>
+      </div>
+      <p className="small muted">{update ? "Cells to replace" : "Rows to add at the bottom"} in the tab <strong>{change.tab}</strong> of <strong>{change.spreadsheetTitle}</strong>. You can edit the text.</p>
+      <div className="sheet-wrap">
+        <table className="sheet-grid">
+          <thead>
+            <tr><th scope="col">Row</th>{columns.map((c) => <th key={c} scope="col">{c}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((row, r) => (
+              <tr key={r}>
+                <th scope="row">{rowName(r)}</th>
+                {row.map((cell, c) => {
+                  const old = change.before?.[r]?.[c] ?? "";
+                  return (
+                    <td key={c}>
+                      <input className="input" aria-label={`Row ${rowName(r)}, column ${columns[c]}`} value={cell} readOnly={!mayDecide} maxLength={500}
+                        onChange={(ev) => setRows(rows.map((x, i) => (i === r ? x.map((v, j) => (j === c ? ev.target.value : v)) : x)))} />
+                      {update && old !== cell && <span className="small muted">was: {old || "(empty)"}</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="small muted">{mayDecide ? "Cells are written as plain text, so formulas are not run." : "Only an admin or owner can decide this."}</p>
+      {failure && <p className="error-text" role="alert">{failure}</p>}
+      <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
+        <button className="btn btn-ghost" disabled={busy || !mayDecide} onClick={() => decide("reject")}><LuX /> Reject</button>
+        <button className="btn btn-primary" disabled={busy || !mayDecide} onClick={() => decide("approve")}>
+          <LuCheck /> {edited ? "Approve edited" : "Approve"}
+        </button>
+      </div>
+    </article>
+  );
+}
+
 function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const state = useAppState();
   const e = byId(state, a.employeeId);
@@ -172,21 +253,23 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const [carryOn, setCarryOn] = useState(false);
   // A task with another request waiting cannot start a run yet.
   const canContinue = !isDemo(state.project.id) && !state.approvals.some((other) => other.id !== a.id && other.taskId === a.taskId && other.status === "pending");
-  const [title, setTitle] = useState((a.issue ?? a.pull ?? a.linear ?? a.notion ?? (a.email && { title: a.email.subject }))?.title ?? "");
+  const [title, setTitle] = useState((a.issue ?? a.pull ?? a.linear ?? a.gitlab ?? a.notion ?? (a.email && { title: a.email.subject }))?.title ?? "");
   // An issue or a pull request: both have a title and a text.
   const [to, setTo] = useState(a.email?.to ?? "");
   const [cc, setCc] = useState(a.email?.cc ?? "");
   const [bcc, setBcc] = useState(a.email?.bcc ?? "");
-  const written = a.issue ?? a.pull ?? a.linear ?? a.notion ?? (a.email && { title: a.email.subject });
+  const written = a.issue ?? a.pull ?? a.linear ?? a.gitlab ?? a.notion ?? (a.email && { title: a.email.subject });
   const remember = a.toolName === "propose_memory";
-  const posting = !!a.slack;
+  // A message or post: its text is what there is to edit.
+  const posting = !!(a.slack || a.facebook || a.instagram);
+  const [imageUrl, setImageUrl] = useState(a.instagram?.imageUrl ?? "");
   const subtasks = !isDemo(state.project.id) && !written && !remember && !posting;
-  const edited = payload !== a.payload || (!!written && title !== written.title) || (!!a.email && (to !== a.email.to || cc !== a.email.cc || bcc !== a.email.bcc));
+  const edited = payload !== a.payload || (!!a.instagram && imageUrl !== a.instagram.imageUrl) || (!!written && title !== written.title) || (!!a.email && (to !== a.email.to || cc !== a.email.cc || bcc !== a.email.bcc));
   const mail = a.email ? checkEmail({ to, cc, bcc, subject: title, body: payload }) : undefined;
   // A message shows once the person has changed or left that field, so a fresh card is not covered in warnings.
   const [seen, setSeen] = useState<Record<string, boolean>>({});
   const touch = (field: string) => setSeen((s) => (s[field] ? s : { ...s, [field]: true }));
-  const empty = mail ? !mail.ok : written ? !title.trim() : !payload.trim();
+  const empty = a.instagram ? !imageUrl.trim() : mail ? !mail.ok : written ? !title.trim() : !payload.trim();
   // The demo has no roles: everything can be decided there.
   const mayDecide = a.canDecide !== false;
   const details = subtasks ? proposedSubtasks(a.id).filter((s) => s.description || s.assigneeName) : [];
@@ -194,7 +277,7 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
     setBusy(true);
     setFailure("");
     try {
-      await decideApproval(a.id, decision, decision === "approve" && edited ? (written ? { title, body: payload, to: a.email ? to : undefined, cc: a.email ? cc : undefined, bcc: a.email ? bcc : undefined } : payload) : undefined, remember ? "memory" : posting ? "slack" : a.linear ? "linear" : a.notion ? "notion" : a.email ? "email" : a.pull ? "pull" : "issue");
+      await decideApproval(a.id, decision, decision === "approve" && edited ? (a.instagram ? { title: "", body: payload, imageUrl } : written ? { title, body: payload, to: a.email ? to : undefined, cc: a.email ? cc : undefined, bcc: a.email ? bcc : undefined } : payload) : undefined, remember ? "memory" : a.slack ? "slack" : a.facebook ? "facebook" : a.instagram ? "instagram" : a.linear ? "linear" : a.gitlab ? "gitlab" : a.notion ? "notion" : a.email ? "email" : a.pull ? "pull" : "issue");
       toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
       if (decision === "approve" && canContinue && carryOn) {
         // The approval stands even if the next run cannot start, for example at the daily limit.
@@ -244,14 +327,21 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
       )}
       {written && (
         <div className="field" style={{ marginBottom: 10 }}>
-          <label htmlFor={`title-${a.id}`}>{a.email ? "Subject" : a.notion ? "Page" : a.pull ? "Pull request" : "Issue"} {a.email ? "" : " title for "}{a.email ? "" : a.notion ? "Notion" : a.linear ? `Linear team ${a.linear.team}` : (written as { repo: string }).repo}</label>
+          <label htmlFor={`title-${a.id}`}>{a.email ? "Subject" : a.notion ? "Page" : a.pull ? "Pull request" : "Issue"} {a.email ? "" : " title for "}{a.email ? "" : a.notion ? "Notion" : a.linear ? `Linear team ${a.linear.team}` : a.gitlab ? `GitLab project ${a.gitlab.project}` : (written as { repo: string }).repo}</label>
           <input id={`title-${a.id}`} className="input" value={title} readOnly={!mayDecide} aria-invalid={!!((seen.subject || title.trim()) && mail?.subject)}
             onChange={(ev) => { setTitle(ev.target.value); touch("subject"); }} onBlur={() => touch("subject")} />
           {(seen.subject || title.trim()) && mail?.subject && <p className="small error-text" role="alert" style={{ margin: "4px 0 0" }}>{mail.subject}</p>}
         </div>
       )}
+      {a.instagram && (
+        <div className="field" style={{ marginBottom: 10 }}>
+          <label htmlFor={`image-${a.id}`}>Picture address (open it to check it before approving)</label>
+          <input id={`image-${a.id}`} className="input" value={imageUrl} readOnly={!mayDecide} onChange={(ev) => setImageUrl(ev.target.value)} />
+          {imageUrl.startsWith("https://") && <a className="link-btn small" href={imageUrl} target="_blank" rel="noreferrer noopener">Open the picture</a>}
+        </div>
+      )}
       <div className="field">
-        <label htmlFor={`payload-${a.id}`}>{posting ? `Message for #${a.slack!.channel} (everyone in the channel will see it; you can edit it)` : remember ? `Notes ${e?.name ?? "the employee"} will get on every task, one per line (you can edit them)` : subtasks ? "Subtasks to add, one per line (you can edit them)" : a.email ? "Email text (plain text; you can edit it)" : a.notion ? "Page text (everyone with access to the parent page will see it; you can edit it)" : a.linear ? "Issue description (everyone in the Linear team will see it; you can edit it)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
+        <label htmlFor={`payload-${a.id}`}>{a.slack ? `Message for #${a.slack.channel} (everyone in the channel will see it; you can edit it)` : a.facebook ? `Post for the Facebook Page ${a.facebook.page} (it will be public; you can edit it)` : a.instagram ? `Caption for ${a.instagram.account} (it will be public; you can edit it)` : remember ? `Notes ${e?.name ?? "the employee"} will get on every task, one per line (you can edit them)` : subtasks ? "Subtasks to add, one per line (you can edit them)" : a.email ? "Email text (plain text; you can edit it)" : a.notion ? "Page text (everyone with access to the parent page will see it; you can edit it)" : a.linear ? "Issue description (everyone in the Linear team will see it; you can edit it)" : a.gitlab ? "Issue description (everyone who can see the project on GitLab will see it; you can edit it)" : a.issue ? "Issue text (everyone who can see the repository will see it)" : a.pull ? "Pull request description" : "Content to send (you can edit it)"}</label>
         <textarea id={`payload-${a.id}`} className="textarea mono" value={payload} readOnly={!mayDecide} aria-invalid={!!((seen.body || payload.trim()) && mail?.body)}
           onChange={(ev) => { setPayload(ev.target.value); touch("body"); }} onBlur={() => touch("body")} />
         {(seen.body || payload.trim()) && mail?.body && <p className="small error-text" role="alert" style={{ margin: "4px 0 0" }}>{mail.body}</p>}
@@ -270,9 +360,9 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
       {details.length > 0 && (
         <ul className="small muted">{details.map((s, i) => <li key={i}><strong>{s.title}</strong>{s.assigneeName ? ` → ${s.assigneeName}` : ""}{s.description ? `: ${s.description}` : ""}</li>)}</ul>
       )}
-      {posting && <p className="small muted">{mayDecide ? "This will be posted in Slack by the app your admin connected." : "Only an admin or owner can decide this."}</p>}
+      {posting && <p className="small muted">{!mayDecide ? "Only an admin or owner can decide this." : a.slack ? "This will be posted in Slack by the app your admin connected." : `This will be published on ${a.facebook ? "Facebook" : "Instagram"} as soon as you approve it.`}</p>}
       {written && (
-        <p className="small muted">{mayDecide ? a.email ? "This will be sent from the employee's own Gmail account." : a.notion ? "This will be created in Notion by the integration your admin connected." : a.linear ? "This will be created in Linear as the person whose key your admin connected." : `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
+        <p className="small muted">{mayDecide ? a.email ? "This will be sent from the employee's own Gmail account." : a.notion ? "This will be created in Notion by the integration your admin connected." : a.linear ? "This will be created in Linear as the person whose key your admin connected." : a.gitlab ? "This will be created on GitLab as the account whose token your admin connected." : `This will be ${a.pull ? "opened" : "created"} by the Uswah app on GitHub.` : "Only an admin or owner can decide this."}</p>
       )}
       {failure && <p className="error-text" role="alert">{failure}</p>}
       {canContinue && mayDecide && (

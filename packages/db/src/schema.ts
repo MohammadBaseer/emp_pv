@@ -435,10 +435,15 @@ type Proposal = {
   issue?: { repo: string; title: string; body: string };
   slack?: { channel: string; text: string };
   linear?: { team: string; title: string; description: string };
+  gitlab?: { project: string; title: string; description: string };
+  facebook?: { page: string; pageId: string; message: string };
+  instagram?: { account: string; accountId: string; imageUrl: string; caption: string };
   notion?: { parent: string; title: string; text: string };
   /** `to` is one address as text in drafts made before copies existed. */
   email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string };
   calendar?: { title: string; start: string; end: string; description: string; location: string };
+  /** `cell` and `before` are for "update": where the change starts and what was there when it was drafted. */
+  sheet?: { spreadsheetId: string; spreadsheetTitle: string; action: "append" | "update"; tab: string; cell: string; rows: string[][]; before?: string[][] };
   pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] };
 };
 

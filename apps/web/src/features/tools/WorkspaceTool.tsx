@@ -9,7 +9,7 @@ import type { Employee } from "@/lib/types";
 import { SignInButton, useSignInOutcome } from "./SignInWindow";
 import { AccountBox, DisconnectRow, ToolCard, type ToolHealth, type ToolLook } from "./ToolCard";
 
-/** What the Slack, Linear and Notion connections have in common. */
+/** What the connections set up with a sign-in or a pasted secret have in common. */
 interface Connection {
   connected: boolean; status: "connected" | "revoked" | null; checkedAt: string | null; connectedAt: string | null;
   access: { employeeId: string }[];
@@ -23,7 +23,7 @@ export interface ToolState {
 }
 
 export interface WorkspaceToolProps<Item extends { id: string }> {
-  id: "slack" | "linear" | "notion";
+  id: "slack" | "linear" | "notion" | "gitlab" | "facebook" | "instagram";
   name: string;
   look: ToolLook;
   about: string;
@@ -33,9 +33,9 @@ export interface WorkspaceToolProps<Item extends { id: string }> {
   owner?: string;
   /** The secret that can be pasted: where it is sent, what it is called and how to get one. */
   secret: { field: "token" | "key"; label: string; placeholder: string; steps: string[] };
-  /** What admins pick for employees to use: channels, teams or pages. */
-  items: {
-    path: "channels" | "teams" | "items";
+  /** What admins pick for employees to use: channels, teams, pages or projects. Not there when the connection is one account. */
+  items?: {
+    path: "channels" | "teams" | "items" | "projects";
     heading: string;
     loading: string;
     none: string;
@@ -52,7 +52,7 @@ export interface WorkspaceToolProps<Item extends { id: string }> {
 }
 
 /** Choose what employees may use, from what the service lists. */
-function Picker<Item extends { id: string }>({ id, tool, items, onDone, cancellable }: Pick<WorkspaceToolProps<Item>, "id" | "tool" | "items"> & { onDone: () => void; cancellable: boolean }) {
+function Picker<Item extends { id: string }>({ id, tool, items, onDone, cancellable }: Pick<WorkspaceToolProps<Item>, "id" | "tool"> & { items: NonNullable<WorkspaceToolProps<Item>["items"]>; onDone: () => void; cancellable: boolean }) {
   const { url, error, setError } = tool;
   const [available, setAvailable] = useState<Item[]>();
   const [picked, setPicked] = useState(new Set(items.chosen.map((c) => c.id)));
@@ -99,7 +99,7 @@ function Picker<Item extends { id: string }>({ id, tool, items, onDone, cancella
 }
 
 /** A tool connected through its sign-in window or a pasted secret: one card, and a window to set it up. */
-export function WorkspaceTool<Item extends { id: string }>(props: WorkspaceToolProps<Item>) {
+export function WorkspaceTool<Item extends { id: string } = { id: string }>(props: WorkspaceToolProps<Item>) {
   const { id, name, look, about, tool, account } = props;
   const { connection, canChange, error } = tool;
   const [open, setOpen] = useState(false);
@@ -175,7 +175,7 @@ function Settings<Item extends { id: string }>({ id, name, look, tool, account, 
     toast(`${name} disconnected`);
   });
 
-  const choosing = connection.connected && canChange && (picking || items.chosen.length === 0);
+  const choosing = !!items && connection.connected && canChange && (picking || items.chosen.length === 0);
   const people = state.employees.filter((e) => e.status !== "fired");
   const manual = (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
@@ -221,17 +221,21 @@ function Settings<Item extends { id: string }>({ id, name, look, tool, account, 
       {!connection.connected ? form : (
         <>
           {replacing && canChange && form}
-          <div className="hub-section-head">
-            <h3 className="overline hub-title">{items.heading}</h3>
-            {canChange && !choosing && <button className="btn btn-secondary btn-sm" onClick={() => setPicking(true)}>{items.change}</button>}
-          </div>
-          {choosing ? <Picker id={id} tool={tool} items={items} cancellable={items.chosen.length > 0} onDone={() => setPicking(false)} /> : (
-            <ul className="hub-items">
-              {items.chosen.map((c) => <li key={c.id} className="row small" data-testid={`${id}-${items.path.slice(0, -1)}-${items.key(c)}`}>{items.show(c)}</li>)}
-            </ul>
+          {items && (
+            <>
+              <div className="hub-section-head">
+                <h3 className="overline hub-title">{items.heading}</h3>
+                {canChange && !choosing && <button className="btn btn-secondary btn-sm" onClick={() => setPicking(true)}>{items.change}</button>}
+              </div>
+              {choosing ? <Picker id={id} tool={tool} items={items} cancellable={items.chosen.length > 0} onDone={() => setPicking(false)} /> : (
+                <ul className="hub-items">
+                  {items.chosen.map((c) => <li key={c.id} className="row small" data-testid={`${id}-${items.path.slice(0, -1)}-${items.key(c)}`}>{items.show(c)}</li>)}
+                </ul>
+              )}
+            </>
           )}
 
-          {items.chosen.length > 0 && (
+          {(!items || items.chosen.length > 0) && (
             <>
               <h3 className="overline hub-title">Who may use it</h3>
               {people.length === 0 && <p className="small muted">Hire an employee first.</p>}

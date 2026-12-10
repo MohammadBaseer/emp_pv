@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { FaSlack } from "react-icons/fa";
-import { SiGmail, SiGooglecalendar, SiGoogledrive, SiLinear, SiNotion } from "react-icons/si";
+import { SiFacebook, SiGitlab, SiGmail, SiInstagram, SiGooglecalendar, SiGoogledrive, SiGooglesheets, SiLinear, SiNotion } from "react-icons/si";
 import { SiGithub } from "react-icons/si";
 import { LuArchive, LuPlus, LuSearch, LuUsers } from "react-icons/lu";
 import { AppTile, Avatar, ConfirmDialog, EmptyState, PageHeader, StatusLabel, TimeAgo, toast } from "@/components/ui";
@@ -12,6 +12,8 @@ import { routes } from "@/lib/routes";
 import { useGitHub } from "@/features/tools/useGitHub";
 import { useSlack } from "@/features/tools/useSlack";
 import { useLinear } from "@/features/tools/useLinear";
+import { useGitLab } from "@/features/tools/useGitLab";
+import { useMeta } from "@/features/tools/useMeta";
 import { useNotion } from "@/features/tools/useNotion";
 import { grantOf, useIntegrations } from "@/features/tools/useIntegrations";
 import { grantsFor, OPEN } from "./shared";
@@ -30,6 +32,9 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
   const github = useGitHub().connection;
   const slack = useSlack().connection;
   const linear = useLinear().connection;
+  const gitlab = useGitLab().connection;
+  const facebook = useMeta("facebook").connection;
+  const instagram = useMeta("instagram").connection;
   const notion = useNotion().connection;
   const hub = useIntegrations().hub;
 
@@ -90,9 +95,13 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                 const active = e.status !== "fired";
                 const calendarLevel = active ? grantOf(hub, e.id, "calendar")?.level : undefined;
                 const driveOn = active && !!grantOf(hub, e.id, "drive")?.scope.driveFolderId;
+                const sheetsOn = active && !!grantOf(hub, e.id, "sheets")?.scope.sheetId;
                 const mail = active ? grantOf(hub, e.id, "gmail")?.level : undefined;
                 const gmailLevel = mail && (mail === "write" ? "send" : "read");
                 const notionLevel = e.status === "fired" ? undefined : notion?.access.find((a) => a.employeeId === e.id)?.level;
+                const gitlabLevel = e.status === "fired" ? undefined : gitlab?.access.find((a) => a.employeeId === e.id)?.level;
+                const facebookLevel = e.status === "fired" ? undefined : facebook?.access.find((a) => a.employeeId === e.id)?.level;
+                const instagramLevel = e.status === "fired" ? undefined : instagram?.access.find((a) => a.employeeId === e.id)?.level;
                 const linearLevel = e.status === "fired" ? undefined : linear?.access.find((a) => a.employeeId === e.id)?.level;
                 const slackLevel = e.status === "fired" ? undefined : slack?.access.find((a) => a.employeeId === e.id)?.level;
                 const open = state.tasks.filter((t) => t.assigneeId === e.id && OPEN.includes(t.status)).length;
@@ -117,6 +126,21 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                         {slackLevel && (
                           <span role="img" aria-label={slackLevel === "post" ? "Slack: read and draft messages" : "Slack: read"} title={slackLevel === "post" ? "Slack: read and draft messages" : "Slack: read"}>
                             <FaSlack size={20} aria-hidden />
+                          </span>
+                        )}
+                        {gitlabLevel && (
+                          <span role="img" aria-label={gitlabLevel === "write" ? "GitLab: read and draft issues" : "GitLab: read"} title={gitlabLevel === "write" ? "GitLab: read and draft issues" : "GitLab: read"}>
+                            <SiGitlab size={20} aria-hidden />
+                          </span>
+                        )}
+                        {facebookLevel && (
+                          <span role="img" aria-label={facebookLevel === "write" ? "Facebook: read and draft posts" : "Facebook: read"} title={facebookLevel === "write" ? "Facebook: read and draft posts" : "Facebook: read"}>
+                            <SiFacebook size={20} aria-hidden />
+                          </span>
+                        )}
+                        {instagramLevel && (
+                          <span role="img" aria-label={instagramLevel === "write" ? "Instagram: read and draft posts" : "Instagram: read"} title={instagramLevel === "write" ? "Instagram: read and draft posts" : "Instagram: read"}>
+                            <SiInstagram size={20} aria-hidden />
                           </span>
                         )}
                         {linearLevel && (
@@ -144,7 +168,12 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                             <SiGoogledrive size={20} aria-hidden />
                           </span>
                         )}
-                        {shown.length === 0 && !level && !slackLevel && !linearLevel && !notionLevel && !gmailLevel && !calendarLevel && !driveOn && <span className="small faint">None</span>}
+                        {sheetsOn && (
+                          <span role="img" aria-label="Sheets: one spreadsheet" title="Sheets: one spreadsheet">
+                            <SiGooglesheets size={20} aria-hidden />
+                          </span>
+                        )}
+                        {shown.length === 0 && !level && !slackLevel && !linearLevel && !gitlabLevel && !facebookLevel && !instagramLevel && !notionLevel && !gmailLevel && !calendarLevel && !driveOn && !sheetsOn && <span className="small faint">None</span>}
                       </div>
                     </td>
                     <td className="small">{money(e.spentCents)} <span className="faint">/ {money(e.monthlyBudgetCents)}</span></td>
