@@ -49,9 +49,9 @@ export const catalog: ProviderInfo[] = [
     capabilities: [c("drive.read", "List, search and read files", "read"), c("drive.write", "Upload, create folders, rename, move and copy", "write"), c("drive.share", "Share files and change permissions", "destructive"), c("drive.delete", "Delete files", "destructive")],
   },
   {
-    id: "sheets", name: "Google Sheets", connect: "oauth", available: false,
-    scopeFields: [],
-    capabilities: [c("sheets.read", "Read spreadsheets", "read"), c("sheets.write", "Create spreadsheets, edit cells, rows and worksheets", "write"), c("sheets.delete", "Delete rows, columns and worksheets", "destructive")],
+    id: "sheets", name: "Google Sheets", connect: "oauth", available: true,
+    scopeFields: [{ key: "sheetLink", label: "Spreadsheet" }],
+    capabilities: [c("sheets.read", "Read one spreadsheet", "read"), c("sheets.write", "Add rows and change cells", "write")],
   },
   {
     id: "github", name: "GitHub", connect: "app", available: true,

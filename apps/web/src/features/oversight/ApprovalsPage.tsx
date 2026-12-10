@@ -22,7 +22,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
       {pending.length === 0 ? (
         <div className="card"><EmptyState icon={<LuShieldCheck />} title="Nothing to approve" body={isDemo(state.project.id) ? "When an employee wants to write to one of your apps, the request appears here." : "When an employee asks to add subtasks, remember a note, create a GitHub issue, open a pull request or post in Slack, the request appears here."} /></div>
       ) : (
-        <div className="stack">{pending.map((a) => (a.calendar ? <CalendarApprovalCard key={a.id} a={a} projectId={projectId} /> : <ApprovalCard key={a.id} a={a} projectId={projectId} />))}</div>
+        <div className="stack">{pending.map((a) => (a.calendar ? <CalendarApprovalCard key={a.id} a={a} projectId={projectId} /> : a.sheet ? <SheetApprovalCard key={a.id} a={a} projectId={projectId} /> : <ApprovalCard key={a.id} a={a} projectId={projectId} />))}</div>
       )}
       {!isDemo(state.project.id) && <EmailChoice projectId={projectId} />}
       {decided.length > 0 && (
@@ -31,7 +31,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
           <div className="card">
             {decided.map((a) => (
               <div key={a.id} className="list-row">
-                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : a.email ? "Open in Gmail" : a.calendar ? "Open in Calendar" : "Open on GitHub"}</a></>}</span>
+                <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : a.email ? "Open in Gmail" : a.calendar ? "Open in Calendar" : a.sheet ? "Open in Sheets" : "Open on GitHub"}</a></>}</span>
                 <span className={`badge ${a.status === "approved" ? "success" : a.status === "expired" ? "warning" : "danger"}`}>{a.automatic ? "saved without asking" : a.status === "expired" ? "expired, nobody decided" : a.status}</span>
                 <span className="small faint"><TimeAgo at={a.decidedAt} /></span>
               </div>
@@ -154,6 +154,87 @@ function CalendarApprovalCard({ a, projectId }: { a: Approval; projectId: string
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
         <button className="btn btn-ghost" disabled={busy || !mayDecide} onClick={() => decide("reject")}><LuX /> Reject</button>
         <button className="btn btn-primary" disabled={busy || !title.trim() || !start.trim() || !end.trim() || !mayDecide} onClick={() => decide("approve")}>
+          <LuCheck /> {edited ? "Approve edited" : "Approve"}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+/** A column's letters: 1 is A, 27 is AA. */
+const columnLetters = (n: number): string => (n > 26 ? columnLetters(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(65 + ((n - 1) % 26));
+
+/** A drafted spreadsheet change, shown as cells. Their text can be edited; an update also shows what it replaces. */
+function SheetApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
+  const state = useAppState();
+  const e = byId(state, a.employeeId);
+  const task = state.tasks.find((t) => t.id === a.taskId);
+  const change = a.sheet!;
+  const [rows, setRows] = useState(change.rows);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const mayDecide = a.canDecide !== false;
+  const edited = JSON.stringify(rows) !== JSON.stringify(change.rows);
+  const update = change.action === "update";
+  // An update starts at its cell; new rows start in column A, below what is there.
+  const [, letters = "A", number = "1"] = /^([A-Z]+)([0-9]+)$/.exec(change.cell) ?? [];
+  const firstColumn = [...letters].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0);
+  const columns = Array.from({ length: Math.max(...change.rows.map((r) => r.length)) }, (_, i) => columnLetters(firstColumn + i));
+  const rowName = (i: number) => (update ? String(Number(number) + i) : `New ${i + 1}`);
+  const decide = async (decision: "approve" | "reject") => {
+    setBusy(true);
+    setFailure("");
+    try {
+      await decideApproval(a.id, decision, decision === "approve" && edited ? { title: "", body: "", rows } : undefined, "sheet");
+      toast(decision === "reject" ? "Request rejected" : edited ? "Edited and approved" : "Approved");
+    } catch (error) {
+      // Stays on the card: these messages are long and say what to do.
+      setFailure((error as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <article className="card card-pad" data-testid="approval-card">
+      <div className="row" style={{ marginBottom: 14, flexWrap: "wrap" }}>
+        {e && <Avatar employee={e} size={38} />}
+        <div style={{ flex: 1 }}>
+          <strong style={{ color: "var(--text-strong)" }}>{a.summary}</strong>
+          <div className="small muted">
+            {task && <Link className="link-btn" href={`${routes.kanban(projectId)}?task=${task.id}`}>{taskKey(state, task)} {task.title}</Link>} · waiting <TimeAgo at={a.createdAt} />
+            {a.expiresAt && <> · expires {new Date(a.expiresAt).toLocaleDateString()} if nobody decides</>}
+          </div>
+        </div>
+      </div>
+      <p className="small muted">{update ? "Cells to replace" : "Rows to add at the bottom"} in the tab <strong>{change.tab}</strong> of <strong>{change.spreadsheetTitle}</strong>. You can edit the text.</p>
+      <div className="sheet-wrap">
+        <table className="sheet-grid">
+          <thead>
+            <tr><th scope="col">Row</th>{columns.map((c) => <th key={c} scope="col">{c}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((row, r) => (
+              <tr key={r}>
+                <th scope="row">{rowName(r)}</th>
+                {row.map((cell, c) => {
+                  const old = change.before?.[r]?.[c] ?? "";
+                  return (
+                    <td key={c}>
+                      <input className="input" aria-label={`Row ${rowName(r)}, column ${columns[c]}`} value={cell} readOnly={!mayDecide} maxLength={500}
+                        onChange={(ev) => setRows(rows.map((x, i) => (i === r ? x.map((v, j) => (j === c ? ev.target.value : v)) : x)))} />
+                      {update && old !== cell && <span className="small muted">was: {old || "(empty)"}</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="small muted">{mayDecide ? "Cells are written as plain text, so formulas are not run." : "Only an admin or owner can decide this."}</p>
+      {failure && <p className="error-text" role="alert">{failure}</p>}
+      <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
+        <button className="btn btn-ghost" disabled={busy || !mayDecide} onClick={() => decide("reject")}><LuX /> Reject</button>
+        <button className="btn btn-primary" disabled={busy || !mayDecide} onClick={() => decide("approve")}>
           <LuCheck /> {edited ? "Approve edited" : "Approve"}
         </button>
       </div>

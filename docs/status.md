@@ -72,8 +72,8 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 - "Refine selection" in the editor is a demo.
 
 
-## Integration Tools hub (started 9 December 2026, not merged)
-Plan: `docs/architecture/integration-hub.md`. Built so far on branch `feat/integration-hub-foundation`:
+## Integration Tools hub (started 9 December 2026; merged and deployed 10 December 2026)
+Plan: `docs/architecture/integration-hub.md`. Built so far:
 - Tables `integrations` and `integration_grants` (migration 0068, row-level security), the service catalog with capability classes, and routes to see the catalog and set or remove each employee's access.
 - Gmail, Google Calendar and Google Drive, each connected on its own (10 December 2026): a card with icon and status, a settings window (check, change account, disconnect, who may use it, Gmail search, Drive folder). The old per-employee Google routes and screens are removed; the old tables `gmail_connections` and `google_connections` are still in the database, unused.
 - Checked with fake services in the API tests and the browser test. The owner tried the earlier single-account version with the real Google on 10 December: a run could not read Drive, most likely because the development PC shares its database with production, whose older worker took the run (not confirmed). **The separate connections have not been tried with the real Google.**
@@ -81,4 +81,5 @@ Plan: `docs/architecture/integration-hub.md`. Built so far on branch `feat/integ
 - GitHub, Slack, Linear and Notion now keep their connections and access in the hub tables too (10 December 2026). Migrations 0069 to 0072 add a settings column and copy existing connections, so nothing has to be connected again; a database test runs the copy as a non-superuser owner. Their old tables are still in the database, unused. Their routes are unchanged, and the generic hub access route now serves only the Google services.
 - Before deploying: apply the migrations (0068 to 0072) before the new API starts. A connection made with the old version after the copy ran would not be carried over.
 - The move was checked with fake services only. **GitHub, Slack, Linear and Notion have not been tried with the real services since the move.**
-- GitLab, Sheets, Facebook and Instagram are not built.
+- Google Sheets (10 December 2026, branch `feat/google-sheets`, not merged): connected on its own like the other Google services (permission `spreadsheets`); an admin pastes one spreadsheet link per employee. With "read" the employee sees the first 60 rows of up to 3 tabs, as information written by others. With "write" it may draft one change with `propose_sheet_change`: new rows, or replacing a block of cells. An admin or owner sees the cells (and, for a replacement, what is there now), may edit their text, and approves. Cells are written as plain text, so no formula runs, and a replacement is refused if the cells changed after drafting. No creating or deleting spreadsheets, rows or tabs, and no formatting. Checked with a fake Google in `tests/google-sheets.test.ts` and the browser test. **Not tried with the real Google**; the Google Sheets API must first be enabled in the Google Cloud project.
+- GitLab, Facebook and Instagram are not built.

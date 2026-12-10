@@ -78,7 +78,7 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
 
 interface Subtask { title: string; description?: string; assigneeEmployeeId?: string; assigneeName?: string }
 interface Note { content: string; type: MemoryType }
-interface Proposal { automatic?: boolean; calendar?: { title: string; start: string; end: string; description: string; location: string }; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string }; linear?: { team: string; title: string; description: string }; notion?: { parent: string; title: string; text: string }; email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string } }
+interface Proposal { automatic?: boolean; sheet?: NonNullable<Approval["sheet"]>; calendar?: { title: string; start: string; end: string; description: string; location: string }; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string }; linear?: { team: string; title: string; description: string }; notion?: { parent: string; title: string; text: string }; email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string } }
 /** The addresses of one list as one text for a field. Older drafts hold a single address as text. */
 const joined = (list: string | string[] | undefined) => (Array.isArray(list) ? list.join(", ") : list ?? "");
 interface ApiApproval {
@@ -96,7 +96,7 @@ const suggested = new Map<ID, Note[]>();
 async function fetchApprovals(orgId: string, projectId: string): Promise<Approval[]> {
   const { data } = await api<{ data: ApiApproval[] }>(`/orgs/${orgId}/projects/${projectId}/approvals`);
   return data.map((a) => {
-    const { subtasks = [], issue, pull, slack, linear, notion, email, calendar, memories: notes } = a.editedPayload ?? a.payload;
+    const { subtasks = [], issue, pull, slack, linear, notion, email, calendar, sheet, memories: notes } = a.editedPayload ?? a.payload;
     proposed.set(a.id, subtasks);
     if (notes) suggested.set(a.id, notes);
     return {
@@ -109,6 +109,7 @@ async function fetchApprovals(orgId: string, projectId: string): Promise<Approva
       notion: notion && { parent: notion.parent, title: notion.title },
       email: email && { to: joined(email.to), cc: joined(email.cc), bcc: joined(email.bcc), subject: email.subject },
       calendar: calendar && { title: calendar.title, start: calendar.start, end: calendar.end, location: calendar.location },
+      sheet,
       pull: pull && { repo: pull.repo, base: pull.base, title: pull.title, files: pull.files }, resultUrl: a.resultUrl ?? undefined,
       canDecide: a.canDecide,
       status: a.status === "edited_approved" ? "approved" : a.status, automatic: a.payload.automatic,
@@ -467,12 +468,12 @@ export const agent = {
 };
 
 /** Decisions on what employees ask to do. A string edit is one subtask title per line. */
-export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string; to?: string; cc?: string; bcc?: string; start?: string; end?: string; location?: string }, kind: "issue" | "pull" | "memory" | "slack" | "linear" | "notion" | "email" | "calendar" = "issue") {
+export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string; to?: string; cc?: string; bcc?: string; start?: string; end?: string; location?: string; rows?: string[][] }, kind: "issue" | "pull" | "memory" | "slack" | "linear" | "notion" | "email" | "calendar" | "sheet" = "issue") {
   if (!current) return actions.decideApproval(approvalId, decision === "approve" ? "approved" : "rejected", edited as string | undefined);
   const { orgId } = current;
   const before = proposedSubtasks(approvalId);
   // A Slack message has only its text to edit.
-  const text = kind === "slack" && typeof edited === "string" ? { slack: { text: edited } } : typeof edited === "object" ? (kind === "linear" ? { linear: { title: edited.title, description: edited.body } } : kind === "notion" ? { notion: { title: edited.title, text: edited.body } } : kind === "email" ? { email: { to: edited.to, cc: edited.cc ?? "", bcc: edited.bcc ?? "", subject: edited.title, body: edited.body } } : kind === "calendar" ? { calendar: { title: edited.title, start: edited.start, end: edited.end, description: edited.body, location: edited.location ?? "" } } : { [kind]: edited }) : {};
+  const text = kind === "slack" && typeof edited === "string" ? { slack: { text: edited } } : typeof edited === "object" ? (kind === "sheet" ? { sheet: { rows: edited.rows } } : kind === "linear" ? { linear: { title: edited.title, description: edited.body } } : kind === "notion" ? { notion: { title: edited.title, text: edited.body } } : kind === "email" ? { email: { to: edited.to, cc: edited.cc ?? "", bcc: edited.bcc ?? "", subject: edited.title, body: edited.body } } : kind === "calendar" ? { calendar: { title: edited.title, start: edited.start, end: edited.end, description: edited.body, location: edited.location ?? "" } } : { [kind]: edited }) : {};
   const lines = typeof edited === "string" && kind !== "slack" ? edited.split("\n").map((line) => line.trim()).filter(Boolean) : undefined;
   const notes = suggested.get(approvalId) ?? [];
   const change = !lines ? {}

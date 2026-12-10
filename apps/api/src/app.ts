@@ -31,6 +31,8 @@ import { createNotion, notionRoutes } from "./notion.js";
 import { gmailTool } from "./tools/gmail.js";
 import { calendarTool } from "./tools/calendar.js";
 import { driveTool } from "./tools/drive.js";
+import { sheetsTool } from "./tools/sheets.js";
+import { createSheets } from "./sheets.js";
 import { createGoogle } from "./google-api.js";
 import { createCalendar } from "./calendar.js";
 import { createDrive } from "./drive.js";
@@ -188,8 +190,9 @@ export function createApp({
     const google = createGoogle(apps.lookup("google"), googleFetch);
     const calendar = createCalendar(google);
     const drive = createDrive(google);
+    const sheets = createSheets(google);
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
-    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault })]);
+    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault }), sheetsTool({ db, google, sheets, vault })]);
     // The server calls start() on this; without that it only works when woken by a new run.
     const startRun = llm && createRunStarter({ registry: tools, llm, dailyRunLimit, embedder });
     const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin }, schedule: createRecurringSweep(db, startRun, () => app.locals.worker?.wake()) });
@@ -200,7 +203,7 @@ export function createApp({
     api.use(slackRoutes(db, vault, slack, state, webOrigin));
     api.use(linearRoutes(db, vault, linear, state, webOrigin));
     api.use(notionRoutes(db, vault, notion, state, webOrigin));
-    api.use(integrationRoutes(db, vault, google, drive, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }));
+    api.use(integrationRoutes(db, vault, google, drive, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }, sheets));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
     api.use(oauthAppRoutes(db, vault, platform, apps, webOrigin, onGoogleAppChanged));
     api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));

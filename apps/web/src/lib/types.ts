@@ -175,6 +175,8 @@ export interface Approval {
   email?: { to: string; cc: string; bcc: string; subject: string };
   /** Set on requests to add a calendar event; `payload` is then its description. */
   calendar?: { title: string; start: string; end: string; location: string };
+  /** Set on requests to change a spreadsheet. `before` holds what an update would replace. */
+  sheet?: { spreadsheetTitle: string; action: "append" | "update"; tab: string; cell: string; rows: string[][]; before?: string[][] };
   /** False when this person's role may not decide. */
   canDecide?: boolean;
   /** Link to what was created. */

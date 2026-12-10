@@ -30,7 +30,7 @@ export function createGoogle(getApp: AppLookup | undefined, fetcher: typeof fetc
         const why = typeof data.error === "object" ? (data.error?.message ?? "").replace(/\s+/g, " ").slice(0, 220) : "";
         const off = /has not been used|is disabled|accessNotConfigured|SERVICE_DISABLED/i.test(JSON.stringify(data).slice(0, 2000));
         throw new GoogleError(off
-          ? `This Google service is not switched on in your Google Cloud project. Open APIs & Services, Library, enable the Calendar, Drive and Gmail APIs, wait a minute and try again.${why ? ` Google says: ${why}` : ""}`
+          ? `This Google service is not switched on in your Google Cloud project. Open APIs & Services, Library, enable the Gmail, Calendar, Drive and Sheets APIs, wait a minute and try again.${why ? ` Google says: ${why}` : ""}`
           : `Google did not allow that. Connect it again and allow every permission it asks for.${why ? ` Google says: ${why}` : ""}`, false, "forbidden");
       }
       if (res.status === 404) throw new GoogleError("Google cannot find that. Check the address or the folder", false, "not_found");

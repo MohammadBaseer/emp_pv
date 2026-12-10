@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { FaSlack } from "react-icons/fa";
-import { SiGmail, SiGooglecalendar, SiGoogledrive, SiLinear, SiNotion } from "react-icons/si";
+import { SiGmail, SiGooglecalendar, SiGoogledrive, SiGooglesheets, SiLinear, SiNotion } from "react-icons/si";
 import { SiGithub } from "react-icons/si";
 import { LuArchive, LuPlus, LuSearch, LuUsers } from "react-icons/lu";
 import { AppTile, Avatar, ConfirmDialog, EmptyState, PageHeader, StatusLabel, TimeAgo, toast } from "@/components/ui";
@@ -90,6 +90,7 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                 const active = e.status !== "fired";
                 const calendarLevel = active ? grantOf(hub, e.id, "calendar")?.level : undefined;
                 const driveOn = active && !!grantOf(hub, e.id, "drive")?.scope.driveFolderId;
+                const sheetsOn = active && !!grantOf(hub, e.id, "sheets")?.scope.sheetId;
                 const mail = active ? grantOf(hub, e.id, "gmail")?.level : undefined;
                 const gmailLevel = mail && (mail === "write" ? "send" : "read");
                 const notionLevel = e.status === "fired" ? undefined : notion?.access.find((a) => a.employeeId === e.id)?.level;
@@ -144,7 +145,12 @@ export function EmployeesPage({ projectId }: { projectId: string }) {
                             <SiGoogledrive size={20} aria-hidden />
                           </span>
                         )}
-                        {shown.length === 0 && !level && !slackLevel && !linearLevel && !notionLevel && !gmailLevel && !calendarLevel && !driveOn && <span className="small faint">None</span>}
+                        {sheetsOn && (
+                          <span role="img" aria-label="Sheets: one spreadsheet" title="Sheets: one spreadsheet">
+                            <SiGooglesheets size={20} aria-hidden />
+                          </span>
+                        )}
+                        {shown.length === 0 && !level && !slackLevel && !linearLevel && !notionLevel && !gmailLevel && !calendarLevel && !driveOn && !sheetsOn && <span className="small faint">None</span>}
                       </div>
                     </td>
                     <td className="small">{money(e.spentCents)} <span className="faint">/ {money(e.monthlyBudgetCents)}</span></td>

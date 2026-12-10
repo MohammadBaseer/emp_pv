@@ -472,6 +472,12 @@ button { cursor: pointer; }
 .hub-level { width: auto; flex-shrink: 0; }
 .hub-limit { display: flex; gap: 8px; margin-top: 10px; }
 .hub-limit .input { flex: 1; min-width: 0; }
+.sheet-wrap { overflow-x: auto; margin-bottom: 10px; }
+.sheet-grid { border-collapse: collapse; }
+.sheet-grid th { text-align: left; font-weight: 500; padding: 4px 8px; white-space: nowrap; }
+.sheet-grid td { padding: 3px; vertical-align: top; min-width: 140px; }
+.sheet-grid td .input { width: 100%; }
+.sheet-grid td .small { display: block; margin-top: 2px; }
 .hub-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 18px 0 10px; }
 .hub-section-head .hub-title { margin: 0; }
 .hub-items { list-style: none; margin: 0 0 18px; padding: 0; }

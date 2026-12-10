@@ -539,9 +539,9 @@ test("a real workspace is created and its employees are saved in the database", 
   await linearWindow.getByRole("button", { name: "Yes, disconnect" }).click();
   await expect(linear).toContainText("Not connected");
 
-  // Integration Tools: Gmail, Calendar and Drive are separate cards; nothing is connected yet, so there are no settings to open.
+  // Integration Tools: Gmail, Calendar, Drive and Sheets are separate cards; nothing is connected yet, so there are no settings to open.
   await page.goto(`${base}/tools`);
-  for (const [id, name] of [["gmail", "Gmail"], ["calendar", "Google Calendar"], ["drive", "Google Drive"]] as const) {
+  for (const [id, name] of [["gmail", "Gmail"], ["calendar", "Google Calendar"], ["drive", "Google Drive"], ["sheets", "Google Sheets"]] as const) {
     await expect(page.getByTestId(`hub-${id}`)).toContainText("Not connected");
     await expect(page.getByTestId(`hub-${id}`).getByRole("button", { name: `Connect ${name}` })).toBeVisible();
     await expect(page.getByRole("button", { name: `${name} settings` })).toHaveCount(0);
@@ -630,7 +630,16 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(driveWindow.getByTestId("hub-access-Robin")).toContainText("Reads the folder Shared folder");
   await driveWindow.getByRole("button", { name: "Close" }).click();
 
+  const sheetsWindow = page.getByRole("dialog", { name: "Google Sheets settings" });
+  await page.getByRole("button", { name: "Connect Google Sheets" }).click();
+  await sheetsWindow.getByLabel("Google Sheets access for Robin").selectOption("write", { timeout: 15_000 });
+  await sheetsWindow.getByLabel("Spreadsheet Robin may use").fill("https://docs.google.com/spreadsheets/d/SHEET1AAAAAAAAAAAA/edit");
+  await sheetsWindow.getByRole("button", { name: "Save spreadsheet" }).click();
+  await expect(sheetsWindow.getByTestId("hub-access-Robin")).toContainText("Reads and drafts changes to the spreadsheet Stock list");
+  await sheetsWindow.getByRole("button", { name: "Close" }).click();
+
   await page.goto(`${base}/employees`);
+  await expect(page.getByRole("img", { name: "Sheets: one spreadsheet" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Gmail: read and draft emails" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Calendar: read and draft events" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Drive: read a folder" })).toBeVisible();
@@ -682,6 +691,22 @@ test("a real workspace is created and its employees are saved in the database", 
   await event.getByRole("button", { name: "Approve edited" }).click();
   await expect(event).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open in Calendar" })).toBeVisible();
+  // A drafted spreadsheet change is shown as cells, can be edited, and is written only after approval.
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Add the new stock");
+  await page.getByLabel("Assignee", { exact: true }).selectOption({ label: "Robin" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByText("Add the new stock").click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Start work" }).click();
+  await page.getByRole("link", { name: "Review approval" }).click({ timeout: 30_000 });
+  const rows = page.getByTestId("approval-card");
+  await expect(rows).toContainText('Add 1 row to "Stock list" (Items)');
+  await rows.getByLabel("Row New 1, column B").fill("10");
+  await rows.getByRole("button", { name: "Approve edited" }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open in Sheets" })).toBeVisible();
   // The employee reads a file from the chosen folder.
   await page.goto(`${base}/kanban`);
   await page.getByRole("button", { name: "New task" }).click();
@@ -695,7 +720,7 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByTestId("run")).toContainText("The policy says refunds take 5 days.", { timeout: 40_000 });
   // Each service is disconnected from its own window, after a confirmation.
   await page.goto(`${base}/tools`);
-  for (const [id, name] of [["gmail", "Gmail"], ["calendar", "Google Calendar"], ["drive", "Google Drive"]] as const) {
+  for (const [id, name] of [["gmail", "Gmail"], ["calendar", "Google Calendar"], ["drive", "Google Drive"], ["sheets", "Google Sheets"]] as const) {
     await page.getByRole("button", { name: `${name} settings` }).click();
     const settings = page.getByRole("dialog", { name: `${name} settings` });
     await settings.getByRole("button", { name: "Disconnect" }).click();

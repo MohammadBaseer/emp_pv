@@ -6,6 +6,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { folderIdFrom, type Drive } from "./drive.js";
+import { spreadsheetIdFrom, type Sheets } from "./sheets.js";
 import { GoogleError, type Google } from "./google-api.js";
 import type { Vault } from "./github.js";
 import type { createState } from "./github-app.js";
@@ -27,9 +28,11 @@ const googleScopes = {
   calendar: z.strictObject({}),
   /** A link or id of a Drive folder; an empty text removes the folder. */
   drive: z.strictObject({ driveFolder: z.string().trim().max(500).optional() }),
+  /** A link or id of a spreadsheet; an empty text removes it. */
+  sheets: z.strictObject({ sheetLink: z.string().trim().max(500).optional() }),
 };
 
-export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?: Drive, state?: ReturnType<typeof createState>, urls?: { callback: string; web: string }) {
+export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?: Drive, state?: ReturnType<typeof createState>, urls?: { callback: string; web: string }, sheets?: Sheets) {
   const router = Router();
   const base = "/orgs/:orgId/projects/:projectId/integrations";
   const hasProject = async (orgId: string, projectId: string) =>
@@ -66,12 +69,28 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?
     if (!isGoogleService(provider)) return sendError(res, 400, "validation_failed", `Set access to ${info.name} in its own settings`);
     let scope: Record<string, unknown> = input.scope;
     let folder: { id: string; name: string } | null | undefined;
-    // Limits change a little at a time: what is not sent stays. A Drive folder is checked with Google first.
+    let spreadsheet: { id: string; title: string } | null | undefined;
+    // Limits change a little at a time: what is not sent stays. A folder or spreadsheet is checked with Google first.
     if (provider === "drive" && input.level === "write") return sendError(res, 400, "validation_failed", "Google Drive is read only for now");
     const parsed = googleScopes[provider].safeParse(input.scope);
     if (!parsed.success) return sendError(res, 400, "validation_failed", `Unknown or invalid limit for ${info.name}`);
-    const { driveFolder, ...rest } = parsed.data as { gmailQuery?: string; driveFolder?: string };
+    const { driveFolder, sheetLink, ...rest } = parsed.data as { gmailQuery?: string; driveFolder?: string; sheetLink?: string };
     scope = rest;
+    if (sheetLink !== undefined) {
+      if (sheetLink === "") spreadsheet = null;
+      else {
+        const id = spreadsheetIdFrom(sheetLink);
+        if (!id) return sendError(res, 400, "validation_failed", "Paste the link of a Google spreadsheet");
+        const refresh = vault && google && sheets ? await openToken(orgId, projectId, "sheets") : undefined;
+        if (!refresh) return sendError(res, 409, "not_connected", "Google Sheets is not connected to this project");
+        try {
+          spreadsheet = await sheets!.info(await google!.accessToken(refresh), id);
+        } catch (error) {
+          if (!(error instanceof GoogleError)) throw error;
+          return sendError(res, 502, "google_failed", error.message);
+        }
+      }
+    }
     if (driveFolder !== undefined) {
       if (driveFolder === "") folder = null;
       else {
@@ -97,6 +116,8 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?
       scope = { ...(existing?.scope ?? {}), ...scope };
       if (folder === null) { delete scope.driveFolderId; delete scope.driveFolderName; }
       else if (folder) { scope.driveFolderId = folder.id; scope.driveFolderName = folder.name; }
+      if (spreadsheet === null) { delete scope.sheetId; delete scope.sheetTitle; }
+      else if (spreadsheet) { scope.sheetId = spreadsheet.id; scope.sheetTitle = spreadsheet.title; }
       if (scope.gmailQuery === "") delete scope.gmailQuery;
       const values = { level: input.level, scope };
       await tx.insert(grants).values({ employeeId, provider: provider as Provider, organizationId: orgId, projectId, ...values })
