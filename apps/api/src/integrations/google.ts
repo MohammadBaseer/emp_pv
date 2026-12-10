@@ -1,8 +1,9 @@
-// The project's Google account as the employees' Gmail, Calendar and Drive tools see it (docs/architecture/integration-hub.md).
-// The account is one row of `integrations`; what an employee may do is one row of `integration_grants`:
-//   level  "read" or "write" (write: may also draft an email or an event, which a person approves)
-//   scope  { services?: ("gmail" | "calendar" | "drive")[], gmailQuery?: string, driveFolderId?: string, driveFolderName?: string }
-// No `services` means all three; Drive still reads nothing until a folder is chosen.
+// The project's Google connections as the employees' tools see them (docs/architecture/integration-hub.md).
+// Gmail, Calendar and Drive are connected separately: each is one row of `integrations`, with its own sign-in, so they
+// can be the same Google account or three different ones. What an employee may do is one row of `integration_grants`
+// per service:
+//   level  "read" or "write" (write: may also draft an email or an event, which a person approves; Drive is read only)
+//   scope  Gmail: { gmailQuery? }   Drive: { driveFolderId?, driveFolderName? } (Drive reads nothing until a folder is chosen)
 import { schema } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { CALENDAR_SCOPES } from "../calendar.js";
@@ -12,32 +13,35 @@ import type { Tx } from "../tools/types.js";
 
 const { integrationGrants: grants, integrations } = schema;
 
-/** What one Google sign-in asks for: Gmail, Calendar and Drive for the project's account. Sheets is added with its tool. */
-export const GOOGLE_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send", ...CALENDAR_SCOPES, ...DRIVE_SCOPES];
-/** What a stored refresh token is bound to: it cannot be moved to another project. */
-export const sealedFor = (projectId: string) => `hub-google:${projectId}`;
-export const DEFAULT_GMAIL_QUERY = "in:inbox newer_than:7d";
 export const GOOGLE_SERVICES = ["gmail", "calendar", "drive"] as const;
 export type GoogleService = (typeof GOOGLE_SERVICES)[number];
+export const isGoogleService = (value: string): value is GoogleService => (GOOGLE_SERVICES as readonly string[]).includes(value);
+export const GOOGLE_NAMES: Record<GoogleService, string> = { gmail: "Gmail", calendar: "Google Calendar", drive: "Google Drive" };
+/** What each service's own sign-in asks Google for: only what that service needs. */
+export const GOOGLE_SCOPES: Record<GoogleService, string[]> = {
+  gmail: ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"],
+  calendar: CALENDAR_SCOPES,
+  drive: DRIVE_SCOPES,
+};
+/** What a stored refresh token is bound to: it cannot be moved to another project or service. */
+export const sealedFor = (projectId: string, service: GoogleService) => `hub-${service}:${projectId}`;
+export const DEFAULT_GMAIL_QUERY = "in:inbox newer_than:7d";
 
 export interface GoogleScope {
-  services?: string[];
   gmailQuery?: string;
   driveFolderId?: string;
   driveFolderName?: string;
 }
 
-/** The employee's grant and the project's connected account, or undefined when either is missing or the service is off. */
+/** The employee's grant for a service and the account connected for it, or undefined when either is missing. */
 async function grantFor(tx: Tx, orgId: string, employeeId: string, service: GoogleService) {
   const [grant] = await tx.select({ level: grants.level, projectId: grants.projectId, scope: grants.scope }).from(grants)
-    .where(and(eq(grants.employeeId, employeeId), eq(grants.provider, "google"), eq(grants.organizationId, orgId)));
+    .where(and(eq(grants.employeeId, employeeId), eq(grants.provider, service), eq(grants.organizationId, orgId)));
   if (!grant) return undefined;
-  const scope = grant.scope as GoogleScope;
-  if (scope.services && !scope.services.includes(service)) return undefined;
   const [account] = await tx.select({ email: integrations.accountLabel, status: integrations.status }).from(integrations)
-    .where(and(eq(integrations.projectId, grant.projectId), eq(integrations.provider, "google"), eq(integrations.organizationId, orgId)));
+    .where(and(eq(integrations.projectId, grant.projectId), eq(integrations.provider, service), eq(integrations.organizationId, orgId)));
   if (!account || account.status !== "connected") return undefined;
-  return { level: grant.level, projectId: grant.projectId, email: account.email, scope };
+  return { level: grant.level, projectId: grant.projectId, email: account.email, scope: grant.scope as GoogleScope };
 }
 
 /** The Gmail account and search this employee may use, and what it may do ("send" means it may draft emails). */
@@ -51,20 +55,19 @@ export async function employeeGoogle(tx: Tx, orgId: string, employeeId: string, 
   const found = await grantFor(tx, orgId, employeeId, service);
   return found && {
     level: service === "calendar" ? found.level : ("read" as const), projectId: found.projectId, email: found.email,
-    folderId: service === "drive" ? found.scope.driveFolderId ?? null : null, folderName: service === "drive" ? found.scope.driveFolderName ?? null : null,
+    folderId: found.scope.driveFolderId ?? null, folderName: found.scope.driveFolderName ?? null,
   };
 }
 
-/** The refresh token of the project's account, opened only when it is needed. Only for an employee who has a grant. */
-export async function googleRefreshToken(tx: Tx, vault: Vault, orgId: string, employeeId: string) {
-  const [grant] = await tx.select({ projectId: grants.projectId }).from(grants)
-    .where(and(eq(grants.employeeId, employeeId), eq(grants.provider, "google"), eq(grants.organizationId, orgId)));
-  if (!grant) return undefined;
+/** The refresh token of a service's account, opened only when it is needed. Only for an employee who has a grant. */
+export async function googleRefreshToken(tx: Tx, vault: Vault, orgId: string, employeeId: string, service: GoogleService) {
+  const found = await grantFor(tx, orgId, employeeId, service);
+  if (!found) return undefined;
   const [row] = await tx.select({ sealed: integrations.credentialEncrypted }).from(integrations)
-    .where(and(eq(integrations.projectId, grant.projectId), eq(integrations.provider, "google"), eq(integrations.organizationId, orgId)));
+    .where(and(eq(integrations.projectId, found.projectId), eq(integrations.provider, service), eq(integrations.organizationId, orgId)));
   if (!row) return undefined;
   try {
-    return vault.open(row.sealed, sealedFor(grant.projectId));
+    return vault.open(row.sealed, sealedFor(found.projectId, service));
   } catch {
     return undefined;
   }

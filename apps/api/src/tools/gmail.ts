@@ -4,7 +4,7 @@ import { withOrg } from "@uswah/db";
 import { z } from "zod";
 import type { Vault } from "../github.js";
 import { GmailError, type Gmail } from "../gmail.js";
-import { employeeGmail, googleRefreshToken as gmailRefreshToken } from "../integrations/google.js";
+import { employeeGmail, googleRefreshToken } from "../integrations/google.js";
 import type { Db } from "../organizations.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 
@@ -72,7 +72,7 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
       // Access may have changed since the run was queued.
       const found = await withOrg(db, orgId, async (tx) => {
         const linked = await employeeGmail(tx, orgId, employeeId);
-        const refresh = linked && vault ? await gmailRefreshToken(tx, vault, orgId, employeeId) : undefined;
+        const refresh = linked && vault ? await googleRefreshToken(tx, vault, orgId, employeeId, "gmail") : undefined;
         return linked && refresh ? { linked, refresh } : undefined;
       });
       if (!found) return undefined;
@@ -117,7 +117,7 @@ export function gmailTool({ db, gmail, vault }: { db: Db; gmail: Gmail; vault: V
       // Access may have been switched off since the draft was written.
       const linked = await employeeGmail(tx, approval.organizationId, approval.employeeId);
       if (!linked || linked.level !== "send") return conflict("This employee can no longer send email. Allow it again, or reject this request");
-      const refresh = vault ? await gmailRefreshToken(tx, vault, approval.organizationId, approval.employeeId) : undefined;
+      const refresh = vault ? await googleRefreshToken(tx, vault, approval.organizationId, approval.employeeId, "gmail") : undefined;
       if (!refresh) return conflict("Gmail is not connected any more. Connect it again, or reject this request");
       return {
         service: "gmail",

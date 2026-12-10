@@ -2,7 +2,7 @@
 // (docs/architecture/integration-hub.md). Connecting a service stays with that service's module until it moves here;
 // this file owns the catalog view and the per-employee access (off, read, write).
 import { schema, withOrg } from "@uswah/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { folderIdFrom, type Drive } from "./drive.js";
@@ -10,7 +10,7 @@ import { GoogleError, type Google } from "./google-api.js";
 import type { Vault } from "./github.js";
 import type { createState } from "./github-app.js";
 import { sendError } from "./http.js";
-import { GOOGLE_SCOPES, GOOGLE_SERVICES, sealedFor } from "./integrations/google.js";
+import { GOOGLE_NAMES, GOOGLE_SCOPES, GOOGLE_SERVICES, isGoogleService, sealedFor, type GoogleService } from "./integrations/google.js";
 import { allowedCapabilities, catalog, providerInfo, type Provider } from "./integrations/catalog.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { recordInOrg } from "./org-log.js";
@@ -21,12 +21,13 @@ export { GOOGLE_SCOPES };
 const isId = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 const grantBody = z.object({ level: z.enum(["read", "write"]), scope: z.record(z.string(), z.unknown()).default({}) }).strict();
-const googleScope = z.strictObject({
-  services: z.array(z.enum(GOOGLE_SERVICES)).max(3).optional(),
-  gmailQuery: z.string().trim().max(200).optional(),
+/** What an admin may limit for each Google service. */
+const googleScopes = {
+  gmail: z.strictObject({ gmailQuery: z.string().trim().max(200).optional() }),
+  calendar: z.strictObject({}),
   /** A link or id of a Drive folder; an empty text removes the folder. */
-  driveFolder: z.string().trim().max(500).optional(),
-});
+  drive: z.strictObject({ driveFolder: z.string().trim().max(500).optional() }),
+};
 
 export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?: Drive, state?: ReturnType<typeof createState>, urls?: { callback: string; web: string }) {
   const router = Router();
@@ -63,19 +64,20 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?
     if (!isId(employeeId) || !(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Not found");
     let scope: Record<string, unknown> = input.scope;
     let folder: { id: string; name: string } | null | undefined;
-    if (provider === "google") {
-      // Google's limits change a little at a time: what is not sent stays. A Drive folder is checked with Google first.
-      const parsed = googleScope.safeParse(input.scope);
-      if (!parsed.success) return sendError(res, 400, "validation_failed", "Unknown or invalid limit for Google");
-      const { driveFolder, ...rest } = parsed.data;
+    if (isGoogleService(provider)) {
+      // Limits change a little at a time: what is not sent stays. A Drive folder is checked with Google first.
+      if (provider === "drive" && input.level === "write") return sendError(res, 400, "validation_failed", "Google Drive is read only for now");
+      const parsed = googleScopes[provider].safeParse(input.scope);
+      if (!parsed.success) return sendError(res, 400, "validation_failed", `Unknown or invalid limit for ${info.name}`);
+      const { driveFolder, ...rest } = parsed.data as { gmailQuery?: string; driveFolder?: string };
       scope = rest;
       if (driveFolder !== undefined) {
         if (driveFolder === "") folder = null;
         else {
           const id = folderIdFrom(driveFolder);
           if (!id) return sendError(res, 400, "validation_failed", "Paste the link of a Drive folder");
-          const refresh = vault && google && drive ? await openGoogle(orgId, projectId) : undefined;
-          if (!refresh) return sendError(res, 409, "not_connected", "Google is not connected to this project");
+          const refresh = vault && google && drive ? await openToken(orgId, projectId, "drive") : undefined;
+          if (!refresh) return sendError(res, 409, "not_connected", "Google Drive is not connected to this project");
           try {
             folder = await drive!.folder(await google!.accessToken(refresh), id);
           } catch (error) {
@@ -95,8 +97,8 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?
       const [connection] = await tx.select({ status: integrations.status }).from(integrations)
         .where(and(eq(integrations.projectId, projectId), eq(integrations.provider, provider as Provider), eq(integrations.organizationId, orgId)));
       if (!connection) return "not_connected" as const;
-      if (provider === "google") {
-        const [existing] = await tx.select({ scope: grants.scope }).from(grants).where(and(eq(grants.employeeId, employeeId), eq(grants.provider, "google"), eq(grants.organizationId, orgId)));
+      if (isGoogleService(provider)) {
+        const [existing] = await tx.select({ scope: grants.scope }).from(grants).where(and(eq(grants.employeeId, employeeId), eq(grants.provider, provider), eq(grants.organizationId, orgId)));
         scope = { ...(existing?.scope ?? {}), ...scope };
         if (folder === null) { delete scope.driveFolderId; delete scope.driveFolderName; }
         else if (folder) { scope.driveFolderId = folder.id; scope.driveFolderName = folder.name; }
@@ -126,59 +128,71 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?
 
   const googleReady = async () => !!vault && !!google && !!state && !!urls && (await google.configured());
 
-  // Where to send the admin to sign in with the project's Google account (Gmail, Calendar and Drive in one go).
-  router.post(`${base}/google/authorize`, requireRole(db, "admin"), async (req, res) => {
-    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
-    if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    if (!(await googleReady())) return sendError(res, 503, "not_configured", "Google sign-in is not set up on this server. A super admin sets it up on the admin page");
-    res.json({ url: await google!.authorizeUrl(state!.make({ userId: res.locals.user.id, orgId, projectId, service: "hub" }), urls!.callback, GOOGLE_SCOPES) });
-  });
+  const connectionOf = (orgId: string, projectId: string, service: GoogleService) =>
+    and(eq(integrations.projectId, projectId), eq(integrations.provider, service), eq(integrations.organizationId, orgId));
 
-  // Asks Google whether the connection still works.
-  router.post(`${base}/google/check`, requireRole(db, "admin"), async (req, res) => {
-    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
-    if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    if (!vault || !google) return sendError(res, 503, "not_configured", "The server cannot store secrets. Set BETTER_AUTH_SECRET.");
-    const refresh = await openGoogle(orgId, projectId);
-    if (!refresh) return sendError(res, 409, "not_connected", "Google is not connected to this project");
-    const outcome = await google.accessToken(refresh).then(() => ({ ok: true, message: "Google accepts the connection.", revoked: false }), (error: unknown) => {
-      if (!(error instanceof GoogleError)) throw error;
-      return { ok: false, message: error.message, revoked: error.code === "invalid_grant" };
-    });
-    await withOrg(db, orgId, (tx) => tx.update(integrations).set({ status: outcome.revoked ? "needs_reconnect" : "connected", ...(outcome.ok ? { checkedAt: new Date() } : {}) })
-      .where(and(eq(integrations.projectId, projectId), eq(integrations.provider, "google"), eq(integrations.organizationId, orgId))));
-    res.json({ ok: outcome.ok, message: outcome.message });
-  });
-
-  // Forgets the account, takes every employee's access with it, and tells Google to cancel the connection.
-  router.delete(`${base}/google`, requireRole(db, "admin"), async (req, res) => {
-    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
-    if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
-    const refresh = vault && google ? await openGoogle(orgId, projectId) : undefined;
-    await withOrg(db, orgId, async (tx) => {
-      await tx.delete(integrations).where(and(eq(integrations.projectId, projectId), eq(integrations.provider, "google"), eq(integrations.organizationId, orgId)));
-      await recordInOrg(tx, orgId, res.locals.user, { action: "integration.disconnected", targetType: "project", targetId: projectId, details: { provider: "google" } });
-    });
-    if (refresh) await google!.revoke(refresh);
-    res.status(204).end();
-  });
-
-  async function openGoogle(orgId: string, projectId: string) {
-    const [row] = await withOrg(db, orgId, (tx) => tx.select({ sealed: integrations.credentialEncrypted }).from(integrations)
-      .where(and(eq(integrations.projectId, projectId), eq(integrations.provider, "google"), eq(integrations.organizationId, orgId))));
+  async function openToken(orgId: string, projectId: string, service: GoogleService) {
+    const [row] = await withOrg(db, orgId, (tx) => tx.select({ sealed: integrations.credentialEncrypted }).from(integrations).where(connectionOf(orgId, projectId, service)));
     if (!row || !vault) return undefined;
     try {
-      return vault.open(row.sealed, sealedFor(projectId));
+      return vault.open(row.sealed, sealedFor(projectId, service));
     } catch {
       return undefined;
     }
   }
 
-  // Google sends the browser back to one address for every tool; the signed state says this one is the hub's.
+  for (const service of GOOGLE_SERVICES) {
+    const name = GOOGLE_NAMES[service];
+
+    // Where to send the admin to sign in with Google for this one service.
+    router.post(`${base}/${service}/authorize`, requireRole(db, "admin"), async (req, res) => {
+      const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+      if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
+      if (!(await googleReady())) return sendError(res, 503, "not_configured", "Google sign-in is not set up on this server. A super admin sets it up on the admin page");
+      res.json({ url: await google!.authorizeUrl(state!.make({ userId: res.locals.user.id, orgId, projectId, service }), urls!.callback, GOOGLE_SCOPES[service]) });
+    });
+
+    // Asks Google whether the connection still works.
+    router.post(`${base}/${service}/check`, requireRole(db, "admin"), async (req, res) => {
+      const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+      if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
+      if (!vault || !google) return sendError(res, 503, "not_configured", "The server cannot store secrets. Set BETTER_AUTH_SECRET.");
+      const refresh = await openToken(orgId, projectId, service);
+      if (!refresh) return sendError(res, 409, "not_connected", `${name} is not connected to this project`);
+      const outcome = await google.accessToken(refresh).then(() => ({ ok: true, message: "Google accepts the connection.", revoked: false }), (error: unknown) => {
+        if (!(error instanceof GoogleError)) throw error;
+        return { ok: false, message: error.message, revoked: error.code === "invalid_grant" };
+      });
+      await withOrg(db, orgId, (tx) => tx.update(integrations).set({ status: outcome.revoked ? "needs_reconnect" : "connected", ...(outcome.ok ? { checkedAt: new Date() } : {}) })
+        .where(connectionOf(orgId, projectId, service)));
+      res.json({ ok: outcome.ok, message: outcome.message });
+    });
+
+    // Forgets this service's account and takes every employee's access to it.
+    router.delete(`${base}/${service}`, requireRole(db, "admin"), async (req, res) => {
+      const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+      if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
+      const refresh = vault && google ? await openToken(orgId, projectId, service) : undefined;
+      const shared = await withOrg(db, orgId, async (tx) => {
+        const [gone] = await tx.delete(integrations).where(connectionOf(orgId, projectId, service)).returning({ account: integrations.accountLabel });
+        await recordInOrg(tx, orgId, res.locals.user, { action: "integration.disconnected", targetType: "project", targetId: projectId, details: { provider: service } });
+        if (!gone) return false;
+        const others = await tx.select({ provider: integrations.provider }).from(integrations)
+          .where(and(eq(integrations.organizationId, orgId), eq(integrations.accountLabel, gone.account), inArray(integrations.provider, [...GOOGLE_SERVICES])));
+        return others.length > 0;
+      });
+      // Cancelling at Google ends every permission this app has for that account, so it is done only when nothing else here uses it.
+      if (refresh && !shared) await google!.revoke(refresh);
+      res.status(204).end();
+    });
+  }
+
+  // Google sends the browser back to one address for every service; the signed state says which one this is.
   router.get("/google/callback", async (req, res) => {
     const signed = state?.read(req.query.state);
-    const back = (projectId: string | undefined, outcome: string) => res.redirect(`${urls!.web}${projectId ? `/p/${projectId}/tools` : "/start"}?hub=google-${outcome}`);
-    if (signed?.service !== "hub") return back(undefined, "invalid");
+    const service = signed?.service;
+    const back = (projectId: string | undefined, outcome: string) => res.redirect(`${urls!.web}${projectId ? `/p/${projectId}/tools` : "/start"}?hub=${service ?? "google"}-${outcome}`);
+    if (!signed || !service) return back(undefined, "invalid");
     const { userId, orgId, projectId } = signed;
     if (!(await googleReady()) || !orgId || !projectId || userId !== res.locals.user.id) return back(undefined, "invalid");
     // Roles can change between leaving and coming back.
@@ -189,18 +203,18 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?
     if (org?.status !== "active") return back(projectId, "invalid");
     let connected: { refreshToken: string; email: string };
     try {
-      const got = await google!.exchange(req.query.code, urls!.callback, GOOGLE_SCOPES);
+      const got = await google!.exchange(req.query.code, urls!.callback, GOOGLE_SCOPES[service]);
       connected = { refreshToken: got.refreshToken, email: await google!.email(got.accessToken) };
     } catch (error) {
       if (!(error instanceof GoogleError)) throw error;
       return back(projectId, error.code === "scopes" ? "scopes" : "error");
     }
     // Signing in again replaces the account; the employees' access stays.
-    const values = { accountLabel: connected.email, credentialEncrypted: vault!.seal(connected.refreshToken, sealedFor(projectId)), scopes: GOOGLE_SCOPES, status: "connected" as const, checkedAt: new Date() };
+    const values = { accountLabel: connected.email, credentialEncrypted: vault!.seal(connected.refreshToken, sealedFor(projectId, service)), scopes: GOOGLE_SCOPES[service], status: "connected" as const, checkedAt: new Date() };
     await withOrg(db, orgId, async (tx) => {
-      await tx.insert(integrations).values({ projectId, provider: "google", organizationId: orgId, ...values })
+      await tx.insert(integrations).values({ projectId, provider: service, organizationId: orgId, ...values })
         .onConflictDoUpdate({ target: [integrations.projectId, integrations.provider], set: values });
-      await recordInOrg(tx, orgId, res.locals.user, { action: "integration.connected", targetType: "project", targetId: projectId, details: { provider: "google", account: connected.email } });
+      await recordInOrg(tx, orgId, res.locals.user, { action: "integration.connected", targetType: "project", targetId: projectId, details: { provider: service, account: connected.email } });
     });
     back(projectId, "connected");
   });

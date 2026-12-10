@@ -63,7 +63,7 @@ export function calendarTool({ db, google, calendar, vault }: { db: Db; google: 
       // Access may have changed since the run was queued.
       const found = await withOrg(db, orgId, async (tx) => {
         const linked = await employeeGoogle(tx, orgId, employeeId, "calendar");
-        const refresh = linked && vault ? await googleRefreshToken(tx, vault, orgId, employeeId) : undefined;
+        const refresh = linked && vault ? await googleRefreshToken(tx, vault, orgId, employeeId, "calendar") : undefined;
         return linked && refresh ? { linked, refresh } : undefined;
       });
       if (!found) return undefined;
@@ -99,7 +99,7 @@ export function calendarTool({ db, google, calendar, vault }: { db: Db; google: 
       // Access may have been lowered since the draft was written.
       const linked = await employeeGoogle(tx, approval.organizationId, approval.employeeId, "calendar");
       if (!linked || linked.level !== "write") return conflict("This employee can no longer create events. Allow it again, or reject this request");
-      const refresh = vault ? await googleRefreshToken(tx, vault, approval.organizationId, approval.employeeId) : undefined;
+      const refresh = vault ? await googleRefreshToken(tx, vault, approval.organizationId, approval.employeeId, "calendar") : undefined;
       if (!refresh) return conflict("The calendar is not connected any more. Connect it again, or reject this request");
       return {
         service: "google",

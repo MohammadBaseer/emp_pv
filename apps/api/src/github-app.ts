@@ -122,9 +122,9 @@ export function createState(secret: string) {
   const key = Buffer.from(hkdfSync("sha256", secret, "", "crew:github-state", 32));
   const sign = (body: string) => createHmac("sha256", key).update(body).digest();
   // With a project: connecting it. Without: a platform admin creating the app (github-setup.ts).
-  const shape = z.object({ userId: z.string(), orgId: z.uuid().optional(), projectId: z.uuid().optional(), employeeId: z.uuid().optional(), service: z.enum(["hub"]).optional(), expires: z.number() });
+  const shape = z.object({ userId: z.string(), orgId: z.uuid().optional(), projectId: z.uuid().optional(), employeeId: z.uuid().optional(), service: z.enum(["gmail", "calendar", "drive"]).optional(), expires: z.number() });
   return {
-    make(data: { userId: string; orgId?: string; projectId?: string; employeeId?: string; service?: "hub" }) {
+    make(data: { userId: string; orgId?: string; projectId?: string; employeeId?: string; service?: "gmail" | "calendar" | "drive" }) {
       const body = Buffer.from(JSON.stringify({ ...data, expires: Date.now() + 15 * 60_000 })).toString("base64url");
       return `${body}.${sign(body).toString("base64url")}`;
     },

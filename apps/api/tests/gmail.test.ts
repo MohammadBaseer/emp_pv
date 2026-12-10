@@ -45,7 +45,7 @@ const fakeGoogle: typeof fetch = async (input, init) => {
     if (form.get("grant_type") === "authorization_code") {
       if (form.get("code") === "partial") return answer({ refresh_token: google.refresh, access_token: google.access, scope: "openid email" });
       if (form.get("code") !== "good") return answer({ error: "invalid_grant" }, 400);
-      return answer({ refresh_token: google.refresh, access_token: google.access, scope: `openid email ${GOOGLE_SCOPES.join(" ")}` });
+      return answer({ refresh_token: google.refresh, access_token: google.access, scope: `openid email ${GOOGLE_SCOPES.gmail.join(" ")}` });
     }
     if (form.get("refresh_token") === google.refresh2) return answer({ access_token: google.access2 });
     if (google.revoked || form.get("refresh_token") !== google.refresh) return answer({ error: "invalid_grant" }, 400);
@@ -102,9 +102,9 @@ describe("Gmail for employees", () => {
     const employee = (await alice.post(`${org}/projects/${project}/employees`).send({ name: "Mira", title: "Ops", jobDescriptionId: jd.id })).body;
     await alice.post(`${org}/employees/${employee.id}/submit-for-approval`);
     await alice.post(`${org}/employees/${employee.id}/hire`);
-    const url = `${hub}/google/access/${employee.id}`;
+    const url = `${hub}/gmail/access/${employee.id}`;
     const give = (level: string, scope: object = {}) => alice.put(url).send({ level, scope });
-    const account = async () => (await alice.get(hub)).body.providers.find((p: { id: string }) => p.id === "google").connection;
+    const account = async () => (await alice.get(hub)).body.providers.find((p: { id: string }) => p.id === "gmail").connection;
 
     // Not connected: nothing to see, nothing to give.
     expect(await account()).toBeNull();
@@ -116,21 +116,21 @@ describe("Gmail for employees", () => {
     await client.query("insert into memberships (organization_id, user_id, role) values ($1, $2, 'member')", [orgId, me]);
     await client.exec("SET ROLE uswah_app");
     expect((await carol.get(hub)).status).toBe(200);
-    for (const attempt of [carol.post(`${hub}/google/authorize`), carol.put(url).send({ level: "send" }), carol.post(`${hub}/google/check`), carol.delete(`${hub}/google`)]) {
+    for (const attempt of [carol.post(`${hub}/gmail/authorize`), carol.put(url).send({ level: "send" }), carol.post(`${hub}/gmail/check`), carol.delete(`${hub}/gmail`)]) {
       expect((await attempt).status).toBe(403);
     }
     const theirs = `${other}/projects/${project}/integrations`;
-    for (const attempt of [eve.get(hub), eve.get(theirs), eve.post(`${hub}/google/authorize`), eve.post(`${theirs}/google/authorize`), eve.put(`${theirs}/google/access/${employee.id}`).send({ level: "read" }), eve.post(`${theirs}/google/check`), eve.delete(`${theirs}/google`)]) {
+    for (const attempt of [eve.get(hub), eve.get(theirs), eve.post(`${hub}/gmail/authorize`), eve.post(`${theirs}/gmail/authorize`), eve.put(`${theirs}/gmail/access/${employee.id}`).send({ level: "read" }), eve.post(`${theirs}/gmail/check`), eve.delete(`${theirs}/gmail`)]) {
       expect((await attempt).status).toBe(404);
     }
     expect((await request(app).get(hub)).status).toBe(401);
 
     // Connected through Google's sign-in: the address is shown, the token never is, and it is stored sealed.
-    const start = new URL((await alice.post(`${hub}/google/authorize`)).body.url);
+    const start = new URL((await alice.post(`${hub}/gmail/authorize`)).body.url);
     const state = encodeURIComponent(start.searchParams.get("state")!);
     const callback = (query: string) => alice.get(`/api/v1/google/callback?${query}`);
-    expect((await callback(`code=partial&state=${state}`)).headers.location).toContain("hub=google-scopes");
-    expect((await callback(`code=good&state=${state}`)).headers.location).toContain("hub=google-connected");
+    expect((await callback(`code=partial&state=${state}`)).headers.location).toContain("hub=gmail-scopes");
+    expect((await callback(`code=good&state=${state}`)).headers.location).toContain("hub=gmail-connected");
     expect(await account()).toMatchObject({ accountLabel: "ops@acme.test", status: "connected" });
     await client.exec("RESET ROLE");
     const stored = await client.query("select * from integrations");
@@ -223,30 +223,30 @@ describe("Gmail for employees", () => {
 
     // A revoked connection is noticed by the check, and the employee then gets no Gmail.
     google.revoked = true;
-    expect((await alice.post(`${hub}/google/check`)).body).toMatchObject({ ok: false });
+    expect((await alice.post(`${hub}/gmail/check`)).body).toMatchObject({ ok: false });
     expect((await account()).status).toBe("needs_reconnect");
     generate.mockReset();
     generate.mockImplementation(done);
     expect(names((await run("After revoke")).last)).not.toContain("propose_email");
     google.revoked = false;
-    expect((await alice.post(`${hub}/google/check`)).body.ok).toBe(true);
+    expect((await alice.post(`${hub}/gmail/check`)).body.ok).toBe(true);
     expect((await account()).status).toBe("connected");
 
     // One account serves every employee of the project: a second employee gets their own access to the same mailbox.
     const second = (await alice.post(`${org}/projects/${project}/employees`).send({ name: "Noor", title: "Ops", jobDescriptionId: jd.id })).body;
     await alice.post(`${org}/employees/${second.id}/submit-for-approval`);
     await alice.post(`${org}/employees/${second.id}/hire`);
-    expect((await alice.put(`${hub}/google/access/${second.id}`).send({ level: "write" })).body).toMatchObject({ level: "write" });
+    expect((await alice.put(`${hub}/gmail/access/${second.id}`).send({ level: "write" })).body).toMatchObject({ level: "write" });
     expect((await alice.get(hub)).body.access.map((a: { employeeId: string }) => a.employeeId).sort()).toEqual([employee.id, second.id].sort());
-    expect((await alice.delete(`${hub}/google/access/${second.id}`)).status).toBe(204);
+    expect((await alice.delete(`${hub}/gmail/access/${second.id}`)).status).toBe(204);
 
-    // Turning Gmail off for one employee leaves the others; disconnecting removes the account for everyone and tells Google.
-    expect((await give("write", { services: ["calendar"] })).body.scope.services).toEqual(["calendar"]);
+    // Taking one employee's access away stops their Gmail; disconnecting removes the account for everyone and tells Google.
+    expect((await alice.delete(url)).status).toBe(204);
     generate.mockReset();
     generate.mockImplementation(done);
     expect(names((await run("Gmail off")).last)).not.toContain("propose_email");
-    await give("write", { services: ["gmail", "calendar", "drive"] });
-    expect((await alice.delete(`${hub}/google`)).status).toBe(204);
+    await give("write");
+    expect((await alice.delete(`${hub}/gmail`)).status).toBe(204);
     expect(google.calls.some((c) => c.url.startsWith("oauth2.googleapis.com/revoke") && c.url.includes(encodeURIComponent(google.refresh)))).toBe(true);
     expect(await account()).toBeNull();
     google.calls.length = 0;
@@ -260,6 +260,6 @@ describe("Gmail for employees", () => {
     await dana.post("/api/auth/sign-up/email").set("origin", origin).send({ name: "dana", email: "dana@example.test", password: randomBytes(12).toString("hex") }).expect(200);
     const orgId = (await dana.post("/api/v1/orgs").send({ name: "D", slug: "d" })).body.id;
     const project = (await dana.post(`/api/v1/orgs/${orgId}/projects`).send({ name: "P", key: "PP" })).body.id;
-    expect((await dana.post(`/api/v1/orgs/${orgId}/projects/${project}/integrations/google/authorize`)).status).toBe(503);
+    expect((await dana.post(`/api/v1/orgs/${orgId}/projects/${project}/integrations/gmail/authorize`)).status).toBe(503);
   });
 });

@@ -1,6 +1,6 @@
 # Integration Tools: one hub for every tool (plan)
 
-Status: proposed, 9 December 2026. Nothing here is built. Decision record: `docs/decisions/0008-integration-hub.md`.
+Status: accepted, being built (10 December 2026). Gmail, Calendar and Drive are in the hub; the rest is not yet (see `docs/status.md`). Decision records: `docs/decisions/0008-integration-hub.md` and `docs/decisions/0009-google-services-connected-separately.md`.
 
 ## Goal
 Every outside service an AI employee can use is managed in one place inside Uswah ("Integration Tools"). A project connects a service once; an admin then decides, per employee, what it may do. This replaces today's seven separate setups (GitHub, Slack, Linear, Notion, Gmail, Calendar, Drive), each with its own tables, routes and screens.
@@ -10,7 +10,7 @@ Services in scope: Gmail, Google Calendar, Google Drive, Google Sheets, GitHub, 
 ## What changes
 | Today | Hub |
 |---|---|
-| Google: one account per employee (`gmail_connections`, `google_connections`) | One Google account per **project**; every employee uses it through its own access grant |
+| Google: one account per employee (`gmail_connections`, `google_connections`) | Gmail, Calendar and Drive are each connected once per **project** (same Google account or different ones); every employee uses them through their own access grants |
 | Per-service tables: `*_connections`, `*_access`, plus channels, teams, items | `integrations` (the connection) and `integration_grants` (what each employee may do) |
 | Per-service screens in `apps/web/src/features/tools/` | One Integration Tools page: catalog, connect, access matrix, per-service scope |
 | Levels differ per service (`read`/`send`, `read`/`post`, `read`/`write`) | Three levels everywhere: **off**, **read**, **write** (writes are proposals a person approves) |
@@ -25,7 +25,7 @@ What stays: the `AgentTool` contract, the approval flow, `ActionError(unsure)`, 
 
 ## Provider interface
 Each service is one module in `apps/api/src/integrations/<provider>/` that declares:
-1. **How it connects**: Google OAuth (one consent, scopes for Gmail, Calendar, Drive, Sheets, asked together), GitHub App, GitLab OAuth or token, Linear OAuth, Meta OAuth, Slack and Notion as today.
+1. **How it connects**: Google OAuth (a separate consent for Gmail, Calendar, Drive and later Sheets, each asking only for its own scopes), GitHub App, GitLab OAuth or token, Linear OAuth, Meta OAuth, Slack and Notion as today.
 2. **Capabilities**, each with a class:
    - `read`: allowed at level read and write.
    - `write`: needs level write; always a request that a person approves.
@@ -36,15 +36,16 @@ Each service is one module in `apps/api/src/integrations/<provider>/` that decla
 The hub, not each tool, checks: connection exists and is connected, grant exists, capability class allowed. One shared contract test suite runs against every provider with a fake `fetcher`.
 
 ## Screens
-Integration Tools page (replaces `ToolsPage`):
-1. **Catalog**: cards for each service with status (not connected, connected as ..., needs reconnect) and a Connect button for admins.
-2. **Access matrix**: employees as rows, services as columns, each cell off, read or write, with a scope editor for the cell.
-3. **Activity**: recent requests and results per service (reuses existing approvals and activity data).
+Integration Tools section of the Tools page. The pattern every service follows when it moves in:
+1. **One card per service**: icon, name, one line on what it may do, a status dot (connected, needs reconnect, not connected), the account, how many employees use it, and a Connect button for admins.
+2. **A settings icon** on a connected card opens that service's window: the account (check, change account), who may use it (off, read, read and draft) with each employee's limit, and Disconnect behind a confirmation.
+3. After a sign-in the window opens by itself, so giving access is the obvious next step.
+4. Activity per service (reusing approvals and activity data): later.
 
 ## Phases
 Each phase ends with `pnpm run check`, browser tests, `docs/status.md` updated, and a real-service try written down with its date.
 1. **Foundation**: tables, backfill, provider interface and contract tests, hub routes (`requireRole`, Zod, manifest, cross-organization tests), new page with the access matrix. Existing tools keep working through adapters over the new tables. Each service is cut over in turn: its tool reads the hub tables and its old screen goes away.
-2. **Google**: move Gmail, Calendar and Drive to the project account; add Sheets; widen Gmail (reply, forward, drafts, labels, attachments) and Calendar (availability, invitations, recurring events).
+2. **Google**: Gmail, Calendar and Drive connected separately in the hub (done 10 December 2026); add Sheets; widen Gmail (reply, forward, drafts, labels, attachments) and Calendar (availability, invitations, recurring events).
 3. **Code hosts**: GitHub (branches, commits, pull requests, review, Actions status) and new GitLab (same set plus pipelines).
 4. **Linear, then Slack and Notion** into the hub; Linear gains projects, cycles, milestones, labels.
 5. **Meta**: Facebook Pages and Instagram professional accounts (posts, comments, insights).

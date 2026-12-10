@@ -20,8 +20,6 @@ export interface ProviderInfo {
   name: string;
   /** How an admin connects it. */
   connect: "oauth" | "token" | "app";
-  /** Other providers that share this connection (Google's services use one account). */
-  services?: Provider[];
   /** The limits a grant may set, shown in the access matrix. */
   scopeFields: { key: string; label: string }[];
   /** False until the service module is built; the catalog still lists it so the page can show "coming soon". */
@@ -33,15 +31,27 @@ const c = (id: string, label: string, kind: CapabilityClass): Capability => ({ i
 
 export const catalog: ProviderInfo[] = [
   {
-    id: "google", name: "Google (Gmail, Calendar, Drive, Sheets)", connect: "oauth", available: true,
-    scopeFields: [{ key: "services", label: "Which Google services" }, { key: "gmailQuery", label: "Gmail search the employee may read" }, { key: "driveFolder", label: "Drive folder" }],
+    id: "gmail", name: "Gmail", connect: "oauth", available: true,
+    scopeFields: [{ key: "gmailQuery", label: "Gmail search the employee may read" }],
     capabilities: [
       c("gmail.read", "Read and search email", "read"), c("gmail.send", "Send, reply and forward email", "write"), c("gmail.draft", "Create and edit drafts", "write"),
       c("gmail.organize", "Labels, archive and read state", "write"), c("gmail.delete", "Delete email or drafts", "destructive"),
-      c("calendar.read", "Read events and availability", "read"), c("calendar.write", "Create and edit events, invite people", "write"), c("calendar.delete", "Delete events", "destructive"),
-      c("drive.read", "List, search and read files", "read"), c("drive.write", "Upload, create folders, rename, move and copy", "write"), c("drive.share", "Share files and change permissions", "destructive"), c("drive.delete", "Delete files", "destructive"),
-      c("sheets.read", "Read spreadsheets", "read"), c("sheets.write", "Create spreadsheets, edit cells, rows and worksheets", "write"), c("sheets.delete", "Delete rows, columns and worksheets", "destructive"),
     ],
+  },
+  {
+    id: "calendar", name: "Google Calendar", connect: "oauth", available: true,
+    scopeFields: [],
+    capabilities: [c("calendar.read", "Read events and availability", "read"), c("calendar.write", "Create and edit events, invite people", "write"), c("calendar.delete", "Delete events", "destructive")],
+  },
+  {
+    id: "drive", name: "Google Drive", connect: "oauth", available: true,
+    scopeFields: [{ key: "driveFolder", label: "Drive folder" }],
+    capabilities: [c("drive.read", "List, search and read files", "read"), c("drive.write", "Upload, create folders, rename, move and copy", "write"), c("drive.share", "Share files and change permissions", "destructive"), c("drive.delete", "Delete files", "destructive")],
+  },
+  {
+    id: "sheets", name: "Google Sheets", connect: "oauth", available: false,
+    scopeFields: [],
+    capabilities: [c("sheets.read", "Read spreadsheets", "read"), c("sheets.write", "Create spreadsheets, edit cells, rows and worksheets", "write"), c("sheets.delete", "Delete rows, columns and worksheets", "destructive")],
   },
   {
     id: "github", name: "GitHub", connect: "app", available: true,

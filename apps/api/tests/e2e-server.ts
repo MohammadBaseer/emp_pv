@@ -132,10 +132,10 @@ const app = createApp({
     const url = new URL(String(input));
     const answer = (data: object) => new Response(JSON.stringify(data));
     const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
-    // One Google account serves the whole project: Gmail, Calendar and Drive.
+    // Gmail, Calendar and Drive each sign in on their own; the pretend Google allows whatever is asked.
     if (url.pathname === "/token") {
       const form = new URLSearchParams(String(init?.body ?? ""));
-      if (form.get("grant_type") === "authorization_code") return answer({ refresh_token: "1//e2e-refresh", access_token: "ya29.e2e", scope: `openid email ${GOOGLE_SCOPES.join(" ")}` });
+      if (form.get("grant_type") === "authorization_code") return answer({ refresh_token: "1//e2e-refresh", access_token: "ya29.e2e", scope: `openid email ${Object.values(GOOGLE_SCOPES).flat().join(" ")}` });
       return answer({ access_token: "ya29.e2e" });
     }
     if (url.pathname === "/revoke") return answer({});

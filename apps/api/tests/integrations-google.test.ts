@@ -1,5 +1,5 @@
-// Connecting the project's Google account in the hub: one sign-in for Gmail, Calendar and Drive, stored sealed, checked,
-// replaced without losing employees' access, and removed with its access.
+// Connecting a Google service in the hub: its own sign-in, stored sealed, checked, replaced without losing employees'
+// access, and removed with its access. Services that share a Google account do not break each other.
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,7 @@ const origin = "http://localhost:4000";
 const secret = randomBytes(32).toString("hex");
 const auth = createAuth({ db, secret, baseUrl: origin });
 const config = { clientId: "client-id.apps.test", clientSecret: "client-secret-value" };
-const state = { refresh: "1//hub-refresh-secret", access: "ya29.hub", revoked: false, revokedCalls: 0, granted: GOOGLE_SCOPES.join(" ") };
+const state = { refresh: "1//hub-refresh-secret", access: "ya29.hub", revoked: false, revokedCalls: 0, granted: Object.values(GOOGLE_SCOPES).flat().join(" ") };
 const fakeGoogle: typeof fetch = async (input, init) => {
   const url = new URL(String(input));
   const body = typeof init?.body === "string" ? init.body : "";
@@ -65,28 +65,28 @@ describe("connecting Google in the hub", () => {
     const employee = (await alice.post(`${org}/projects/${project}/employees`).send({ name: "Mira", title: "Writer", jobDescriptionId: jd.id })).body.id as string;
     const base = `${org}/projects/${project}/integrations`;
 
-    // The sign-in asks for every permission the project's tools need, with a signed state and never the secret.
-    const start = new URL((await alice.post(`${base}/google/authorize`).expect(200)).body.url);
+    // The sign-in asks only for Gmail's permissions, with a signed state and never the secret.
+    const start = new URL((await alice.post(`${base}/gmail/authorize`).expect(200)).body.url);
     expect(start.host).toBe("accounts.google.com");
     expect(start.searchParams.get("client_id")).toBe(config.clientId);
-    expect(start.searchParams.get("scope")).toBe(`openid email ${GOOGLE_SCOPES.join(" ")}`);
+    expect(start.searchParams.get("scope")).toBe(`openid email ${GOOGLE_SCOPES.gmail.join(" ")}`);
     expect(start.toString()).not.toContain(config.clientSecret);
     const signed = encodeURIComponent(start.searchParams.get("state")!);
     const callback = (query: string, who = alice) => who.get(`/api/v1/google/callback?${query}`);
 
     // A forged state, a cancelled sign-in, missing permissions and a refused code connect nothing.
     expect((await callback("code=ok&state=forged")).headers.location).toContain("invalid");
-    expect((await callback(`error=access_denied&state=${signed}`)).headers.location).toContain("hub=google-cancelled");
+    expect((await callback(`error=access_denied&state=${signed}`)).headers.location).toContain("hub=gmail-cancelled");
     state.granted = "https://www.googleapis.com/auth/gmail.send";
-    expect((await callback(`code=ok&state=${signed}`)).headers.location).toContain("hub=google-scopes");
-    state.granted = GOOGLE_SCOPES.join(" ");
-    expect((await callback(`code=bad&state=${signed}`)).headers.location).toContain("hub=google-error");
-    expect((await alice.get(base)).body.providers.find((p: { id: string }) => p.id === "google").connection).toBeNull();
+    expect((await callback(`code=ok&state=${signed}`)).headers.location).toContain("hub=gmail-scopes");
+    state.granted = Object.values(GOOGLE_SCOPES).flat().join(" ");
+    expect((await callback(`code=bad&state=${signed}`)).headers.location).toContain("hub=gmail-error");
+    expect((await alice.get(base)).body.providers.find((p: { id: string }) => p.id === "gmail").connection).toBeNull();
 
     // Connected: the mailbox is shown, the token never is, and it is stored sealed.
-    expect((await callback(`code=ok&state=${signed}`)).headers.location).toBe(`http://localhost:3000/p/${project}/tools?hub=google-connected`);
+    expect((await callback(`code=ok&state=${signed}`)).headers.location).toBe(`http://localhost:3000/p/${project}/tools?hub=gmail-connected`);
     const listed = (await alice.get(base)).body;
-    expect(listed.providers.find((p: { id: string }) => p.id === "google").connection).toMatchObject({ accountLabel: "team@acme.test", status: "connected" });
+    expect(listed.providers.find((p: { id: string }) => p.id === "gmail").connection).toMatchObject({ accountLabel: "team@acme.test", status: "connected" });
     expect(JSON.stringify(listed)).not.toContain(state.refresh);
     await client.exec("RESET ROLE");
     const stored = await client.query("select * from integrations");
@@ -94,27 +94,38 @@ describe("connecting Google in the hub", () => {
     expect(JSON.stringify(stored.rows)).not.toContain(state.refresh);
 
     // Access survives signing in again; a revoked token is noticed by the check.
-    await alice.put(`${base}/google/access/${employee}`).send({ level: "write" }).expect(200);
-    expect((await callback(`code=ok&state=${signed}`)).headers.location).toContain("hub=google-connected");
+    await alice.put(`${base}/gmail/access/${employee}`).send({ level: "write" }).expect(200);
+    expect((await callback(`code=ok&state=${signed}`)).headers.location).toContain("hub=gmail-connected");
     expect((await alice.get(base)).body.access).toHaveLength(1);
-    expect((await alice.post(`${base}/google/check`)).body).toMatchObject({ ok: true });
+    expect((await alice.post(`${base}/gmail/check`)).body).toMatchObject({ ok: true });
     state.revoked = true;
-    expect((await alice.post(`${base}/google/check`)).body.ok).toBe(false);
-    expect((await alice.get(base)).body.providers.find((p: { id: string }) => p.id === "google").connection.status).toBe("needs_reconnect");
+    expect((await alice.post(`${base}/gmail/check`)).body.ok).toBe(false);
+    expect((await alice.get(base)).body.providers.find((p: { id: string }) => p.id === "gmail").connection.status).toBe("needs_reconnect");
     state.revoked = false;
 
     // Another organization can do none of it.
     const bob = request.agent(app);
     await bob.post("/api/auth/sign-up/email").set("origin", origin).send({ name: "bob", email: "bob@example.test", password }).expect(200);
     await bob.post("/api/v1/orgs").send({ name: "B", slug: "b" });
-    for (const attempt of [bob.post(`${base}/google/authorize`), bob.post(`${base}/google/check`), bob.delete(`${base}/google`)]) expect([403, 404]).toContain((await attempt).status);
+    for (const attempt of [bob.post(`${base}/gmail/authorize`), bob.post(`${base}/gmail/check`), bob.delete(`${base}/gmail`)]) expect([403, 404]).toContain((await attempt).status);
     expect((await callback(`code=ok&state=${signed}`, bob)).headers.location).toContain("invalid");
 
-    // Removing it forgets the account, cancels it at Google and takes every employee's access.
-    await alice.delete(`${base}/google`).expect(204);
+    // Drive on the same Google account: removing Gmail must not cancel at Google, or Drive would stop working too.
+    const driveState = encodeURIComponent(new URL((await alice.post(`${base}/drive/authorize`).expect(200)).body.url).searchParams.get("state")!);
+    expect((await callback(`code=ok&state=${driveState}`)).headers.location).toContain("hub=drive-connected");
+    await alice.delete(`${base}/gmail`).expect(204);
+    expect(state.revokedCalls).toBe(0);
+    expect((await alice.get(base)).body.providers.find((p: { id: string }) => p.id === "drive").connection.status).toBe("connected");
+    expect((await callback(`code=ok&state=${signed}`)).headers.location).toContain("hub=gmail-connected");
+    await alice.delete(`${base}/drive`).expect(204);
+    expect(state.revokedCalls).toBe(0);
+    await alice.put(`${base}/gmail/access/${employee}`).send({ level: "read" }).expect(200);
+
+    // Removing the last one forgets the account, cancels it at Google and takes every employee's access.
+    await alice.delete(`${base}/gmail`).expect(204);
     expect(state.revokedCalls).toBe(1);
     const after = (await alice.get(base)).body;
-    expect(after.providers.find((p: { id: string }) => p.id === "google").connection).toBeNull();
+    expect(after.providers.find((p: { id: string }) => p.id === "gmail").connection).toBeNull();
     expect(after.access).toEqual([]);
 
     // Without Google set up on the server there is nothing to sign in to.
@@ -122,6 +133,6 @@ describe("connecting Google in the hub", () => {
     await carol.post("/api/auth/sign-up/email").set("origin", origin).send({ name: "carol", email: "carol@example.test", password }).expect(200);
     const corg = (await carol.post("/api/v1/orgs").send({ name: "C", slug: "c" })).body.id as string;
     const cproject = (await carol.post(`/api/v1/orgs/${corg}/projects`).send({ name: "P", key: "PC" })).body.id as string;
-    expect((await carol.post(`/api/v1/orgs/${corg}/projects/${cproject}/integrations/google/authorize`)).status).toBe(503);
+    expect((await carol.post(`/api/v1/orgs/${corg}/projects/${cproject}/integrations/gmail/authorize`)).status).toBe(503);
   });
 });

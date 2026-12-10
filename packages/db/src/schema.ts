@@ -787,8 +787,8 @@ export const googleConnections = pgTable(
 );
 
 // Integration Tools (docs/architecture/integration-hub.md): a project's connection to an outside service, made once by an
-// admin. The credential is encrypted by the vault. Several Google services share one row (provider "google").
-export const integrationProviders = ["google", "github", "gitlab", "linear", "slack", "notion", "facebook", "instagram"] as const;
+// admin. The credential is encrypted by the vault. Gmail, Calendar and Drive are connected separately, one row each.
+export const integrationProviders = ["gmail", "calendar", "drive", "sheets", "github", "gitlab", "linear", "slack", "notion", "facebook", "instagram"] as const;
 export const integrations = pgTable(
   "integrations",
   {

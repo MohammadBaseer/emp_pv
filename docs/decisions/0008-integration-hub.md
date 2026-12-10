@@ -1,6 +1,6 @@
 # One integration hub with a project account and per-employee access
 
-Status: proposed (9 December 2026). Supersedes 0006 (one Google account per employee) once accepted.
+Status: accepted (9 December 2026). Supersedes 0006 (one Google account per employee). How Google connects was changed by 0009.
 
 ## Context
 Each service has its own tables, routes and screens, and Google needs an account per employee. Free accounts are hard to create in bulk, and the owner wants one place to manage all tools, including GitLab, Sheets, Facebook and Instagram.

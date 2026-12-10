@@ -32,14 +32,13 @@ afterAll(async () => {
 
 describe("the catalog", () => {
   it("gives read to everyone with access, and writes only at level write; destructive ones go to an admin", () => {
-    const read = allowedCapabilities("google", "read").map((c) => c.id);
+    const read = allowedCapabilities("gmail", "read").map((c) => c.id);
     expect(read).toContain("gmail.read");
     expect(read).not.toContain("gmail.send");
-    const write = allowedCapabilities("google", "write").map((c) => c.id);
-    expect(write).toContain("gmail.send");
-    expect(write).toContain("drive.delete");
-    expect(allowedCapabilities("google", "write", ["drive.delete"]).map((c) => c.id)).not.toContain("drive.delete");
-    expect(allowedCapabilities("google", undefined)).toEqual([]);
+    expect(allowedCapabilities("gmail", "write").map((c) => c.id)).toContain("gmail.send");
+    expect(allowedCapabilities("drive", "write").map((c) => c.id)).toContain("drive.delete");
+    expect(allowedCapabilities("drive", "write", ["drive.delete"]).map((c) => c.id)).not.toContain("drive.delete");
+    expect(allowedCapabilities("gmail", undefined)).toEqual([]);
     const destructive = providerInfo("github")!.capabilities.find((c) => c.id === "code.merge")!;
     expect(approverFor(destructive)).toBe("admin");
     expect(approverFor(providerInfo("github")!.capabilities.find((c) => c.id === "code.write")!)).toBe("member");
@@ -70,20 +69,20 @@ describe("integration routes", () => {
     expect(first.providers.map((p: { id: string }) => p.id)).toEqual(catalog.map((p) => p.id));
     expect(first.providers.every((p: { connection: unknown }) => p.connection === null)).toBe(true);
     expect(JSON.stringify(first)).not.toMatch(/credential/i);
-    await alice.put(`${base}/google/access/${employeeId}`).send({ level: "read" }).expect(409);
+    await alice.put(`${base}/gmail/access/${employeeId}`).send({ level: "read" }).expect(409);
 
-    await withOrg(db, orgId, (tx) => tx.insert(schema.integrations).values({ projectId, provider: "google", organizationId: orgId, accountLabel: "team@example.test", credentialEncrypted: "sealed", scopes: ["gmail"] }));
+    await withOrg(db, orgId, (tx) => tx.insert(schema.integrations).values({ projectId, provider: "gmail", organizationId: orgId, accountLabel: "team@example.test", credentialEncrypted: "sealed", scopes: ["gmail"] }));
 
     // Access is set, shown, changed and removed; unknown limits, levels and services are refused.
-    await alice.put(`${base}/google/access/${employeeId}`).send({ level: "read", scope: { gmailQuery: "label:support" } }).expect(200);
-    await alice.put(`${base}/google/access/${employeeId}`).send({ level: "write" }).expect(200);
+    await alice.put(`${base}/gmail/access/${employeeId}`).send({ level: "read", scope: { gmailQuery: "label:support" } }).expect(200);
+    await alice.put(`${base}/gmail/access/${employeeId}`).send({ level: "write" }).expect(200);
     const listed = (await alice.get(base).expect(200)).body;
-    expect(listed.access).toEqual([{ employeeId, provider: "google", level: "write", scope: { gmailQuery: "label:support" } }]);
-    expect(listed.providers.find((p: { id: string }) => p.id === "google").connection).toMatchObject({ accountLabel: "team@example.test", status: "connected" });
-    await alice.put(`${base}/google/access/${employeeId}`).send({ level: "read", scope: { nope: 1 } }).expect(400);
-    await alice.put(`${base}/google/access/${employeeId}`).send({ level: "admin" }).expect(400);
+    expect(listed.access).toEqual([{ employeeId, provider: "gmail", level: "write", scope: { gmailQuery: "label:support" } }]);
+    expect(listed.providers.find((p: { id: string }) => p.id === "gmail").connection).toMatchObject({ accountLabel: "team@example.test", status: "connected" });
+    await alice.put(`${base}/gmail/access/${employeeId}`).send({ level: "read", scope: { nope: 1 } }).expect(400);
+    await alice.put(`${base}/gmail/access/${employeeId}`).send({ level: "admin" }).expect(400);
     await alice.put(`${base}/nothing/access/${employeeId}`).send({ level: "read" }).expect(404);
-    await alice.delete(`${base}/google/access/${employeeId}`).expect(204);
+    await alice.delete(`${base}/gmail/access/${employeeId}`).expect(204);
     expect((await alice.get(base)).body.access).toEqual([]);
 
     // Someone from another organization cannot see or change any of it.
@@ -91,6 +90,6 @@ describe("integration routes", () => {
     await bob.post("/api/auth/sign-up/email").set("origin", origin).send({ name: "bob", email: "bob@example.test", password }).expect(200);
     await bob.post("/api/v1/orgs").send({ name: "B", slug: "b" });
     expect([403, 404]).toContain((await bob.get(base)).status);
-    expect([403, 404]).toContain((await bob.put(`${base}/google/access/${employeeId}`).send({ level: "write" })).status);
+    expect([403, 404]).toContain((await bob.put(`${base}/gmail/access/${employeeId}`).send({ level: "write" })).status);
   });
 });

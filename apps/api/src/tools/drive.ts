@@ -22,7 +22,7 @@ export function driveTool({ db, google, drive, vault }: { db: Db; google: Google
   /** The employee's folder, token and email, checked again each time since access may be taken away after queueing. */
   const access = async (orgId: string, employeeId: string) => withOrg(db, orgId, async (tx) => {
     const linked = await employeeGoogle(tx, orgId, employeeId, "drive");
-    const refresh = linked?.folderId && vault ? await googleRefreshToken(tx, vault, orgId, employeeId) : undefined;
+    const refresh = linked?.folderId && vault ? await googleRefreshToken(tx, vault, orgId, employeeId, "drive") : undefined;
     return linked?.folderId && refresh ? { linked, folderId: linked.folderId, refresh } : undefined;
   });
 
