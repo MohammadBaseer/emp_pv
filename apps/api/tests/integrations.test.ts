@@ -82,6 +82,8 @@ describe("integration routes", () => {
     await alice.put(`${base}/gmail/access/${employeeId}`).send({ level: "read", scope: { nope: 1 } }).expect(400);
     await alice.put(`${base}/gmail/access/${employeeId}`).send({ level: "admin" }).expect(400);
     await alice.put(`${base}/nothing/access/${employeeId}`).send({ level: "read" }).expect(404);
+    // GitHub, Slack, Linear and Notion set access through their own routes, which check more.
+    for (const other of ["github", "slack", "linear", "notion"]) await alice.put(`${base}/${other}/access/${employeeId}`).send({ level: "write" }).expect(400);
     await alice.delete(`${base}/gmail/access/${employeeId}`).expect(204);
     expect((await alice.get(base)).body.access).toEqual([]);
 

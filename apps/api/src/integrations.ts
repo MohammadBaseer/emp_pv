@@ -62,34 +62,30 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?
     const info = providerInfo(provider);
     if (!info) return sendError(res, 404, "not_found", "Unknown service");
     if (!isId(employeeId) || !(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Not found");
+    // The other services set access through their own routes, which also check the repository, channels and so on.
+    if (!isGoogleService(provider)) return sendError(res, 400, "validation_failed", `Set access to ${info.name} in its own settings`);
     let scope: Record<string, unknown> = input.scope;
     let folder: { id: string; name: string } | null | undefined;
-    if (isGoogleService(provider)) {
-      // Limits change a little at a time: what is not sent stays. A Drive folder is checked with Google first.
-      if (provider === "drive" && input.level === "write") return sendError(res, 400, "validation_failed", "Google Drive is read only for now");
-      const parsed = googleScopes[provider].safeParse(input.scope);
-      if (!parsed.success) return sendError(res, 400, "validation_failed", `Unknown or invalid limit for ${info.name}`);
-      const { driveFolder, ...rest } = parsed.data as { gmailQuery?: string; driveFolder?: string };
-      scope = rest;
-      if (driveFolder !== undefined) {
-        if (driveFolder === "") folder = null;
-        else {
-          const id = folderIdFrom(driveFolder);
-          if (!id) return sendError(res, 400, "validation_failed", "Paste the link of a Drive folder");
-          const refresh = vault && google && drive ? await openToken(orgId, projectId, "drive") : undefined;
-          if (!refresh) return sendError(res, 409, "not_connected", "Google Drive is not connected to this project");
-          try {
-            folder = await drive!.folder(await google!.accessToken(refresh), id);
-          } catch (error) {
-            if (!(error instanceof GoogleError)) throw error;
-            return sendError(res, 502, "google_failed", error.message);
-          }
+    // Limits change a little at a time: what is not sent stays. A Drive folder is checked with Google first.
+    if (provider === "drive" && input.level === "write") return sendError(res, 400, "validation_failed", "Google Drive is read only for now");
+    const parsed = googleScopes[provider].safeParse(input.scope);
+    if (!parsed.success) return sendError(res, 400, "validation_failed", `Unknown or invalid limit for ${info.name}`);
+    const { driveFolder, ...rest } = parsed.data as { gmailQuery?: string; driveFolder?: string };
+    scope = rest;
+    if (driveFolder !== undefined) {
+      if (driveFolder === "") folder = null;
+      else {
+        const id = folderIdFrom(driveFolder);
+        if (!id) return sendError(res, 400, "validation_failed", "Paste the link of a Drive folder");
+        const refresh = vault && google && drive ? await openToken(orgId, projectId, "drive") : undefined;
+        if (!refresh) return sendError(res, 409, "not_connected", "Google Drive is not connected to this project");
+        try {
+          folder = await drive!.folder(await google!.accessToken(refresh), id);
+        } catch (error) {
+          if (!(error instanceof GoogleError)) throw error;
+          return sendError(res, 502, "google_failed", error.message);
         }
       }
-    } else {
-      const allowedKeys = info.scopeFields.map((f) => f.key);
-      const unknown = Object.keys(input.scope).filter((key) => !allowedKeys.includes(key));
-      if (unknown.length) return sendError(res, 400, "validation_failed", `This service has no limit called ${unknown.join(", ")}`);
     }
     const result = await withOrg(db, orgId, async (tx) => {
       const [employee] = await tx.select({ id: aiEmployees.id }).from(aiEmployees).where(and(eq(aiEmployees.id, employeeId), eq(aiEmployees.projectId, projectId), eq(aiEmployees.organizationId, orgId)));
@@ -97,13 +93,11 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?
       const [connection] = await tx.select({ status: integrations.status }).from(integrations)
         .where(and(eq(integrations.projectId, projectId), eq(integrations.provider, provider as Provider), eq(integrations.organizationId, orgId)));
       if (!connection) return "not_connected" as const;
-      if (isGoogleService(provider)) {
-        const [existing] = await tx.select({ scope: grants.scope }).from(grants).where(and(eq(grants.employeeId, employeeId), eq(grants.provider, provider), eq(grants.organizationId, orgId)));
-        scope = { ...(existing?.scope ?? {}), ...scope };
-        if (folder === null) { delete scope.driveFolderId; delete scope.driveFolderName; }
-        else if (folder) { scope.driveFolderId = folder.id; scope.driveFolderName = folder.name; }
-        if (scope.gmailQuery === "") delete scope.gmailQuery;
-      }
+      const [existing] = await tx.select({ scope: grants.scope }).from(grants).where(and(eq(grants.employeeId, employeeId), eq(grants.provider, provider), eq(grants.organizationId, orgId)));
+      scope = { ...(existing?.scope ?? {}), ...scope };
+      if (folder === null) { delete scope.driveFolderId; delete scope.driveFolderName; }
+      else if (folder) { scope.driveFolderId = folder.id; scope.driveFolderName = folder.name; }
+      if (scope.gmailQuery === "") delete scope.gmailQuery;
       const values = { level: input.level, scope };
       await tx.insert(grants).values({ employeeId, provider: provider as Provider, organizationId: orgId, projectId, ...values })
         .onConflictDoUpdate({ target: [grants.employeeId, grants.provider], set: values });

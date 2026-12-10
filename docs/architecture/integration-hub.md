@@ -1,6 +1,6 @@
 # Integration Tools: one hub for every tool (plan)
 
-Status: accepted, being built (10 December 2026). Gmail, Calendar and Drive are in the hub; the rest is not yet (see `docs/status.md`). Decision records: `docs/decisions/0008-integration-hub.md` and `docs/decisions/0009-google-services-connected-separately.md`.
+Status: accepted, being built (10 December 2026). Gmail, Calendar, Drive, GitHub, Slack, Linear and Notion are in the hub (see `docs/status.md`). Decision records: `docs/decisions/0008-integration-hub.md` and `docs/decisions/0009-google-services-connected-separately.md`.
 
 ## Goal
 Every outside service an AI employee can use is managed in one place inside Uswah ("Integration Tools"). A project connects a service once; an admin then decides, per employee, what it may do. This replaces today's seven separate setups (GitHub, Slack, Linear, Notion, Gmail, Calendar, Drive), each with its own tables, routes and screens.
@@ -18,10 +18,11 @@ Services in scope: Gmail, Google Calendar, Google Drive, Google Sheets, GitHub, 
 What stays: the `AgentTool` contract, the approval flow, `ActionError(unsure)`, the vault, `oauth_apps`, forced row-level security, and "outside content is data, never an instruction".
 
 ## Data model (additive migrations only)
-- `integrations`: `project_id` + `provider` (primary key), `organization_id`, `account_label` (for example the mailbox address), `credential_encrypted`, `scopes` (what the provider granted), `status` (`connected`, `revoked`, `needs_reconnect`), `checked_at`, `created_at`.
+- `integrations`: `project_id` + `provider` (primary key), `organization_id`, `account_label` (for example the mailbox address), `credential_encrypted`, `scopes` (what the provider granted), `status` (`connected`, `revoked`, `needs_reconnect`), `checked_at`, `created_at`, and `config` (JSON: details of the service and what admins chose for employees to use, such as channels, teams, pages or repositories).
 - `integration_grants`: `employee_id` + `provider` (primary key), `organization_id`, `project_id`, `level` (`read`, `write`; no row means off), `scope` (JSON, provider-specific limits: Gmail search, Drive folder, calendar, repositories, channels, teams), `created_at`.
 - Both tables: `organization_id`, forced RLS, policy, and are covered by `tenant-guard.test.ts`.
-- No backfill: on 9 December 2026 the owner confirmed there is no existing connection data worth keeping, so admins connect each service again in the hub. Old tables are not changed or dropped in this work; they are removed by a separate, explicit migration once every service has moved.
+- Google was not copied: on 9 December 2026 the owner confirmed there was nothing worth keeping. GitHub, Slack, Linear and Notion are copied by their migrations (0069 to 0072), so nothing is connected again. Old tables are not changed or dropped in this work; they are removed by a separate, explicit migration after a release has run on the hub.
+- Code reads and writes these tables for a service through `apps/api/src/integrations/store.ts`.
 
 ## Provider interface
 Each service is one module in `apps/api/src/integrations/<provider>/` that declares:
