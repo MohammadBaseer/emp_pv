@@ -51,6 +51,13 @@ beforeAll(async () => {
       VALUES ('${project}', '${org}', 'Acme', 'Uswah', 'sealed-notion');
     INSERT INTO notion_items (project_id, organization_id, item_id, kind, title) VALUES ('${project}', '${org}', 'page-1', 'page', 'Handbook');
     INSERT INTO notion_access (employee_id, organization_id, project_id, level) VALUES ('${reader}', '${org}', '${project}', 'read');
+
+    INSERT INTO github_connections (project_id, organization_id, repo, accounts)
+      VALUES ('${project}', '${org}', 'acme/web', '[{"installationId":7,"login":"acme","avatarUrl":"","repositoryIds":[1]}]');
+    INSERT INTO github_repositories (project_id, organization_id, repository_id, installation_id, full_name, private, default_branch, branch)
+      VALUES ('${project}', '${org}', 1, 7, 'acme/web', true, 'main', 'develop');
+    INSERT INTO github_access (employee_id, organization_id, project_id, level, repo) VALUES
+      ('${reader}', '${org}', '${project}', 'read', NULL), ('${writer}', '${org}', '${project}', 'code', 'acme/web');
   `);
 
   // A server's migrations run as the owner of the tables, which row-level security also applies to.
@@ -103,6 +110,21 @@ describe("moving connections into the hub", () => {
       config: { botName: "Uswah", items: [{ id: "page-1", kind: "page", title: "Handbook" }] },
     }]);
     expect(await grants("notion")).toEqual([{ name: "Reader", level: "read", scope: {} }]);
+  });
+
+  it("keeps GitHub's repositories and branches, and who may read, write or change code", async () => {
+    expect(await connection("github")).toEqual([{
+      account_label: "acme", credential_encrypted: "", status: "connected",
+      config: {
+        repo: "acme/web",
+        accounts: [{ installationId: 7, login: "acme", avatarUrl: "", repositoryIds: [1] }],
+        repositories: [{ repositoryId: 1, installationId: 7, fullName: "acme/web", private: true, description: null, defaultBranch: "main", branch: "develop" }],
+      },
+    }]);
+    expect(await grants("github")).toEqual([
+      { name: "Reader", level: "read", scope: {} },
+      { name: "Writer", level: "write", scope: { code: true, repo: "acme/web" } },
+    ]);
   });
 
   it("forces row-level security again on every table it copied between", async () => {

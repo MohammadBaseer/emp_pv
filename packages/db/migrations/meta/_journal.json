@@ -505,6 +505,13 @@
       "when": 1796870747017,
       "tag": "0071_hub_notion",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796870815500,
+      "tag": "0072_hub_github",
+      "breakpoints": true
     }
   ]
 }

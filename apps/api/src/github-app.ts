@@ -6,12 +6,12 @@ import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
-import { GitHubError, type GitHub } from "./github.js";
+import { GitHubError, githubStore, type GitHub, type GitHubAccount as Account, type GitHubRepository } from "./github.js";
 import type { AppProvider } from "./github-setup.js";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 
-const { githubAccess: access, githubConnections: connections, githubRepositories: repositories, memberships, projects } = schema;
+const { memberships, projects } = schema;
 
 export interface GitHubAppConfig {
   appId: string;
@@ -28,7 +28,6 @@ interface Repo {
   default_branch: string; html_url: string; has_issues: boolean;
 }
 interface Installation { id: number; account: { login: string; avatar_url: string } }
-type Account = NonNullable<typeof connections.$inferSelect["accounts"]>[number];
 
 const PAGES = 10; // Up to 1,000 entries per list.
 
@@ -150,11 +149,9 @@ const isId = (value: unknown): value is string => z.uuid().safeParse(value).succ
 export function githubAppRoutes(db: Db, appProvider: AppProvider, state: ReturnType<typeof createState> | undefined, urls: { callback: string; web: string }) {
   const router = Router();
   const path = "/orgs/:orgId/projects/:projectId/github";
-  const own = (orgId: string, projectId: string) => and(eq(connections.projectId, projectId), eq(connections.organizationId, orgId));
   const hasProject = async (orgId: string, projectId: string) =>
     isId(projectId) && (await withOrg(db, orgId, (tx) => tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId))))).length > 0;
-  const connection = async (orgId: string, projectId: string) =>
-    (await withOrg(db, orgId, (tx) => tx.select().from(connections).where(own(orgId, projectId))))[0];
+  const connection = (orgId: string, projectId: string) => withOrg(db, orgId, (tx) => githubStore.connection(tx, orgId, projectId));
   const notConfigured = "GitHub is not set up on this server";
   /** GitHub's refusals are shown to the admin; anything else is a bug. */
   const refused = (error: unknown) => {
@@ -201,9 +198,8 @@ export function githubAppRoutes(db: Db, appProvider: AppProvider, state: ReturnT
     // Signed in, but the app is not installed anywhere this person can see.
     if (!accounts.length) return res.redirect(app.installUrl(signed));
 
-    const values = { accounts, status: "connected", lastSyncedAt: new Date() };
-    await withOrg(db, from.orgId, (tx) => tx.insert(connections).values({ projectId: from.projectId, organizationId: from.orgId, ...values })
-      .onConflictDoUpdate({ target: connections.projectId, set: values }));
+    await withOrg(db, from.orgId, (tx) => githubStore.save(tx, from.orgId, from.projectId,
+      { accountLabel: accounts.map((a) => a.login).join(", "), credential: "", config: { accounts } }));
     back(from.projectId, "connected");
   });
 
@@ -214,7 +210,7 @@ export function githubAppRoutes(db: Db, appProvider: AppProvider, state: ReturnT
     const app = await appProvider();
     if (!app || !row) return sendError(res, 409, "conflict", "Connect GitHub first");
     try {
-      res.json({ data: await app.repositories(row.accounts) });
+      res.json({ data: await app.repositories(row.config.accounts ?? []) });
     } catch (error) {
       sendError(res, 502, "github_failed", refused(error));
     }
@@ -230,9 +226,9 @@ export function githubAppRoutes(db: Db, appProvider: AppProvider, state: ReturnT
     const app = await appProvider();
     if (!app || !row) return sendError(res, 409, "conflict", "Connect GitHub first");
 
-    const chosen: (typeof repositories.$inferInsert)[] = [];
+    const chosen: GitHubRepository[] = [];
     try {
-      const available = await app.repositories(row.accounts);
+      const available = await app.repositories(row.config.accounts ?? []);
       for (const { id, branch } of input.repositories) {
         const repo = available.find((r) => r.id === id);
         if (!repo) return sendError(res, 400, "validation_failed", "That repository is not available to this connection");
@@ -242,7 +238,7 @@ export function githubAppRoutes(db: Db, appProvider: AppProvider, state: ReturnT
           return sendError(res, 400, "validation_failed", `${repo.fullName} has no branch ${wanted}`);
         }
         chosen.push({
-          projectId, organizationId: orgId, repositoryId: repo.id, installationId: repo.installationId, fullName: repo.fullName,
+          repositoryId: repo.id, installationId: repo.installationId, fullName: repo.fullName,
           private: repo.private, description: repo.description, defaultBranch: repo.defaultBranch, branch: wanted,
         });
       }
@@ -251,16 +247,13 @@ export function githubAppRoutes(db: Db, appProvider: AppProvider, state: ReturnT
     }
 
     const names = chosen.map((c) => c.fullName);
+    const main = row.config.repo && names.includes(row.config.repo) ? row.config.repo : names[0];
     await withOrg(db, orgId, async (tx) => {
-      await tx.delete(repositories).where(and(eq(repositories.projectId, projectId), eq(repositories.organizationId, orgId)));
-      await tx.insert(repositories).values(chosen);
       // An employee set to a repository that is no longer selected loses access rather than moving to another one.
-      const allowed = await tx.select().from(access).where(and(eq(access.projectId, projectId), eq(access.organizationId, orgId)));
-      for (const a of allowed) {
-        if (a.repo && !names.includes(a.repo)) await tx.delete(access).where(and(eq(access.employeeId, a.employeeId), eq(access.organizationId, orgId)));
+      for (const a of await githubStore.access(tx, orgId, projectId)) {
+        if (typeof a.scope.repo === "string" && !names.includes(a.scope.repo)) await githubStore.revoke(tx, orgId, a.employeeId);
       }
-      const main = row.repo && names.includes(row.repo) ? row.repo : names[0];
-      await tx.update(connections).set({ repo: main, status: "connected", lastSyncedAt: new Date() }).where(own(orgId, projectId));
+      await githubStore.update(tx, orgId, projectId, { config: { repo: main, repositories: chosen }, status: "connected", checkedAt: new Date() });
     });
     res.json({ repositories: names });
   });
@@ -272,7 +265,7 @@ export function githubAppRoutes(db: Db, appProvider: AppProvider, state: ReturnT
     const app = await appProvider();
     if (!app || !row) return sendError(res, 409, "conflict", "Connect GitHub first");
     try {
-      const repo = (await app.repositories(row.accounts)).find((r) => String(r.id) === repositoryId);
+      const repo = (await app.repositories(row.config.accounts ?? [])).find((r) => String(r.id) === repositoryId);
       if (!repo) return sendError(res, 404, "not_found", "Repository not found");
       res.json({ data: await app.branches(repo.installationId, repo.fullName), defaultBranch: repo.defaultBranch });
     } catch (error) {
