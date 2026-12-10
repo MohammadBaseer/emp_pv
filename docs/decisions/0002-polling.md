@@ -1,6 +1,6 @@
 # Polling instead of Socket.IO
 
-Status: accepted.
+Status: accepted. See also 0007 on real-time updates.
 
 ## Context
 The design documents mention Socket.IO.
