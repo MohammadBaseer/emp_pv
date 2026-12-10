@@ -78,7 +78,7 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
 
 interface Subtask { title: string; description?: string; assigneeEmployeeId?: string; assigneeName?: string }
 interface Note { content: string; type: MemoryType }
-interface Proposal { automatic?: boolean; facebook?: { page: string; message: string }; instagram?: { account: string; imageUrl: string; caption: string }; gitlab?: { project: string; title: string; description: string }; sheet?: NonNullable<Approval["sheet"]>; calendar?: { title: string; start: string; end: string; description: string; location: string }; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string }; linear?: { team: string; title: string; description: string }; notion?: { parent: string; title: string; text: string }; email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string } }
+interface Proposal { automatic?: boolean; facebook?: { page: string; message: string }; instagram?: { account: string; imageUrl: string; caption: string }; gitlab?: { project: string; title: string; description: string }; sheet?: NonNullable<Approval["sheet"]>; calendar?: { title: string; start: string; end: string; description: string; location: string; account?: string }; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string }; linear?: { team: string; title: string; description: string }; notion?: { parent: string; title: string; text: string }; email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; from?: string } }
 /** The addresses of one list as one text for a field. Older drafts hold a single address as text. */
 const joined = (list: string | string[] | undefined) => (Array.isArray(list) ? list.join(", ") : list ?? "");
 interface ApiApproval {
@@ -107,8 +107,8 @@ async function fetchApprovals(orgId: string, projectId: string): Promise<Approva
       slack: slack && { channel: slack.channel },
       linear: linear && { team: linear.team, title: linear.title },
       notion: notion && { parent: notion.parent, title: notion.title },
-      email: email && { to: joined(email.to), cc: joined(email.cc), bcc: joined(email.bcc), subject: email.subject },
-      calendar: calendar && { title: calendar.title, start: calendar.start, end: calendar.end, location: calendar.location },
+      email: email && { to: joined(email.to), cc: joined(email.cc), bcc: joined(email.bcc), subject: email.subject, from: email.from },
+      calendar: calendar && { title: calendar.title, start: calendar.start, end: calendar.end, location: calendar.location, account: calendar.account },
       sheet,
       gitlab: gitlab && { project: gitlab.project, title: gitlab.title },
       facebook: facebook && { page: facebook.page },

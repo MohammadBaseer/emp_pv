@@ -14,7 +14,7 @@ const ISSUES_PER_TEAM = 15;
 const MAX_TEAMS_READ = 5;
 
 const issueText = z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE), description: z.string().trim().max(MAX_DESCRIPTION) });
-type Issue = { team: string; title: string; description: string };
+type Issue = { team: string; title: string; description: string; teamId?: string };
 
 const conflict = (message: string): Refusal => ({ status: 409, code: "conflict", message });
 
@@ -76,20 +76,22 @@ export function linearTool({ db, linear, vault }: { db: Db; linear: Linear; vaul
       return team && title ? { team, title, description } : undefined;
     },
     // Only an allowed team can be proposed; the model is told otherwise and may try again.
-    async prepare(value, settings) {
+    async prepare(value, settings, { orgId, employeeId }) {
       const keys = settings.teams.split(",");
-      return keys.includes(value.team)
-        ? { value }
-        : { problem: `The team "${value.team}" is not allowed. Use one of: ${keys.join(", ")}.` };
+      if (!keys.includes(value.team)) return { problem: `The team "${value.team}" is not allowed. Use one of: ${keys.join(", ")}.` };
+      const linked = await withOrg(db, orgId, (tx) => employeeLinear(tx, orgId, employeeId));
+      return { value: { ...value, teamId: linked?.teams.find((t) => t.key === value.team)?.id } };
     },
     request: (issue) => ({ summary: `Create a Linear issue in ${issue.team}: ${issue.title}`, payload: { linear: issue } }),
     edited: (payload, edit) => ({ linear: { ...payload.linear!, ...(edit as z.infer<typeof issueText>) } }),
     async approve(tx, { approval, payload }) {
-      const { team, title, description } = payload.linear!;
+      const { team, title, description, teamId } = payload.linear!;
       // Access may have been switched off or the team removed since the draft was written.
       const linked = await employeeLinear(tx, approval.organizationId, approval.employeeId);
       const target = linked?.teams.find((t) => t.key === team);
       if (!linked || !target || linked.level !== "write") return conflict(`This employee can no longer create issues in ${team}. Allow it again, or reject this request`);
+      // Another workspace may have a team with the same key.
+      if (teamId && target.id !== teamId) return conflict(`${team} is not the team this was written for any more. Reject this request and ask again`);
       const key = vault ? await linearKey(tx, vault, approval.organizationId, linked.projectId) : undefined;
       if (!key) return conflict("Linear is not connected any more. Connect it again, or reject this request");
       return {

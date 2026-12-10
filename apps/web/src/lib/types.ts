@@ -178,9 +178,9 @@ export interface Approval {
   /** Set on requests to create a Notion page; `payload` is then its text. */
   notion?: { parent: string; title: string };
   /** Set on requests to send an email; `payload` is then its body. */
-  email?: { to: string; cc: string; bcc: string; subject: string };
+  email?: { to: string; cc: string; bcc: string; subject: string; from?: string };
   /** Set on requests to add a calendar event; `payload` is then its description. */
-  calendar?: { title: string; start: string; end: string; location: string };
+  calendar?: { title: string; start: string; end: string; location: string; account?: string };
   /** Set on requests to change a spreadsheet. `before` holds what an update would replace. */
   sheet?: { spreadsheetTitle: string; action: "append" | "update"; tab: string; cell: string; rows: string[][]; before?: string[][] };
   /** False when this person's role may not decide. */

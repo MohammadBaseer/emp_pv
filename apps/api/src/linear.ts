@@ -273,6 +273,8 @@ export function linearRoutes(db: Db, vault: Vault | undefined, linear: Linear, s
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     await withOrg(db, orgId, async (tx) => {
       await store.remove(tx, orgId, projectId);
+      // The copy from before Integration Tools holds the secret too.
+      await tx.delete(schema.linearConnections).where(and(eq(schema.linearConnections.projectId, projectId), eq(schema.linearConnections.organizationId, orgId)));
       await recordInOrg(tx, orgId, res.locals.user, { action: "linear.disconnected", targetType: "project", targetId: projectId });
     });
     res.status(204).end();

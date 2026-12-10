@@ -117,7 +117,9 @@ export function createSlack(fetcher: typeof fetch = fetch, getApp?: () => Promis
     },
     /** Posts a message and returns a link to it. */
     async post(token: string, channel: string, text: string) {
-      const sent = await call<{ ts: string; channel: string }>(token, "chat.postMessage", { json: { channel, text, unfurl_links: false, unfurl_media: false } });
+      // Slack reads "<...>" as a hidden link or a notification to everyone, so what was approved is sent as it was shown.
+      const plain = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const sent = await call<{ ts: string; channel: string }>(token, "chat.postMessage", { json: { channel, text: plain, unfurl_links: false, unfurl_media: false } });
       // The message is already posted; a missing link must not look like a failure.
       const link = await call<{ permalink?: string }>(token, "chat.getPermalink", { channel: sent.channel, message_ts: sent.ts }).catch(() => undefined);
       return link?.permalink ?? "https://slack.com/app_redirect?channel=" + encodeURIComponent(sent.channel);
@@ -285,6 +287,8 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack, stat
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     await withOrg(db, orgId, async (tx) => {
       await store.remove(tx, orgId, projectId);
+      // The copy from before Integration Tools holds the secret too.
+      await tx.delete(schema.slackConnections).where(and(eq(schema.slackConnections.projectId, projectId), eq(schema.slackConnections.organizationId, orgId)));
       await recordInOrg(tx, orgId, res.locals.user, { action: "slack.disconnected", targetType: "project", targetId: projectId });
     });
     res.status(204).end();

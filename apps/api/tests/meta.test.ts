@@ -167,5 +167,20 @@ describe("Facebook and Instagram for employees", () => {
     expect((await alice.delete(instagram)).status).toBe(204);
     expect((await alice.get(instagram)).body).toMatchObject({ connected: false, access: [] });
     expect((await alice.get(facebook)).body.connected).toBe(true);
+
+    // A fired employee's waiting request cannot be approved any more; it can still be rejected.
+    meta.revoked = false;
+    await give(facebook, "write");
+    generate.mockReset();
+    generate.mockImplementationOnce(say("propose_facebook_post", { message: "Last words" })).mockImplementation(done);
+    await run("One more post");
+    const [left] = await pending();
+    await alice.post(`${org}/employees/${employee.id}/fire`).expect(200);
+    const sent = posted().length;
+    const refused = await decide(left.id, { decision: "approve" });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toContain("fired");
+    expect(posted()).toHaveLength(sent);
+    expect((await decide(left.id, { decision: "reject" })).status).toBe(200);
   }, 120_000);
 });

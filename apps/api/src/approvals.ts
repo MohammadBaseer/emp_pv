@@ -10,7 +10,7 @@ import { parse, requireRole, type Db } from "./organizations.js";
 import type { ToolRegistry } from "./tools/registry.js";
 import { ActionError, type ExternalAction, type Tx } from "./tools/types.js";
 
-const { approvals, projects, taskComments, tasks } = schema;
+const { aiEmployees, approvals, projects, taskComments, tasks } = schema;
 
 const listQuery = z.object({ status: z.enum(schema.approvalStatus.enumValues).optional() });
 
@@ -75,6 +75,8 @@ export function approvalRoutes(db: Db, registry: ToolRegistry, timing: ApprovalT
       const [project] = await tx.select({ archivedAt: projects.archivedAt }).from(projects).where(eq(projects.id, approval.projectId));
       // Rejecting changes nothing, so it stays possible.
       if (approved && project?.archivedAt) return () => sendError(res, 409, "conflict", "This project is archived. Restore it first.");
+      const [employee] = await tx.select({ status: aiEmployees.status }).from(aiEmployees).where(and(eq(aiEmployees.id, approval.employeeId), eq(aiEmployees.organizationId, orgId)));
+      if (approved && employee?.status === "fired") return () => sendError(res, 409, "conflict", "This employee has been fired. Reject this request");
       const tool = registry.get(approval.action);
       if (!tool) return () => sendError(res, 409, "conflict", "This kind of request is no longer supported");
       if (registry.all.some((other) => other.edit && other.edit.field !== tool.edit?.field && body[other.edit.field] !== undefined)) {

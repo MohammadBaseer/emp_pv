@@ -1,6 +1,7 @@
 // A small client for Google's sign-in and its APIs, shared by Calendar and Drive (Gmail keeps its own, older one).
 // The app's id and secret come from the admin page (oauth-apps.ts); an employee's own refresh token is the only thing
 // kept, encrypted, and short-lived access tokens are made when needed.
+import { cappedText } from "./capped-text.js";
 import type { AppLookup } from "./oauth-apps.js";
 import { ActionError } from "./tools/types.js";
 
@@ -91,7 +92,7 @@ export function createGoogle(getApp: AppLookup | undefined, fetcher: typeof fetc
       if (res.status === 403) throw new GoogleError("Google did not allow reading that file", false, "forbidden");
       if (res.status === 404) throw new GoogleError("Google cannot find that file", false, "not_found");
       if (!res.ok) throw new GoogleError(`Google refused the request (${res.status})`, res.status >= 500);
-      return (await res.text()).slice(0, limit);
+      return cappedText(res, limit);
     },
     /** A file's bytes, for a kind of file that is not text (Word, PDF). More than `maxBytes` is refused, however it is announced. */
     async bytes(url: string, accessToken: string, maxBytes: number): Promise<Buffer> {
