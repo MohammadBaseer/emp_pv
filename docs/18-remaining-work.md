@@ -5,6 +5,20 @@ This list was made by reading every document in `docs/` and checking each item a
 Marks: ✅ done · 🟡 partly done · ❌ not done · ⏸ the owner decided to build it later.
 Priority follows the plan (`docs/13`, `15`, `16`, `17`): **P1** before the first customers (phases 9 and 10 and what is left of the MVP), **P2** version 1.0, **P3** version 1.1, **P4** version 1.2 and later.
 
+## Version 1.0, in progress (started 11 December 2026)
+
+Built one at a time, in this order. Each is updated here when it is done.
+
+| # | Item | State |
+|---|---|---|
+| 1 | Team calendar and feedback inbox saved on the server | ✅ 11 December 2026, not merged |
+| 2 | Sprints, labels and attachments on tasks | ❌ |
+| 3 | Daily and weekly reports | ❌ |
+| 4 | Shared team memory, and learning from corrections | ❌ |
+| 5 | Replying to email and comments, GitLab merge requests | ❌ |
+| 6 | Undoing what an employee did | ❌ |
+| 7 | Workflow builder | ❌ |
+
 ## 1. Security requirements (`docs/12`, SEC-1 to SEC-50)
 
 | ID | Requirement | State | Priority | What is missing |
@@ -88,7 +102,7 @@ Priority follows the plan (`docs/13`, `15`, `16`, `17`): **P1** before the first
 | Approvals | APR-1 (no risk level), APR-2, APR-3 (in app and email) ✅ · ACT-1 ✅ · ACT-3 ✅ | ACT-2 rollback ❌ P2 · approvals from Slack ❌ P2 |
 | Computers | | CPU-1 to 5 ❌ P3 |
 | Automation | WF-2 recurring tasks ✅ | WF-1 workflow builder, WF-3 run history, WF-4 error policies, WF-5 versions ❌ P2 |
-| Calendar, feedback | | CAL-1 team calendar ❌ P2 · FB-1 feedback inbox ❌ P2 (both pages exist but nothing is saved on the server) |
+| Calendar, feedback | CAL-1 team calendar ✅ (events, due dates, coming recurring tasks) · FB-1 feedback inbox ✅ (added by hand) | Google Calendar sync, feedback arriving by itself from a form or email, triage by an employee ❌ P2 |
 | Dashboard, notifications | DASH-1 ✅ · NOT-1 in app and approval email ✅ | notifications by Slack, per-channel settings ❌ P2 |
 
 ## 4. Pages that the sitemap lists (`docs/04`) and do not exist
@@ -98,7 +112,7 @@ Priority follows the plan (`docs/13`, `15`, `16`, `17`): **P1** before the first
 
 ## 5. Tables planned in `docs/09` that were never built
 
-Sprints, teams and project access, API keys, files and knowledge sources and document chunks (documents are kept as plain text), a step-by-step log of runs, workflows (four tables), computers and sessions, feedback items, calendar events, collaboration edges, per-organization budgets, notification preferences. Each is needed only for the feature next to it.
+Sprints, teams and project access, API keys, files and knowledge sources and document chunks (documents are kept as plain text), a step-by-step log of runs, workflows (four tables), computers and sessions, collaboration edges, per-organization budgets, notification preferences. Each is needed only for the feature next to it.
 
 ## 6. The AI employee itself (14 systems)
 

@@ -33,6 +33,8 @@ import { securityHeaders } from "./security-headers.js";
 import { createErrorReporter } from "./error-reporter.js";
 import { errorReportingRoutes } from "./error-reporting.js";
 import { refineRoutes } from "./refine.js";
+import { feedbackRoutes } from "./feedback.js";
+import { teamCalendarRoutes } from "./team-calendar.js";
 import { facebookTool, instagramTool } from "./tools/meta.js";
 import { notionTool } from "./tools/notion.js";
 import { createNotion, notionRoutes } from "./notion.js";
@@ -194,6 +196,8 @@ export function createApp({
     api.use(knowledgeRoutes(db, pageFetcher));
     api.use(jobDescriptionRoutes(db));
     api.use(refineRoutes(db, llm));
+    api.use(feedbackRoutes(db));
+    api.use(teamCalendarRoutes(db));
     api.use(taskRoutes(db));
     api.use(recurringRoutes(db));
     const github = createGitHub(githubFetch);

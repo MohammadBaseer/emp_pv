@@ -75,8 +75,8 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
     let retryIn: number | undefined;
     // Files handed to the model, recorded with the run.
     const seen = new Map<string, string>();
-    // True once the model was given content from outside Uswah, such as an issue or a file.
-    let outside = false;
+    // True once the model was given content from outside the team, such as an issue, a file or customer feedback.
+    let outside = !!run.input?.outside;
     // What the employee did, kept with the run so that people can see it.
     const steps = [...run.steps];
     const log = (kind: (typeof steps)[number]["kind"], detail: string, tool?: string) => {

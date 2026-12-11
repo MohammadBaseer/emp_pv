@@ -211,7 +211,7 @@ export interface Activity {
 
 export interface FeedbackItem {
   id: ID;
-  source: "form" | "slack" | "email";
+  source: "form" | "slack" | "email" | "other";
   author: string;
   body: string;
   sentiment: "positive" | "neutral" | "negative";
