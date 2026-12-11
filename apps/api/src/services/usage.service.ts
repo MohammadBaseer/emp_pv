@@ -1,4 +1,4 @@
-import { MODELS } from "../models.js";
+import { MODELS } from "../config/models.js";
 import { type Tx } from "../tools/types.js";
 import { countUsageSince, sumEmployeeUsageSince } from "../models/usage.model.js";
 
