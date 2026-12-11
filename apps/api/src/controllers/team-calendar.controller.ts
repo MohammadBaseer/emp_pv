@@ -70,7 +70,7 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
         scheduled.push({ ruleId: rule.id, title: rule.title, at: at.toISOString(), assigneeEmployeeId: rule.assigneeEmployeeId });
       }
     }
-    res.json({ events: found.events.map(({ googleEventId, ...event }) => ({ ...event, synced: !!googleEventId })), google: { connected: found.googleConnected, canUse: mayUseGoogle(res.locals.role), canSee: res.locals.role !== "viewer" }, scheduled: scheduled.sort((a, b) => a.at.localeCompare(b.at)) });
+    res.json({ events: found.events.map(({ googleEventId, ...event }) => ({ ...event, synced: !!googleEventId })), google: { connected: found.googleConnected, canUse: mayUseGoogle(res.locals.role), canSee: mayUseGoogle(res.locals.role) }, scheduled: scheduled.sort((a, b) => a.at.localeCompare(b.at)) });
   };
 
   // Read only: what is in the project's Google Calendar for the days on screen. Nothing is copied here. A failure of Google must not
@@ -89,6 +89,8 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
     });
     if (!found) return notFound(res, "Project");
     if (!found.refresh) return res.json({ connected: false, events: [] });
+    // The Google app can be removed after the project connected.
+    if (!(await google.configured())) return res.json({ connected: true, events: [], error: "Google Calendar could not be read right now" });
     try {
       // A day more on each side, because an event is read in the time zone it was made in.
       const asked = await calendar.between(await google.accessToken(found.refresh), new Date(Date.parse(`${input.from}T00:00:00Z`) - DAY_MS), new Date(Date.parse(`${input.to}T00:00:00Z`) + 2 * DAY_MS), GOOGLE_EVENTS);
@@ -103,7 +105,8 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
       res.json({ connected: true, events: shown.slice(0, MAX_SHOWN), more: asked.more || shown.length > MAX_SHOWN });
     } catch (error) {
       if (!(error instanceof GoogleError)) throw error;
-      res.json({ connected: true, events: [], error: error.message });
+      // Only a connection that Google no longer accepts says what to do; anything else is a fixed sentence, not Google's own words.
+      res.json({ connected: true, events: [], error: error.code === "invalid_grant" ? error.message : "Google Calendar could not be read right now" });
     }
   };
 

@@ -10,8 +10,9 @@ export function teamCalendarRoutes(db: Db, googleCalendar: CalendarGoogle, now: 
 
   const base = "/orgs/:orgId/projects/:projectId";
   router.get(`${base}/calendar`, requireRole(db, "viewer"), controller.getCalendar);
-  // What is in the project's Google Calendar, read only. Members and above: a connected calendar may hold private things.
-  router.get(`${base}/calendar/google`, requireRole(db, "member"), controller.getGoogleEvents);
+  // What is in the project's Google Calendar, read only. Admins and owners, who control the connection: the connected calendar is one
+  // person's, and holds things that were never meant for the whole team.
+  router.get(`${base}/calendar/google`, requireRole(db, "admin"), controller.getGoogleEvents);
   router.post(`${base}/calendar-events`, requireRole(db, "member"), controller.addEvent);
   router.delete("/orgs/:orgId/calendar-events/:eventId", requireRole(db, "member"), controller.deleteEvent);
 

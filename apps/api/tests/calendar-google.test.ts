@@ -212,10 +212,11 @@ describe("team calendar and Google Calendar", () => {
     expect(JSON.stringify(seenInGoogle)).not.toContain(google.refresh);
     // The request to Google asked only to read.
     expect(google.calls.filter((c) => c.method === "GET" && c.url.includes("/calendar/v3") && c.url.includes("timeMin")).length).toBeGreaterThan(0);
-    // A member sees it; a viewer and another organization do not; a bad range is refused.
-    expect((await carol.get(`${org}/projects/${project}/calendar/google?${range()}`)).status).toBe(200);
+    // Only an admin or owner sees it: a member and a viewer do not, and nor does another organization; a bad range is refused.
+    expect((await carol.get(`${org}/projects/${project}/calendar/google?${range()}`)).status).toBe(403);
     expect((await vera.get(`${org}/projects/${project}/calendar/google?${range()}`)).status).toBe(403);
     expect((await vera.get(`${org}/projects/${project}/calendar?${range()}`)).body.google).toMatchObject({ canSee: false });
+    expect((await carol.get(`${org}/projects/${project}/calendar?${range()}`)).body.google).toMatchObject({ canSee: false });
     expect((await eve.get(`${other}/projects/${project}/calendar/google?${range()}`)).status).toBe(404);
     expect((await eve.get(`${org}/projects/${project}/calendar/google?${range()}`)).status).toBe(404);
     expect((await alice.get(`${org}/projects/${project}/calendar/google?from=${day(0)}&to=${day(400)}`)).status).toBe(400);
@@ -223,7 +224,8 @@ describe("team calendar and Google Calendar", () => {
     // Google fails: the team calendar does not break; the page is told, and shows nothing from Google.
     google.listFails = true;
     expect((await inGoogle()).body).toMatchObject({ connected: true, events: [] });
-    expect(((await inGoogle()).body as { error: string }).error).toContain("Google had a problem");
+    // A fixed sentence, never Google's own words.
+    expect(((await inGoogle()).body as { error: string }).error).toBe("Google Calendar could not be read right now");
     expect((await view()).status).toBe(200);
     google.listFails = false;
     google.items = [];
