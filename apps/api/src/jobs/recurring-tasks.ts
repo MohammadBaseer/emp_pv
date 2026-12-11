@@ -2,7 +2,7 @@
 import { withOrg, withWorker } from "@uswah/db";
 import { add } from "../services/inbox.service.js";
 import { type Db } from "../utils/db.js";
-import { type createRunStarter } from "../runs.js";
+import { type createRunStarter } from "../services/runs.service.js";
 import { selectDueRules, lockDueRule, advanceRule, findProjectArchived, findEmployeeStatus, takeTaskNumber, lastBacklogPosition, insertRecurringTask, findProjectKey } from "../models/recurring.model.js";
 import { nextRun } from "../services/recurring.service.js";
 

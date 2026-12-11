@@ -13,7 +13,7 @@ import { createAuth } from "../src/config/auth.js";
 import type { Llm } from "../src/config/llm.js";
 import { createRecurringSweep } from "../src/jobs/recurring-tasks.js";
 import { nextRun } from "../src/services/recurring.service.js";
-import { createRunStarter } from "../src/runs.js";
+import { createRunStarter } from "../src/services/runs.service.js";
 import { createToolRegistry } from "../src/tools/registry.js";
 import { subtasksTool } from "../src/tools/subtasks.js";
 
