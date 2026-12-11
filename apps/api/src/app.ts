@@ -59,7 +59,7 @@ import { subtasksTool } from "./tools/subtasks.js";
 import { DEFAULT_DAILY_RUN_LIMIT, usageRoutes } from "./usage.js";
 import { modelRoutes } from "./models.js";
 import { employeeRoutes } from "./employees.js";
-import { memoryRoutes } from "./memories.js";
+import { memoryRoutes } from "./routes/memories.routes.js";
 import { checkOrigin, requireUser } from "./middleware/auth.js";
 import { sendError } from "./utils/http.js";
 import { jobDescriptionRoutes } from "./job-descriptions.js";
