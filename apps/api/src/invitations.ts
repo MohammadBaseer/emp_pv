@@ -10,7 +10,7 @@ import { sendError } from "./utils/http.js";
 import type { Mailer } from "./config/mailer.js";
 import { recordInOrg } from "./models/org-log.model.js";
 import { record, type Platform } from "./services/platform.service.js";
-import { like, paging } from "./platform-dashboard.js";
+import { like, paging } from "./utils/paging.js";
 import { isDuplicate, type Db } from "./utils/db.js";
 import { parse } from "./utils/validate.js";
 import { requireRole } from "./middleware/require-role.js";
