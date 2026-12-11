@@ -9,8 +9,22 @@ export function findProject(tx: Tx, orgId: string, projectId: string) {
   return tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
 }
 
+/** What a person sees of an event, and what is needed to show it. */
+const shown = { id: events.id, title: events.title, day: events.day, kind: events.kind, startsAt: events.startsAt, endsAt: events.endsAt, description: events.description, location: events.location, googleEventId: events.googleEventId };
+
+/** The values of an event that a person can set. */
+export interface EventValues {
+  title: string;
+  day: string;
+  kind: string;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  description: string | null;
+  location: string | null;
+}
+
 export function selectEvents(tx: Tx, orgId: string, projectId: string, from: string, to: string) {
-  return tx.select({ id: events.id, title: events.title, day: events.day, googleEventId: events.googleEventId }).from(events)
+  return tx.select(shown).from(events)
     .where(and(eq(events.projectId, projectId), eq(events.organizationId, orgId), gte(events.day, from), lte(events.day, to)))
     .orderBy(asc(events.day), asc(events.createdAt));
 }
@@ -27,9 +41,12 @@ export function countEvents(tx: Tx, orgId: string, projectId: string) {
   return tx.select({ total: count() }).from(events).where(and(eq(events.projectId, projectId), eq(events.organizationId, orgId)));
 }
 
-export function insertEvent(tx: Tx, orgId: string, projectId: string, input: { title: string; day: string }, userId: string) {
-  return tx.insert(events).values({ ...input, organizationId: orgId, projectId, createdByUserId: userId })
-    .returning({ id: events.id, title: events.title, day: events.day });
+export function insertEvent(tx: Tx, orgId: string, projectId: string, input: EventValues, userId: string) {
+  return tx.insert(events).values({ ...input, organizationId: orgId, projectId, createdByUserId: userId }).returning(shown);
+}
+
+export function updateEventValues(tx: Tx, orgId: string, eventId: string, values: EventValues) {
+  return tx.update(events).set(values).where(and(eq(events.id, eventId), eq(events.organizationId, orgId))).returning(shown);
 }
 
 /** The Google ids of the events made from here, so that they are not shown a second time as Google's own. */
@@ -39,7 +56,7 @@ export function selectGoogleEventIds(tx: Tx, orgId: string, projectId: string) {
 }
 
 export function findEvent(tx: Tx, orgId: string, eventId: string) {
-  return tx.select({ id: events.id, projectId: events.projectId, googleEventId: events.googleEventId }).from(events)
+  return tx.select({ ...shown, projectId: events.projectId }).from(events)
     .where(and(eq(events.id, eventId), eq(events.organizationId, orgId)));
 }
 

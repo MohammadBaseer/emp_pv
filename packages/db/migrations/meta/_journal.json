@@ -547,6 +547,13 @@
       "when": 1797022689854,
       "tag": "0077_calendar_google_event",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797028511053,
+      "tag": "0078_calendar_event_details",
+      "breakpoints": true
     }
   ]
 }

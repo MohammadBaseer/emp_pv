@@ -88,7 +88,7 @@ describe("feedback and calendar", () => {
     await alice.post(events).send({ title: "Far away", day: day(200) }).expect(201);
     await alice.post(`${org}/projects/${project}/recurring-tasks`).send({ title: "Weekly status", frequency: "weekly", weekday: 0, hour: 9, minute: 0 }).expect(201);
     const seen = (await view(vera)).body;
-    expect(seen.events).toEqual([{ id: release.id, title: "Release", day: day(3), synced: false }]);
+    expect(seen.events).toEqual([{ id: release.id, title: "Release", day: day(3), kind: "event", startsAt: null, endsAt: null, description: null, location: null, synced: false }]);
     expect(seen.google).toEqual({ connected: false, canUse: false, canSee: false });
     expect(seen.scheduled.length).toBeGreaterThanOrEqual(2);
     expect(seen.scheduled.every((s: { title: string; at: string }) => s.title === "Weekly status" && new Date(s.at).getUTCDay() === 1)).toBe(true);

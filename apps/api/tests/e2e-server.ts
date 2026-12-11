@@ -162,6 +162,7 @@ const app = createApp({
     }
     if (url.pathname === "/revoke") return answer({});
     if (url.host === "openidconnect.googleapis.com") return answer({ email: "ops@acme.test" });
+    if (url.pathname.startsWith("/calendar/v3/calendars/primary/events/") && init?.method === "PATCH") return answer({ id: url.pathname.split("/").pop() });
     if (url.pathname === "/calendar/v3/calendars/primary/events") {
       if (init?.method === "POST") return answer({ id: "e1", htmlLink: "https://www.google.com/calendar/event?eid=e2e" });
       // An all-day event today, so that the team calendar page has something from Google to show.

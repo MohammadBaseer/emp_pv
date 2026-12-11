@@ -35,8 +35,19 @@ export const feedbackInbox = {
   },
 };
 
+export const EVENT_KINDS = ["meeting", "event", "call", "task", "deadline", "reminder"] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+/** An event of the team, as it is kept here. A timed event has both `startsAt` and `endsAt` (ISO date-times); an all-day one has neither. */
+export interface TeamEvent {
+  id: string; title: string; day: string; kind: EventKind;
+  startsAt: string | null; endsAt: string | null; description: string | null; location: string | null; synced?: boolean;
+}
+/** What a person fills in for an event. `start` and `end` are ISO date-times, both or neither. */
+export interface EventInput {
+  title: string; day: string; kind: EventKind; start: string | null; end: string | null; description: string; location: string; google?: boolean;
+}
 export interface CalendarData {
-  events: { id: string; title: string; day: string; synced?: boolean }[];
+  events: TeamEvent[];
   /** Google Calendar for this project: connected on Integration Tools, and whether the viewer may use it (admin or owner). */
   google?: { connected: boolean; canUse: boolean; canSee: boolean };
   scheduled: { ruleId: string; title: string; at: string; assigneeEmployeeId: string | null }[];
@@ -44,7 +55,7 @@ export interface CalendarData {
 /** What is in the project's Google Calendar for the days on screen: read only, one entry for each day an event touches. */
 export interface GoogleEvents {
   connected: boolean;
-  events: { id: string; title: string; day: string }[];
+  events: { id: string; title: string; day: string; start?: string | null; end?: string | null }[];
   more?: boolean;
   /** Google could not be read; the team calendar goes on without these events. */
   error?: string;
@@ -59,9 +70,13 @@ export const teamCalendar = {
     return project && api<CalendarData>(`/orgs/${project.orgId}/projects/${project.projectId}/calendar?from=${from}&to=${to}`);
   },
   /** `google`: also make it in the project's Google Calendar. The answer says whether that worked. */
-  async add(title: string, day: string, google = false) {
+  async add(input: EventInput) {
     const { orgId, projectId } = currentProject()!;
-    return api<{ synced: boolean; googleError?: string }>(`/orgs/${orgId}/projects/${projectId}/calendar-events`, "POST", google ? { title, day, google } : { title, day });
+    return api<{ synced: boolean; googleError?: string }>(`/orgs/${orgId}/projects/${projectId}/calendar-events`, "POST", input);
+  },
+  /** Changes an event. An event that is in Google Calendar is changed there too; the answer may say that Google refused. */
+  async update(id: string, input: EventInput) {
+    return api<{ synced: boolean; googleError?: string }>(`/orgs/${currentProject()!.orgId}/calendar-events/${id}`, "PUT", input);
   },
   /** `keepInGoogle`: delete it here only. The answer may carry a notice, when the event stays in Google Calendar. */
   async remove(id: string, keepInGoogle = false) {

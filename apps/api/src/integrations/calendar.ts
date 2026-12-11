@@ -24,6 +24,30 @@ interface Item {
   end?: { dateTime?: string; date?: string };
 }
 
+/** What the team calendar keeps of an event, as Google needs it. */
+export interface TeamEvent {
+  title: string;
+  /** The day, YYYY-MM-DD. */
+  day: string;
+  /** Both, as ISO date-times, for a timed event; neither for an all-day one. */
+  start: string | null;
+  end: string | null;
+  description: string | null;
+  location: string | null;
+}
+
+/** Null clears what the other kind of event would have, so that a change from all-day to timed (or back) is complete. */
+function teamEventBody(event: TeamEvent) {
+  const next = new Date(Date.parse(`${event.day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return {
+    summary: event.title,
+    description: event.description ?? "",
+    location: event.location ?? "",
+    start: event.start && event.end ? { dateTime: event.start, date: null } : { date: event.day, dateTime: null },
+    end: event.start && event.end ? { dateTime: event.end, date: null } : { date: next, dateTime: null },
+  };
+}
+
 export function createCalendar(google: Google) {
   const base = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
   return {
@@ -68,16 +92,26 @@ export function createCalendar(google: Google) {
       }));
       return made.htmlLink ?? "https://calendar.google.com/calendar";
     },
-    /** Creates an all-day event on the primary calendar (a plain day, as the team calendar has), without inviting anyone. */
-    async createAllDay(accessToken: string, event: { id: string; title: string; day: string }) {
-      const next = new Date(Date.parse(`${event.day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    /**
+     * Creates an event of the team calendar on the primary calendar, without inviting anyone: an all-day event (a plain day) or,
+     * with `start` and `end`, a timed one. The id is ours (letters a to v and digits), so that the event is known even if the
+     * answer never arrives.
+     */
+    async createTeamEvent(accessToken: string, event: { id: string } & TeamEvent) {
       const made = await google.call<{ id: string }>(`${base}?sendUpdates=none`, google.authed(accessToken, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        // The id is ours (letters a to v and digits), so that the event is known even if the answer never arrives.
-        body: JSON.stringify({ id: event.id, summary: event.title, start: { date: event.day }, end: { date: next } }),
+        body: JSON.stringify({ id: event.id, ...teamEventBody(event) }),
       }));
       return made.id;
+    },
+    /** Changes an event made by createTeamEvent. Everything is sent, so a timed event can become all-day and the other way round. */
+    async updateTeamEvent(accessToken: string, eventId: string, event: TeamEvent) {
+      await google.call(`${base}/${encodeURIComponent(eventId)}?sendUpdates=none`, google.authed(accessToken, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(teamEventBody(event)),
+      }));
     },
     /** Removes an event made by createAllDay. An event that is already gone counts as removed. */
     async remove(accessToken: string, eventId: string) {

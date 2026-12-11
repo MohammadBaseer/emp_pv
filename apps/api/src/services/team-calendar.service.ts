@@ -23,3 +23,24 @@ export function googleEventDays(start: string, end: string, from: string, to: st
   for (let day = first < from ? from : first; day <= last && day <= to && days.length < most; day = shift(day, 1)) days.push(day);
   return days;
 }
+
+/** What an event is, for its colour and the filter on the page. */
+export const EVENT_KINDS = ["meeting", "event", "call", "task", "deadline", "reminder"] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+
+const MAX_HOURS = 24 * 7;
+
+/**
+ * A reason an event's times are not allowed, or null. A timed event has both a start and an end, the end after the start and not
+ * more than a week later; the day it is kept under is the day where the person is, so it is within a day of the start.
+ */
+export function eventTimesProblem(day: string, start: string | null, end: string | null): string | null {
+  if (!start && !end) return null;
+  if (!start || !end) return "A timed event needs both a start and an end";
+  const from = Date.parse(start);
+  const until = Date.parse(end);
+  if (!(until > from)) return "The event must end after it starts";
+  if (until - from > MAX_HOURS * 3_600_000) return "The event is too long";
+  if (Math.abs(Date.parse(`${day}T00:00:00Z`) - Date.parse(`${start.slice(0, 10)}T00:00:00Z`)) > 86_400_000) return "The start is not on the event's day";
+  return null;
+}

@@ -726,13 +726,31 @@ test("a real workspace is created and its employees are saved in the database", 
   // What is only in Google Calendar is shown too, read only (the pretend Google lists one all-day event for today).
   await expect(page.getByTitle("In Google Calendar: Planning day")).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete event Planning day" })).toHaveCount(0);
-  await page.getByLabel("Event title").fill("Launch day");
-  await page.getByLabel("Event day").fill(localDay);
-  await page.getByLabel("Also add to Google Calendar").check();
-  await page.getByRole("button", { name: "Add event" }).click();
+  await page.getByRole("button", { name: "New Event", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Meeting" }).click();
+  const newEvent = page.getByRole("dialog", { name: "New event" });
+  await newEvent.getByLabel("Event title").fill("Launch day");
+  await newEvent.getByLabel("Event day").fill(localDay);
+  await newEvent.getByLabel("All day").uncheck();
+  await newEvent.getByLabel("Starts").fill("14:00");
+  await newEvent.getByLabel("Ends").fill("15:30");
+  await newEvent.getByLabel("Place").fill("Room 2");
+  await newEvent.getByLabel("Notes").fill("Bring the plan");
+  await newEvent.getByLabel("Also add to Google Calendar").check();
+  await newEvent.getByRole("button", { name: "Add event" }).click();
   await expect(page.getByText("Event added, and made in Google Calendar")).toBeVisible();
   await expect(page.getByLabel("Also in Google Calendar")).toBeVisible();
-  await page.getByRole("button", { name: "Delete event Launch day" }).click();
+  // It shows its time, opens with its details, and can be changed (the change goes to Google too).
+  await expect(page.getByRole("button", { name: /Launch day/ })).toContainText("14:00");
+  await page.getByRole("button", { name: /Launch day/ }).click();
+  const editEvent = page.getByRole("dialog", { name: "Edit event" });
+  await expect(editEvent.getByLabel("Place")).toHaveValue("Room 2");
+  await expect(editEvent.getByLabel("Category")).toHaveValue("meeting");
+  await editEvent.getByLabel("Event title").fill("Launch day moved");
+  await editEvent.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Event saved")).toBeVisible();
+  await page.getByRole("button", { name: /Launch day moved/ }).click();
+  await page.getByRole("dialog", { name: "Edit event" }).getByRole("button", { name: "Delete event" }).click();
   await expect(page.getByText("Event deleted")).toBeVisible();
   await expect(page.getByLabel("Also in Google Calendar")).toHaveCount(0);
 
@@ -839,13 +857,26 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.goto(`${base}/calendar`);
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  await page.getByLabel("Event title").fill("Beta release");
-  await page.getByLabel("Event day").fill(today);
-  await page.getByRole("button", { name: "Add event" }).click();
-  await expect(page.getByRole("button", { name: "Delete event Beta release" })).toBeVisible();
+  await page.getByRole("button", { name: "New Event", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Event", exact: true }).click();
+  const betaForm = page.getByRole("dialog", { name: "New event" });
+  await betaForm.getByLabel("Event title").fill("Beta release");
+  await betaForm.getByLabel("Event day").fill(today);
+  await betaForm.getByRole("button", { name: "Add event" }).click();
+  await expect(page.getByRole("button", { name: /Beta release/ })).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: "Delete event Beta release" }).click();
-  await expect(page.getByRole("button", { name: "Delete event Beta release" })).toHaveCount(0);
+  await page.getByRole("button", { name: /Beta release/ }).click();
+  await page.getByRole("dialog", { name: "Edit event" }).getByRole("button", { name: "Delete event" }).click();
+  await expect(page.getByRole("button", { name: /Beta release/ })).toHaveCount(0);
+  // The other views show it too, and the page filters by category.
+  await page.getByRole("tab", { name: "Agenda" }).click();
+  await expect(page.getByLabel("Agenda")).toBeVisible();
+  await page.getByRole("tab", { name: "Week" }).click();
+  await expect(page.getByRole("grid", { name: "Week view" })).toBeVisible();
+  await page.getByRole("tab", { name: "Month" }).click();
+  await page.getByRole("button", { name: "Deadline", exact: true }).click();
+  await expect(page.getByTitle("In Google Calendar: Planning day")).toHaveCount(0);
+  await page.getByRole("button", { name: "All", exact: true }).click();
 
   // A sprint is made; a task gets labels, the sprint and a file, and the board filters by them.
   await page.goto(`${base}/kanban`);

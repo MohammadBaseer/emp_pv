@@ -14,6 +14,7 @@ export function teamCalendarRoutes(db: Db, googleCalendar: CalendarGoogle, now: 
   // person's, and holds things that were never meant for the whole team.
   router.get(`${base}/calendar/google`, requireRole(db, "admin"), controller.getGoogleEvents);
   router.post(`${base}/calendar-events`, requireRole(db, "member"), controller.addEvent);
+  router.put("/orgs/:orgId/calendar-events/:eventId", requireRole(db, "member"), controller.updateEvent);
   router.delete("/orgs/:orgId/calendar-events/:eventId", requireRole(db, "member"), controller.deleteEvent);
 
   return router;
