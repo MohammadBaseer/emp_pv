@@ -74,6 +74,7 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 ## Sprints, labels and files on tasks (11 December 2026)
 - Sprints (name, first and last day) are made on the Kanban page; a task can be planned into one, carry labels, and the board filters by both. The page header names the sprint that is running today.
 - A task can have up to 10 files of 5 MB, kept in the database and only ever sent back as downloads. The assigned employee reads text, PDF and Word files (at most 30,000 characters together), as information rather than instructions, and such a run counts as having outside content.
+- Fixed after a security review, before merging: a crafted Word file could stall the server (the text is now read in one pass); an organization can store 500 MB of files; each file's start and end are marked in the prompt; the title and description of a subtask no longer count as the team's own words.
 - Migration 0076 adds `sprints`, `task_attachments` (both with row-level security) and `tasks.sprint_id`.
 
 ## Team calendar and feedback inbox (11 December 2026)

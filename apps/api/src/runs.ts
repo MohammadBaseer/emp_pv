@@ -124,9 +124,11 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
       // What people wrote for this run. A tool may rely on it; it never includes what a model or a web page produced,
       // so comments written by employees are left out.
       // A task made from feedback has an outsider's words as its title and description, so those do not count either.
+      // Nor do a subtask's: an employee wrote them (only employees make subtasks), perhaps from something it read.
       const [fromFeedback] = await tx.select({ id: feedbackItems.id }).from(feedbackItems)
         .where(and(eq(feedbackItems.taskId, taskId), eq(feedbackItems.organizationId, orgId))).limit(1);
-      const byPeople = [...(fromFeedback ? [] : [task.title, task.descriptionMd]), ...comments.filter((c) => !c.authorEmployeeId).map((c) => c.bodyMd)].join("\n");
+      const notOurs = !!fromFeedback || !!task.parentTaskId;
+      const byPeople = [...(notOurs ? [] : [task.title, task.descriptionMd]), ...comments.filter((c) => !c.authorEmployeeId).map((c) => c.bodyMd)].join("\n");
       const trusted = [byPeople, job.contentMd, ...notes.given.map((n) => n.content), ...picked.map((d) => d.text)].join("\n");
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {
@@ -140,7 +142,7 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
         ...(given.titles.length ? { documents: given.titles } : {}),
         ...(notes.left ? { notes: { given: notes.given.length, total: allNotes.length } } : {}),
         ...(search.used ? { meaning: true } : {}),
-        ...(fromFeedback ? { outside: true } : {}),
+        ...(notOurs ? { outside: true } : {}),
         model: project?.model ?? llm.model,
         system: [
           `You are ${employee.name}, ${employee.title}. Follow your job description.`,

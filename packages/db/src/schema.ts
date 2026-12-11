@@ -421,7 +421,7 @@ export const taskRuns = pgTable(
     model: text("model").notNull(),
     // What the model is asked, saved so that an interrupted run can be repeated exactly.
     /** `tools`: what was offered, with each tool's settings. `githubRepo` is only on runs queued before that. */
-    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; /** Part of the task was written outside the team, such as customer feedback. */
+    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; /** Part of the task was not written by the team: customer feedback, or a subtask an employee wrote. */
     outside?: boolean; reads?: { path: string; chars: number }[]; documents?: string[]; attachments?: string[]; notes?: { given: number; total: number }; meaning?: boolean }>(),
     resultMd: text("result_md"),
     error: text("error"),

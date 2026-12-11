@@ -85,6 +85,14 @@ describe("Word documents", () => {
     await expect(docxText(Buffer.from("not a zip at all"), 100)).rejects.toThrow("not a valid Word document");
     await expect(docxText(zip([["other.xml", "<a/>"]]), 100)).rejects.toThrow("not a valid Word document");
   });
+  it("reads a file made to be slow without holding up the server", async () => {
+    // Each of these took the earlier version many seconds at this size, and hours at the largest.
+    const started = Date.now();
+    for (const body of ["<".repeat(400_000) + ">x", `a${" ".repeat(400_000)}a`, "<w:instrText".repeat(40_000)]) {
+      await docxText(zip([["word/document.xml", body]]), 1000);
+    }
+    expect(Date.now() - started).toBeLessThan(3_000);
+  });
   it("reads a very long document from its start instead of refusing it", async () => {
     // About 30 MB of text once unpacked, as in a book: only the beginning is unpacked.
     const book = Array.from({ length: 400 }, (_, i) => paragraph(`Chapter ${i}. ${"word ".repeat(15_000)}`)).join("");
