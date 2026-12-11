@@ -6,9 +6,10 @@ import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { cases } from "./evals/cases.js";
 import type { EvalRunner, Result } from "./evals/harness.js";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import type { Llm } from "./config/llm.js";
-import { parse, type Db } from "./organizations.js";
+import { parse } from "./utils/validate.js";
+import { type Db } from "./utils/db.js";
 import { record, type Platform, type PlatformRole } from "./platform.js";
 
 const { evalRuns } = schema;

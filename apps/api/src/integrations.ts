@@ -8,12 +8,14 @@ import { z } from "zod";
 import { folderIdFrom, type Drive } from "./integrations/drive.js";
 import { spreadsheetIdFrom, type Sheets } from "./integrations/sheets.js";
 import { GoogleError, type Google } from "./integrations/google-api.js";
-import type { Vault } from "./github.js";
-import type { createState } from "./github-app.js";
-import { sendError } from "./http.js";
+import type { Vault } from "./utils/vault.js";
+import type { createState } from "./utils/state.js";
+import { sendError } from "./utils/http.js";
 import { GOOGLE_NAMES, GOOGLE_SCOPES, GOOGLE_SERVICES, isGoogleService, sealedFor, type GoogleService } from "./models/google-connections.model.js";
 import { allowedCapabilities, catalog, providerInfo, type Provider } from "./integrations/catalog.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 import { recordInOrg } from "./models/org-log.model.js";
 
 const { aiEmployees, integrationGrants: grants, integrations, memberships, organizations, projects } = schema;

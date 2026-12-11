@@ -5,9 +5,11 @@ import { and, desc, eq } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { DEFAULT_APPROVAL_TIMING, expiresAt, type ApprovalTiming } from "./config/approval-timing.js";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import { newRecipientFinder } from "./services/new-recipients.service.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 import type { ToolRegistry } from "./tools/registry.js";
 import { ActionError, type ExternalAction, type Tx } from "./tools/types.js";
 

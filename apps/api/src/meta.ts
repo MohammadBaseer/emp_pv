@@ -5,10 +5,12 @@ import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
-import type { Vault } from "./github.js";
-import { sendError } from "./http.js";
+import type { Vault } from "./utils/vault.js";
+import { sendError } from "./utils/http.js";
 import { hubStore } from "./models/hub-store.model.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 import { recordInOrg } from "./models/org-log.model.js";
 import { ActionError, type Tx } from "./tools/types.js";
 

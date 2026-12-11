@@ -6,8 +6,10 @@ import { and, asc, count, eq, isNotNull, sum } from "drizzle-orm";
 import express, { Router, type Response } from "express";
 import { z } from "zod";
 import { docxText, pdfText } from "./utils/document-text.js";
-import { sendError } from "./http.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { sendError } from "./utils/http.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 import type { Tx } from "./tools/types.js";
 
 const { taskAttachments: files, tasks } = schema;

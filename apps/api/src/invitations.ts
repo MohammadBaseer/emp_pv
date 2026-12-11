@@ -6,12 +6,14 @@ import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import type { Auth } from "./config/auth.js";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import type { Mailer } from "./config/mailer.js";
 import { recordInOrg } from "./models/org-log.model.js";
 import { record, type Platform } from "./platform.js";
 import { like, paging } from "./platform-dashboard.js";
-import { isDuplicate, parse, requireRole, type Db } from "./organizations.js";
+import { isDuplicate, type Db } from "./utils/db.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
 
 const { invitations, memberships, organizations, platformInvitations: signups, users } = schema;
 type Tx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];

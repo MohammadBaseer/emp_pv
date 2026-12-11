@@ -1,77 +1,34 @@
 import { randomUUID } from "node:crypto";
-import { schema, withOrg, withUser } from "@uswah/db";
+import { schema, withOrg } from "@uswah/db";
 import { and, asc, eq, sql, inArray } from "drizzle-orm";
-import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { Router, type RequestHandler, type Response } from "express";
+import { Router } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import { recordInOrg } from "./models/org-log.model.js";
-
-export type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
+import type { Db } from "./utils/db.js";
+import { isDuplicate } from "./utils/db.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
 
 const { memberships, organizations, projects, taskRuns, tasks, runJobs } = schema;
-const ROLES = ["viewer", "member", "admin", "owner"] as const;
-type Role = (typeof ROLES)[number];
 
 const newOrg = z.object({
   name: z.string().trim().min(1).max(100),
   slug: z.string().trim().toLowerCase().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(50),
 });
+
 const newProject = z.object({
   name: z.string().trim().min(1).max(100),
   key: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{1,9}$/),
 });
 
 const killSwitch = z.strictObject({ paused: z.boolean() });
+
 /** The project brief is shared context every employee of the project reads. */
 export const BRIEF_MAX_CHARS = 20_000;
+
 const projectChange = z.strictObject({ name: z.string().trim().min(1).max(100).optional(), archived: z.boolean().optional(), brief: z.string().max(BRIEF_MAX_CHARS).optional() })
   .refine((change) => change.name !== undefined || change.archived !== undefined || change.brief !== undefined, "Nothing to change");
-
-export const isDuplicate = (error: unknown) => (error as { cause?: { code?: string } })?.cause?.code === "23505";
-
-export function listMemberships(db: Db, userId: string) {
-  return withUser(db, userId, (tx) =>
-    tx
-      .select({ id: organizations.id, name: organizations.name, slug: organizations.slug, role: memberships.role, status: organizations.status })
-      .from(memberships)
-      .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
-      .where(eq(memberships.userId, userId))
-      .orderBy(asc(organizations.name)),
-  );
-}
-
-/** Requires at least `minimum` role in :orgId. Non-members get 404, so IDs are not confirmed to them. */
-export function requireRole(db: Db, minimum: Role): RequestHandler<{ orgId: string }> {
-  return async (req, res, next) => {
-    const orgId = z.uuid().safeParse(req.params.orgId);
-    if (!orgId.success) return sendError(res, 404, "not_found", "Organization not found");
-    const [membership] = await withOrg(db, orgId.data, (tx) =>
-      tx
-        .select({ role: memberships.role, status: organizations.status })
-        .from(memberships)
-        .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
-        .where(and(eq(memberships.organizationId, orgId.data), eq(memberships.userId, res.locals.user.id))),
-    );
-    if (!membership) return sendError(res, 404, "not_found", "Organization not found");
-    if (ROLES.indexOf(membership.role) < ROLES.indexOf(minimum)) {
-      return sendError(res, 403, "forbidden", `Requires the ${minimum} role`);
-    }
-    // A suspended organization can be read, not changed.
-    if (membership.status !== "active" && !["GET", "HEAD"].includes(req.method)) {
-      return sendError(res, 403, "organization_suspended", "This organization is suspended. Nothing can be changed until it is reactivated.");
-    }
-    res.locals.role = membership.role;
-    next();
-  };
-}
-
-export function parse<T>(res: Response, shape: z.ZodType<T>, body: unknown): T | null {
-  const result = shape.safeParse(body);
-  if (result.success) return result.data;
-  sendError(res, 400, "validation_failed", "Invalid request", result.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
-  return null;
-}
 
 export function organizationRoutes(db: Db) {
   const router = Router();

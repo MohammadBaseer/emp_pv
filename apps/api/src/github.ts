@@ -1,23 +1,26 @@
 // A project's GitHub: an admin connects it once through the GitHub App (github-app.ts), picks repositories,
 // and decides which employees may read issues or also draft them. Nothing long-lived from GitHub is stored.
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import type { AppProvider } from "./github-setup.js";
 import { hubStore } from "./models/hub-store.model.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 import { ActionError, type Tx } from "./tools/types.js";
 
 const { aiEmployees, projects } = schema;
 
 /** An installation the connecting admin can reach, with the repository ids they can reach in it. */
 export type GitHubAccount = { installationId: number; login: string; avatarUrl: string; repositoryIds: number[] };
+
 export interface GitHubRepository {
   repositoryId: number; installationId: number; fullName: string; private: boolean; description: string | null; defaultBranch: string; branch: string;
 }
+
 /** What the hub keeps for GitHub. `repo` is the main repository. The app needs no stored credential per project. */
 export const githubStore = hubStore<{ repo: string | null; accounts: GitHubAccount[]; repositories: GitHubRepository[] }>("github");
 
@@ -37,35 +40,17 @@ export async function employeeRepo(tx: Tx, orgId: string, employeeId: string) {
   return selected && { repo: selected.fullName, branch: selected.branch, level, projectId: found.projectId, installationId: selected.installationId, repositoryId: selected.repositoryId };
 }
 
-/** Encrypts secrets with a key derived from the server secret; changing that secret means reconnecting. */
-export function createVault(secret: string) {
-  const key = Buffer.from(hkdfSync("sha256", secret, "", "crew:integration-tokens", 32));
-  return {
-    // The owner is authenticated too, so a stored secret cannot be moved to another place.
-    seal(text: string, owner: string) {
-      const iv = randomBytes(12);
-      const cipher = createCipheriv("aes-256-gcm", key, iv).setAAD(Buffer.from(owner));
-      const data = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
-      return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64");
-    },
-    open(sealed: string, owner: string) {
-      const raw = Buffer.from(sealed, "base64");
-      const decipher = createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12), { authTagLength: 16 }).setAAD(Buffer.from(owner));
-      decipher.setAuthTag(raw.subarray(12, 28));
-      return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8");
-    },
-  };
-}
-export type Vault = ReturnType<typeof createVault>;
-
 /** Files that usually hold secrets are never read or written. */
 const SECRET_FILE = /(^|\/)(\.env(?!\.(example|sample)$)[^/]*|[^/]*\.(pem|key|p12|pfx)|id_rsa|id_ed25519|\.npmrc)$/i;
+
 /** A plain path inside the repository that an employee may read. */
 export const readablePath = (path: string) =>
   path.length > 0 && path.length <= 300 && !path.includes("\\") && !SECRET_FILE.test(path) &&
   path.split("/").every((part) => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
+
 /** `.github` holds automation that runs with the repository's secrets, so it is never written. */
 export const writablePath = (path: string) => readablePath(path) && path.split("/")[0].toLowerCase() !== ".github";
+
 /** Longer files are refused, not cut: a cut copy could later replace the whole file. */
 export const MAX_FILE_CHARS = 60_000;
 
@@ -137,9 +122,11 @@ export function createGitHub(fetcher: typeof fetch = fetch) {
       (await request<{ html_url?: string }>(token, `/repos/${repo}/issues`, issue)).html_url ?? "",
   };
 }
+
 export type GitHub = ReturnType<typeof createGitHub>;
 
 const employeeAccess = z.strictObject({ level: z.enum(["none", "read", "write", "code"]), repo: z.string().max(200).nullable().optional() });
+
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
 
 export function githubRoutes(db: Db, appProvider: AppProvider) {

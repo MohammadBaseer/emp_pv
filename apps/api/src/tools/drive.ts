@@ -3,10 +3,10 @@
 import { withOrg } from "@uswah/db";
 import type { Drive, DriveFile } from "../integrations/drive.js";
 import { isReadable } from "../integrations/drive.js";
-import type { Vault } from "../github.js";
+import type { Vault } from "../utils/vault.js";
 import { GoogleError, type Google } from "../integrations/google-api.js";
 import { employeeGoogle, googleRefreshToken } from "../models/google-connections.model.js";
-import type { Db } from "../organizations.js";
+import type { Db } from "../utils/db.js";
 import type { AgentTool, Refusal } from "./types.js";
 
 const NAME = "drive_files";

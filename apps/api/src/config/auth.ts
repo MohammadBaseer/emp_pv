@@ -6,7 +6,7 @@ import { twoFactor } from "better-auth/plugins";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { eq } from "drizzle-orm";
 import type { Mailer } from "./mailer.js";
-import type { Db } from "../organizations.js";
+import type { Db } from "../utils/db.js";
 
 export interface AuthOptions {
   db: Parameters<typeof drizzleAdapter>[0];

@@ -3,7 +3,7 @@
 // would share one address. Sign-in and two-factor already have their own limits inside Better Auth.
 import type { RequestHandler } from "express";
 import { rateLimit, type RateLimitExceededEventHandler } from "express-rate-limit";
-import { sendError } from "../http.js";
+import { sendError } from "../utils/http.js";
 
 export interface RateLimitOptions {
   /** Requests per minute for any call. */

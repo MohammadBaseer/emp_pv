@@ -5,7 +5,7 @@ import { withOrg } from "@uswah/db";
 import { z } from "zod";
 import { employeeRepo, GitHubError, MAX_FILE_CHARS, readablePath, writablePath, type GitHub } from "../github.js";
 import type { AppProvider } from "../github-setup.js";
-import type { Db } from "../organizations.js";
+import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal, type Settings } from "./types.js";
 
 const NAME = "propose_pull_request";

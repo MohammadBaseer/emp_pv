@@ -4,9 +4,10 @@ import { and, count, eq, gte, sum } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import { MODELS } from "./models.js";
-import { requireRole, type Db } from "./organizations.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 
 const { projects, usageRecords } = schema;
 type Tx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];

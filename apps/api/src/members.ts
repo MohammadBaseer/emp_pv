@@ -3,9 +3,11 @@ import { schema, withOrg } from "@uswah/db";
 import { and, count, eq, isNull, or } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import { recordInOrg } from "./models/org-log.model.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 
 const { invitations, memberships, organizations, tasks, users } = schema;
 type Role = (typeof schema.orgRole.enumValues)[number];

@@ -3,8 +3,10 @@ import { and, asc, eq, inArray, ne, or } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { sendError } from "./utils/http.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 
 const { aiEmployees, jobDescriptions, projects, runJobs, taskRuns, tasks } = schema;
 const fireBody = z.strictObject({ reassignTo: z.uuid().nullable().optional() });

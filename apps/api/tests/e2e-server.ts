@@ -9,7 +9,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/config/auth.js";
 import { createAuthHolder } from "../src/config/auth-holder.js";
-import { createVault } from "../src/github.js";
+import { createVault } from "../src/utils/vault.js";
 import { GOOGLE_SCOPES } from "../src/integrations.js";
 import { createOAuthApps } from "../src/oauth-apps.js";
 import { seedUser } from "../src/config/seed.js";

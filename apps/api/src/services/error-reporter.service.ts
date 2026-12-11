@@ -4,8 +4,8 @@
 import { randomUUID } from "node:crypto";
 import { schema } from "@uswah/db";
 import { eq } from "drizzle-orm";
-import type { Vault } from "../github.js";
-import type { Db } from "../organizations.js";
+import type { Vault } from "../utils/vault.js";
+import type { Db } from "../utils/db.js";
 
 const { oauthApps: stored } = schema;
 export const sealedForSentry = "error-reporting:sentry";

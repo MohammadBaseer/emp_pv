@@ -9,7 +9,7 @@ import { schema } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { CALENDAR_SCOPES } from "../integrations/calendar.js";
 import { DRIVE_SCOPES } from "../integrations/drive.js";
-import type { Vault } from "../github.js";
+import type { Vault } from "../utils/vault.js";
 import { SHEETS_SCOPES } from "../integrations/sheets.js";
 import type { Tx } from "../tools/types.js";
 

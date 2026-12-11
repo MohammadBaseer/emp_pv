@@ -4,9 +4,10 @@ import { eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { parseDsn, sealedForSentry, type ErrorReporter } from "./services/error-reporter.service.js";
-import type { Vault } from "./github.js";
-import { sendError } from "./http.js";
-import { parse, type Db } from "./organizations.js";
+import type { Vault } from "./utils/vault.js";
+import { sendError } from "./utils/http.js";
+import { parse } from "./utils/validate.js";
+import { type Db } from "./utils/db.js";
 import { record, type Platform } from "./platform.js";
 
 const { oauthApps: stored } = schema;

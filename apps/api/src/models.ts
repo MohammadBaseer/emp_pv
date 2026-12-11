@@ -4,9 +4,11 @@ import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import { DEFAULT_GEMINI_MODEL, type Llm } from "./config/llm.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 
 const { projects } = schema;
 export const PRICES_AS_OF = "2026-12-03";

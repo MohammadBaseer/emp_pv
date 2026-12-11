@@ -2,10 +2,10 @@
 // admin set; with "send" it may also draft an email, which is sent only after an admin or owner approves it.
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
-import type { Vault } from "../github.js";
+import type { Vault } from "../utils/vault.js";
 import { GmailError, type Gmail } from "../integrations/gmail.js";
 import { employeeGmail, googleRefreshToken } from "../models/google-connections.model.js";
-import type { Db } from "../organizations.js";
+import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 
 const NAME = "propose_email";

@@ -4,8 +4,9 @@ import { schema, withOrg, withPlatformAdmin } from "@uswah/db";
 import { and, count, desc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { Router, type RequestHandler, type Response } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
-import { parse, type Db } from "./organizations.js";
+import { sendError } from "./utils/http.js";
+import { parse } from "./utils/validate.js";
+import { type Db } from "./utils/db.js";
 import { record, type Platform } from "./platform.js";
 
 const { memberships, organizations, runJobs, sessions, taskRuns, tasks, users } = schema;

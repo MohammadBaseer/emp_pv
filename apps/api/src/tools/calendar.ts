@@ -3,10 +3,10 @@
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
 import type { Calendar, CalendarEvent } from "../integrations/calendar.js";
-import type { Vault } from "../github.js";
+import type { Vault } from "../utils/vault.js";
 import { GoogleError, type Google } from "../integrations/google-api.js";
 import { employeeGoogle, googleRefreshToken } from "../models/google-connections.model.js";
-import type { Db } from "../organizations.js";
+import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 
 const NAME = "propose_calendar_event";

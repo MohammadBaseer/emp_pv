@@ -6,8 +6,10 @@ import { and, eq, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { Router } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { sendError } from "./utils/http.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 
 const { aiEmployees, approvals, projects, taskComments, taskRuns, tasks, users } = schema;
 

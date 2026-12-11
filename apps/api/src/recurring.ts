@@ -4,9 +4,11 @@ import { schema, withOrg, withWorker } from "@uswah/db";
 import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import { add } from "./inbox.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 import type { createRunStarter } from "./runs.js";
 
 const { aiEmployees, projects, recurringTasks, tasks } = schema;

@@ -1,15 +1,18 @@
 // Connecting through a GitHub App: an admin signs in and installs the app on github.com, then chooses
 // repositories and branches here. Nothing long-lived from GitHub is stored; short-lived installation
 // tokens are made on the server when needed.
-import { createHmac, createSign, hkdfSync, timingSafeEqual } from "node:crypto";
+import { createSign } from "node:crypto";
 import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { GitHubError, githubStore, type GitHub, type GitHubAccount as Account, type GitHubRepository } from "./github.js";
 import type { AppProvider } from "./github-setup.js";
-import { sendError } from "./http.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { sendError } from "./utils/http.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
+import { createState } from "./utils/state.js";
 
 const { memberships, projects } = schema;
 
@@ -27,6 +30,7 @@ interface Repo {
   id: number; full_name: string; name: string; owner: { login: string }; private: boolean; description: string | null;
   default_branch: string; html_url: string; has_issues: boolean;
 }
+
 interface Installation { id: number; account: { login: string; avatar_url: string } }
 
 const PAGES = 10; // Up to 1,000 entries per list.
@@ -114,36 +118,14 @@ export function createGitHubApp(config: GitHubAppConfig, github: GitHub, fetcher
     },
   };
 }
-export type GitHubApp = ReturnType<typeof createGitHubApp>;
 
-/** The `state` sent to GitHub and back: signed, short-lived, and tied to the person who started. */
-export function createState(secret: string) {
-  const key = Buffer.from(hkdfSync("sha256", secret, "", "crew:github-state", 32));
-  const sign = (body: string) => createHmac("sha256", key).update(body).digest();
-  // With a project: connecting it. Without: a platform admin creating the app (github-setup.ts).
-  const shape = z.object({ userId: z.string(), orgId: z.uuid().optional(), projectId: z.uuid().optional(), employeeId: z.uuid().optional(), service: z.enum(["gmail", "calendar", "drive", "sheets"]).optional(), expires: z.number() });
-  return {
-    make(data: { userId: string; orgId?: string; projectId?: string; employeeId?: string; service?: "gmail" | "calendar" | "drive" | "sheets" }) {
-      const body = Buffer.from(JSON.stringify({ ...data, expires: Date.now() + 15 * 60_000 })).toString("base64url");
-      return `${body}.${sign(body).toString("base64url")}`;
-    },
-    read(state: unknown) {
-      if (typeof state !== "string") return null;
-      const [body = "", signature = ""] = state.split(".");
-      const given = Buffer.from(signature, "base64url");
-      const expected = sign(body);
-      if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-      // Only text we signed ourselves reaches this point.
-      const data = shape.safeParse(JSON.parse(Buffer.from(body, "base64url").toString()));
-      return data.success && data.data.expires > Date.now() ? data.data : null;
-    },
-  };
-}
+export type GitHubApp = ReturnType<typeof createGitHubApp>;
 
 const selection = z.strictObject({
   repositories: z.array(z.strictObject({ id: z.number().int().positive(), branch: z.string().trim().min(1).max(250).optional() }))
     .min(1).max(50),
 });
+
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
 
 export function githubAppRoutes(db: Db, appProvider: AppProvider, state: ReturnType<typeof createState> | undefined, urls: { callback: string; web: string }) {

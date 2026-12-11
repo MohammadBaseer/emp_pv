@@ -4,10 +4,11 @@
 import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
-import type { Vault } from "./github.js";
-import type { createState } from "./github-app.js";
-import { sendError } from "./http.js";
-import { requireRole, type Db } from "./organizations.js";
+import type { Vault } from "./utils/vault.js";
+import type { createState } from "./utils/state.js";
+import { sendError } from "./utils/http.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 import { ActionError } from "./tools/types.js";
 
 const { memberships, organizations, projects } = schema;

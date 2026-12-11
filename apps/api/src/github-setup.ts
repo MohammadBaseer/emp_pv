@@ -5,10 +5,13 @@ import { randomBytes } from "node:crypto";
 import { schema } from "@uswah/db";
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { createGitHubApp, type createState, type GitHubApp, type GitHubAppConfig } from "./github-app.js";
-import type { GitHub, Vault } from "./github.js";
-import { sendError } from "./http.js";
-import { parse, type Db } from "./organizations.js";
+import { createGitHubApp, type GitHubApp, type GitHubAppConfig } from "./github-app.js";
+import { type createState } from "./utils/state.js";
+import type { GitHub } from "./github.js";
+import type { Vault } from "./utils/vault.js";
+import { sendError } from "./utils/http.js";
+import { parse } from "./utils/validate.js";
+import { type Db } from "./utils/db.js";
 import { record, type Platform } from "./platform.js";
 
 const { githubApp: stored } = schema;

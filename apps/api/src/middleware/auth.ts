@@ -1,10 +1,7 @@
 import { fromNodeHeaders } from "better-auth/node";
-import type { Request, RequestHandler, Response } from "express";
-import type { Auth } from "./config/auth.js";
-
-export function sendError(res: Response, status: number, code: string, message: string, details?: unknown) {
-  res.status(status).json({ error: { code, message, details, requestId: res.locals.requestId } });
-}
+import type { Request, RequestHandler } from "express";
+import type { Auth } from "../config/auth.js";
+import { sendError } from "../utils/http.js";
 
 /** Rejects requests without a session and puts the user in res.locals. */
 export function requireUser(auth: Auth): RequestHandler {

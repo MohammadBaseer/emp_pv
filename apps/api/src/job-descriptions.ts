@@ -3,8 +3,10 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { sendError } from "./utils/http.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 
 const { jobDescriptions, jobDescriptionVersions: versions, projects } = schema;
 type Version = typeof versions.$inferSelect;

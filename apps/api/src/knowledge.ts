@@ -3,9 +3,11 @@ import { schema, withOrg } from "@uswah/db";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import { searchDocuments } from "./services/knowledge-search.service.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 import type { Tx } from "./tools/types.js";
 import { PageError, type PageFetcher } from "./integrations/web-page.js";
 

@@ -2,9 +2,10 @@
 // GitLab projects an admin allowed; with "write" it may also draft an issue, created only after an admin or owner approves it.
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
-import { readablePath, type Vault } from "../github.js";
+import { readablePath } from "../github.js";
+import { type Vault } from "../utils/vault.js";
 import { employeeGitLab, gitlabToken, GitLabError, type GitLab } from "../gitlab.js";
-import type { Db } from "../organizations.js";
+import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 
 const NAME = "propose_gitlab_issue";

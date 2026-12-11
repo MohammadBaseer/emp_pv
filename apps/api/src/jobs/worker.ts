@@ -8,7 +8,7 @@ import { notifyApprovers, notifyBudget, notifyRunEnded } from "../inbox.js";
 import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "../config/approval-timing.js";
 import type { Llm } from "../config/llm.js";
 import { LlmError } from "../config/llm.js";
-import type { Db } from "../organizations.js";
+import type { Db } from "../utils/db.js";
 import { selfCheck } from "../services/self-check.service.js";
 import { QUESTION_TOOL } from "../tools/question.js";
 import type { ToolRegistry } from "../tools/registry.js";

@@ -5,14 +5,16 @@ import { schema, withOrg } from "@uswah/db";
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { sendError } from "./http.js";
+import { sendError } from "./utils/http.js";
 import type { Embedder } from "./config/embeddings.js";
 import { chooseKnowledge, describeKnowledge, PROMPT_BUDGET_CHARS } from "./services/knowledge-search.service.js";
 import { describeBrief } from "./services/brief.service.js";
 import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "./services/memory-search.service.js";
 import { createSearch } from "./services/semantic-index.service.js";
 import type { Llm } from "./config/llm.js";
-import { parse, requireRole, type Db } from "./organizations.js";
+import { parse } from "./utils/validate.js";
+import { requireRole } from "./middleware/require-role.js";
+import { type Db } from "./utils/db.js";
 import { MICRO_PER_CENT, runCost, runsToday, spentThisMonth } from "./usage.js";
 
 const { aiEmployees, chatMessages, jobDescriptionVersions: versions, knowledgeDocuments, memories, projects, usageRecords } = schema;
