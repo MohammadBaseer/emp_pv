@@ -28,6 +28,8 @@ const APPROVED = ["approved", "edited_approved"];
 
 /** What people decided, so that a later run builds on it and does not ask again. */
 function outcome(request: typeof schema.approvals.$inferSelect) {
+  const asked = (request.editedPayload ?? request.payload).question;
+  if (asked) return asked.answer ? `- You asked: "${asked.question}". The answer: ${asked.answer}` : `- You asked: "${asked.question}". Nobody answered it; carry on with what you can and say what you assumed`;
   const { issue, pull, memories: notes } = request.editedPayload ?? request.payload;
   const title = (issue ?? pull)?.title ?? notes?.map((n) => n.content).join("; ");
   const what = title ? `${request.summary} "${title}"` : request.summary;
@@ -118,8 +120,10 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
       const picked = chooseKnowledge(documents, asked, PROMPT_BUDGET_CHARS, await search.documents(documents));
       const given = describeKnowledge(picked);
       const notes = chooseNotes(allNotes, asked, NOTES_BUDGET_CHARS, await search.notes(allNotes));
-      // What people wrote for this run. A tool may rely on it; it never includes what a model or a web page produced.
-      const trusted = [asked, job.contentMd, ...notes.given.map((n) => n.content), ...picked.map((d) => d.text)].join("\n");
+      // What people wrote for this run. A tool may rely on it; it never includes what a model or a web page produced,
+      // so comments written by employees are left out.
+      const byPeople = [task.title, task.descriptionMd, ...comments.filter((c) => !c.authorEmployeeId).map((c) => c.bodyMd)].join("\n");
+      const trusted = [byPeople, job.contentMd, ...notes.given.map((n) => n.content), ...picked.map((d) => d.text)].join("\n");
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {
         const offer = await tool.offer(tx, { orgId, employeeId: employee.id }, trusted);
@@ -153,7 +157,7 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
           previous?.resultMd && `Your previous answer:\n${previous.resultMd}`,
           subtasks.length && `Subtasks that already exist:\n${subtasks.map((s) => `- ${s.title}`).join("\n")}`,
           decided.length && `Requests already decided for this task (do not ask for the same thing again):\n${decided.map(outcome).join("\n")}`,
-          options.continue && "Your request was approved. Carry on with what is left of the task. If nothing is left, say so.",
+          options.continue && "Your request was approved or your question was answered. Carry on with what is left of the task. If nothing is left, say so.",
           comments.length && `Comments from your team, oldest first:\n${comments.map((c) => `- ${c.bodyMd}`).join("\n")}`,
         ].filter(Boolean).join("\n\n"),
       };

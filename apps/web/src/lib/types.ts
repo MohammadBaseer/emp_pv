@@ -177,6 +177,10 @@ export interface Approval {
   instagram?: { account: string; imageUrl: string };
   /** Set on requests to create a Notion page; `payload` is then its text. */
   notion?: { parent: string; title: string };
+  /** Set on a question from an employee; a person answers it. */
+  question?: { question: string };
+  /** Addresses of a waiting email that the organization has never written to. */
+  newRecipients?: string[];
   /** Set on requests to send an email; `payload` is then its body. */
   email?: { to: string; cc: string; bcc: string; subject: string; from?: string };
   /** Set on requests to add a calendar event; `payload` is then its description. */

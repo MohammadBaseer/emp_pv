@@ -72,7 +72,7 @@ const embedder = apiKey && process.env.EMBEDDINGS !== "off" ? createGeminiEmbedd
 
 const rateLimits = { perMinute: Number(process.env.RATE_LIMIT_PER_MINUTE) || DEFAULT_RATE_LIMITS.perMinute, heavyPerMinute: Number(process.env.RATE_LIMIT_HEAVY_PER_MINUTE) || DEFAULT_RATE_LIMITS.heavyPerMinute };
 // Coolify's proxy sits in front, so the real address is the one it forwards.
-const app = createApp({ rateLimits, trustProxy: Number(process.env.TRUST_PROXY ?? 1), onGoogleAppChanged: holder.refresh, embedder, approvalTiming, evalRunner: runEvals, mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
+const app = createApp({ selfCheck: true, rateLimits, trustProxy: Number(process.env.TRUST_PROXY ?? 1), onGoogleAppChanged: holder.refresh, embedder, approvalTiming, evalRunner: runEvals, mailer, secret: process.env.BETTER_AUTH_SECRET, dailyRunLimit, llm: process.env.GEMINI_API_KEY ? createGemini({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }) : undefined, auth, db, allowedOrigins: [webOrigin, baseUrl], signupMode, platformAdminEmails, webOrigin });
 // Picks up runs that were waiting or interrupted when the API last stopped.
 app.locals.worker?.start();
 const server = app.listen(port, (error?: Error) => {

@@ -58,6 +58,7 @@ import { checkOrigin, requireUser, sendError } from "./http.js";
 import { jobDescriptionRoutes } from "./job-descriptions.js";
 import type { Mailer } from "./mailer.js";
 import { inboxRoutes } from "./inbox.js";
+import { questionTool } from "./tools/question.js";
 import { createRecurringSweep, recurringRoutes } from "./recurring.js";
 import { createRateLimits, type RateLimitOptions } from "./rate-limit.js";
 import { createPlatform, platformRoutes } from "./platform.js";
@@ -74,6 +75,8 @@ export interface AppOptions {
   db?: Db;
   /** Model behind agent runs; without it, starting a run is refused. */
   llm?: Llm;
+  /** Each answer is checked against the job description before a person sees it (one more model call per run). */
+  selfCheck?: boolean;
   /** Runs the evals started from /admin. Passed in, because it builds an app of its own. */
   evalRunner?: EvalRunner;
   /** Agent runs each organization may start per UTC day. */
@@ -132,7 +135,7 @@ export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, rateLimits, trustProxy, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, gitlabFetch, metaFetch, sentryFetch, notionFetch, oauthApps, googleFetch, onGoogleAppChanged, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
+  auth, db, rateLimits, trustProxy, llm, selfCheck, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, gitlabFetch, metaFetch, sentryFetch, notionFetch, oauthApps, googleFetch, onGoogleAppChanged, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
@@ -210,10 +213,10 @@ export function createApp({
     const drive = createDrive(google);
     const sheets = createSheets(google);
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
-    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), gitlabTool({ db, gitlab, vault }), facebookTool({ db, meta, vault }), instagramTool({ db, meta, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault }), sheetsTool({ db, google, sheets, vault })]);
+    const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), gitlabTool({ db, gitlab, vault }), facebookTool({ db, meta, vault }), instagramTool({ db, meta, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault }), sheetsTool({ db, google, sheets, vault }), questionTool]);
     // The server calls start() on this; without that it only works when woken by a new run.
     const startRun = llm && createRunStarter({ registry: tools, llm, dailyRunLimit, embedder });
-    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin }, schedule: createRecurringSweep(db, startRun, () => app.locals.worker?.wake()), onError: (error) => app.locals.reporter?.report(error, { where: "worker" }) });
+    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { selfCheck, retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin }, schedule: createRecurringSweep(db, startRun, () => app.locals.worker?.wake()), onError: (error) => app.locals.reporter?.report(error, { where: "worker" }) });
     app.locals.worker = worker;
     api.use(runRoutes(db, tools, llm, dailyRunLimit, worker, embedder));
     api.use(chatRoutes(db, llm, dailyRunLimit, embedder));

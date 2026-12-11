@@ -399,7 +399,15 @@ export const taskComments = pgTable(
 
 export const runStatus = pgEnum("run_status", ["running", "succeeded", "failed", "cancelled"]);
 
-// One attempt by an AI employee at a task. Steps, approvals and cost from docs/09 come with tools.
+/** One thing an employee did during a run. `tool` is the function's name; `detail` is short text for people. */
+export interface RunStep {
+  at: string;
+  kind: "context" | "lookup" | "request" | "refused" | "check";
+  tool?: string;
+  detail: string;
+}
+
+// One attempt by an AI employee at a task.
 export const taskRuns = pgTable(
   "task_runs",
   {
@@ -414,6 +422,8 @@ export const taskRuns = pgTable(
     input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; reads?: { path: string; chars: number }[]; documents?: string[]; notes?: { given: number; total: number }; meaning?: boolean }>(),
     resultMd: text("result_md"),
     error: text("error"),
+    /** What the employee did, oldest first, over every attempt. */
+    steps: jsonb("steps").$type<RunStep[]>().notNull().default([]),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
     startedBy: uuid("started_by").references(() => users.id, { onDelete: "set null" }),
@@ -430,6 +440,8 @@ export const approvalStatus = pgEnum("approval_status", ["pending", "approved", 
 type Proposal = {
   /** Saved without asking, because of the employee's autonomy level. */
   automatic?: boolean;
+  /** A question for the team. `answer` is added when a person answers it. */
+  question?: { question: string; answer?: string };
   subtasks?: { title: string; description?: string; assigneeEmployeeId?: string; assigneeName?: string }[];
   memories?: { content: string; type: "preference" | "fact" | "procedure" | "event" }[];
   issue?: { repo: string; title: string; body: string };
