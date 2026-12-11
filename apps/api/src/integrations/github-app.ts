@@ -1,6 +1,6 @@
 // The GitHub App client: signs in as the app and lists what a person can reach. Nothing long-lived is stored.
 import { createSign } from "node:crypto";
-import { GitHubError, type GitHub } from "../integrations/github.js";
+import { GitHubError, type GitHub } from "./github.js";
 import { type GitHubAccount as Account } from "../models/github.model.js";
 
 export interface GitHubAppConfig {

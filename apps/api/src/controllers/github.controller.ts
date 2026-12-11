@@ -4,7 +4,7 @@ import { withOrg } from "@uswah/db";
 import { type Request, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "../utils/http.js";
-import { type AppProvider } from "../github-setup.js";
+import { type AppProvider } from "../services/github-setup.service.js";
 import { parse } from "../utils/validate.js";
 import { type Db } from "../utils/db.js";
 import { GitHubError } from "../integrations/github.js";

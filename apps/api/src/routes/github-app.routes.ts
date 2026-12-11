@@ -1,6 +1,6 @@
 // Github app: addresses and who may call them.
 import { Router } from "express";
-import { type AppProvider } from "../github-setup.js";
+import { type AppProvider } from "../services/github-setup.service.js";
 import { requireRole } from "../middleware/require-role.js";
 import { type Db } from "../utils/db.js";
 import { createState } from "../utils/state.js";
