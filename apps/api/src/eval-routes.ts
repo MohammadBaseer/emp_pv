@@ -10,7 +10,7 @@ import { sendError } from "./utils/http.js";
 import type { Llm } from "./config/llm.js";
 import { parse } from "./utils/validate.js";
 import { type Db } from "./utils/db.js";
-import { record, type Platform, type PlatformRole } from "./platform.js";
+import { record, type Platform, type PlatformRole } from "./services/platform.service.js";
 
 const { evalRuns } = schema;
 

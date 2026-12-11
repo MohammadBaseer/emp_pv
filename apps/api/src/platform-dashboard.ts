@@ -7,7 +7,7 @@ import { z } from "zod";
 import { sendError } from "./utils/http.js";
 import { parse } from "./utils/validate.js";
 import { type Db } from "./utils/db.js";
-import type { Platform } from "./platform.js";
+import type { Platform } from "./services/platform.service.js";
 
 const { invitations, memberships, organizations, platformInvitations: signups, projects, users } = schema;
 

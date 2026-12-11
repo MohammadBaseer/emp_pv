@@ -10,7 +10,7 @@ import { sendError } from "./utils/http.js";
 import type { OAuthApp } from "./oauth.js";
 import { parse } from "./utils/validate.js";
 import { type Db } from "./utils/db.js";
-import { record, type Platform } from "./platform.js";
+import { record, type Platform } from "./services/platform.service.js";
 
 const { oauthApps: stored } = schema;
 
