@@ -8,7 +8,7 @@ import { parse } from "./utils/validate.js";
 import { requireRole } from "./middleware/require-role.js";
 import { type Db } from "./utils/db.js";
 import type { ToolRegistry } from "./tools/registry.js";
-import { MICRO_PER_CENT, spentThisMonth, startOfMonth } from "./usage.js";
+import { MICRO_PER_CENT, spentThisMonth, startOfMonth } from "./services/usage.service.js";
 
 const { aiEmployees, approvals, inboxItems, memberships, projects, taskRuns, tasks, users } = schema;
 

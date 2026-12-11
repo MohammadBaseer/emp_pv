@@ -13,7 +13,7 @@ import { selfCheck } from "../services/self-check.service.js";
 import { QUESTION_TOOL } from "../tools/question.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import type { AgentTool, Settings } from "../tools/types.js";
-import { runCost } from "../usage.js";
+import { runCost } from "../services/usage.service.js";
 
 const { aiEmployees, approvals, organizations, runJobs, taskComments, taskRuns, tasks, usageRecords } = schema;
 

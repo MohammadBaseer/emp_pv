@@ -7,7 +7,7 @@ import { recordInOrg } from "./models/org-log.model.js";
 import { parse } from "./utils/validate.js";
 import { requireRole } from "./middleware/require-role.js";
 import { type Db } from "./utils/db.js";
-import { MICRO_PER_CENT, runsToday, startOfMonth } from "./usage.js";
+import { MICRO_PER_CENT, runsToday, startOfMonth } from "./services/usage.service.js";
 
 const { aiEmployees, approvals, auditLog, memberships, organizations, projects, tasks, usageRecords } = schema;
 

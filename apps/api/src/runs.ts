@@ -16,7 +16,7 @@ import { describeBrief } from "./services/brief.service.js";
 import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "./services/memory-search.service.js";
 import { createSearch } from "./services/semantic-index.service.js";
 import type { ToolRegistry } from "./tools/registry.js";
-import { MICRO_PER_CENT, runsToday, spentThisMonth } from "./usage.js";
+import { MICRO_PER_CENT, runsToday, spentThisMonth } from "./services/usage.service.js";
 import type { Worker } from "./jobs/worker.js";
 
 const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJobs, taskComments, taskRuns, tasks, usageRecords, memories, knowledgeDocuments, feedbackItems } = schema;

@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/config/auth.js";
 import { createGemini, LlmError, type Llm } from "../src/config/llm.js";
-import { runCost } from "../src/usage.js";
+import { runCost } from "../src/services/usage.service.js";
 
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);

@@ -15,7 +15,7 @@ import type { Llm } from "./config/llm.js";
 import { parse } from "./utils/validate.js";
 import { requireRole } from "./middleware/require-role.js";
 import { type Db } from "./utils/db.js";
-import { MICRO_PER_CENT, runCost, runsToday, spentThisMonth } from "./usage.js";
+import { MICRO_PER_CENT, runCost, runsToday, spentThisMonth } from "./services/usage.service.js";
 
 const { aiEmployees, chatMessages, jobDescriptionVersions: versions, knowledgeDocuments, memories, projects, usageRecords } = schema;
 
