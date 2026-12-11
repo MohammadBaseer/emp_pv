@@ -5,7 +5,7 @@ import { z } from "zod";
 import { sendError } from "../utils/http.js";
 import { parse } from "../utils/validate.js";
 import { type Db } from "../utils/db.js";
-import { nextRun } from "../recurring.js";
+import { nextRun } from "../services/recurring.service.js";
 import { findProject, selectEvents, selectActiveRules, lockProject, countEvents, insertEvent, deleteEventById } from "../models/team-calendar.model.js";
 
 const MAX_EVENTS = 1_000;
