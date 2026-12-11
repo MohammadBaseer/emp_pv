@@ -6,6 +6,7 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import { DEFAULT_APPROVAL_TIMING, expiresAt, type ApprovalTiming } from "./approval-timing.js";
 import { sendError } from "./http.js";
+import { newRecipientFinder } from "./new-recipients.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import type { ToolRegistry } from "./tools/registry.js";
 import { ActionError, type ExternalAction, type Tx } from "./tools/types.js";
@@ -46,9 +47,11 @@ export function approvalRoutes(db: Db, registry: ToolRegistry, timing: ApprovalT
           const rows = await tx.select().from(approvals)
             .where(and(eq(approvals.organizationId, orgId), eq(approvals.projectId, projectId), query.status ? eq(approvals.status, query.status) : undefined))
             .orderBy(desc(approvals.createdAt)).limit(100);
+          const waitingEmail = rows.some((row) => row.status === "pending" && row.payload.email);
+          const newIn = waitingEmail ? await newRecipientFinder(tx, orgId) : undefined;
           // Everyone in the project sees a request; `canDecide` says whether this person may answer it.
           return rows.map((row) => ({
-            ...row, canDecide: registry.mayDecide(row.action, res.locals.role),
+            ...row, newRecipients: row.status === "pending" ? newIn?.(row) ?? [] : [], canDecide: registry.mayDecide(row.action, res.locals.role),
             // Only while it waits; null when requests never expire.
             expiresAt: row.status === "pending" ? expiresAt(row.createdAt, timing) : null,
           }));

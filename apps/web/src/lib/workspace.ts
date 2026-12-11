@@ -79,13 +79,14 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
 
 interface Subtask { title: string; description?: string; assigneeEmployeeId?: string; assigneeName?: string }
 interface Note { content: string; type: MemoryType }
-interface Proposal { automatic?: boolean; facebook?: { page: string; message: string }; instagram?: { account: string; imageUrl: string; caption: string }; gitlab?: { project: string; title: string; description: string }; sheet?: NonNullable<Approval["sheet"]>; calendar?: { title: string; start: string; end: string; description: string; location: string; account?: string }; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string }; linear?: { team: string; title: string; description: string }; notion?: { parent: string; title: string; text: string }; email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; from?: string } }
+interface Proposal { question?: { question: string; answer?: string }; automatic?: boolean; facebook?: { page: string; message: string }; instagram?: { account: string; imageUrl: string; caption: string }; gitlab?: { project: string; title: string; description: string }; sheet?: NonNullable<Approval["sheet"]>; calendar?: { title: string; start: string; end: string; description: string; location: string; account?: string }; memories?: Note[]; subtasks?: Subtask[]; issue?: { repo: string; title: string; body: string }; pull?: { repo: string; base: string; title: string; body: string; files: { path: string; content: string; before?: string | null }[] }; slack?: { channel: string; text: string }; linear?: { team: string; title: string; description: string }; notion?: { parent: string; title: string; text: string }; email?: { to: string | string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; from?: string } }
 /** The addresses of one list as one text for a field. Older drafts hold a single address as text. */
 const joined = (list: string | string[] | undefined) => (Array.isArray(list) ? list.join(", ") : list ?? "");
 interface ApiApproval {
   id: string; taskId: string; runId: string; employeeId: string; action: string; summary: string;
   payload: Proposal; editedPayload: Proposal | null; resultUrl: string | null;
   canDecide: boolean;
+  newRecipients?: string[];
   status: "pending" | "approved" | "edited_approved" | "rejected" | "expired"; createdAt: string; decidedAt: string | null; expiresAt: string | null;
 }
 
@@ -97,14 +98,16 @@ const suggested = new Map<ID, Note[]>();
 async function fetchApprovals(orgId: string, projectId: string): Promise<Approval[]> {
   const { data } = await api<{ data: ApiApproval[] }>(`/orgs/${orgId}/projects/${projectId}/approvals`);
   return data.map((a) => {
-    const { subtasks = [], issue, pull, slack, linear, notion, email, calendar, sheet, gitlab, facebook, instagram, memories: notes } = a.editedPayload ?? a.payload;
+    const { subtasks = [], issue, pull, slack, linear, notion, email, calendar, sheet, gitlab, facebook, instagram, question, memories: notes } = a.editedPayload ?? a.payload;
     proposed.set(a.id, subtasks);
     if (notes) suggested.set(a.id, notes);
     return {
       id: a.id, taskId: a.taskId, runId: a.runId, employeeId: a.employeeId, integrationId: "", toolName: a.action, summary: a.summary,
       // One title or note per line; this is what the person can edit.
-      payload: issue ? issue.body : pull ? pull.body : linear ? linear.description : gitlab ? gitlab.description : facebook ? facebook.message : instagram ? instagram.caption : email ? email.body : calendar ? calendar.description : notion ? notion.text : slack ? slack.text : notes ? notes.map((n) => n.content).join("\n") : subtasks.map((s) => s.title).join("\n"),
+      payload: question ? question.answer ?? "" : issue ? issue.body : pull ? pull.body : linear ? linear.description : gitlab ? gitlab.description : facebook ? facebook.message : instagram ? instagram.caption : email ? email.body : calendar ? calendar.description : notion ? notion.text : slack ? slack.text : notes ? notes.map((n) => n.content).join("\n") : subtasks.map((s) => s.title).join("\n"),
       issue: issue && { repo: issue.repo, title: issue.title },
+      question: question && { question: question.question },
+      newRecipients: a.newRecipients,
       slack: slack && { channel: slack.channel },
       linear: linear && { team: linear.team, title: linear.title },
       notion: notion && { parent: notion.parent, title: notion.title },
@@ -430,7 +433,10 @@ export const board = {
   },
 };
 
-interface ApiRun { id: string; status: "running" | "succeeded" | "failed" | "cancelled"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null; filesRead: { path: string; chars: number }[]; documents: string[]; notes: { given: number; total: number } | null; meaning: boolean }
+interface ApiRun { id: string; status: "running" | "succeeded" | "failed" | "cancelled"; resultMd: string | null; error: string | null; startedAt: string; finishedAt: string | null; filesRead: { path: string; chars: number }[]; documents: string[]; notes: { given: number; total: number } | null; meaning: boolean; steps?: { at: string; kind: "context" | "lookup" | "request" | "refused" | "check"; tool?: string; detail: string }[] }
+
+/** How a step of a run reads in the task's history. */
+const STEP_LABEL = { context: "Was given", lookup: "Looked up with", request: "Asked with", refused: "Was refused by", check: "Checked its own answer" };
 
 export const agent = {
   /** Reloads a task's runs and, once none is running, the tasks themselves. */
@@ -439,12 +445,15 @@ export const agent = {
     const { data } = await api<{ data: ApiRun[] }>(`${taskUrl(taskId)}/runs`);
     const runs = data.map((r) => ({
       id: r.id, status: r.status, costCents: 0, startedAt: Date.parse(r.startedAt), finishedAt: r.finishedAt ? Date.parse(r.finishedAt) : undefined,
-      steps: r.status === "running" && !r.error ? [] : [...(r.notes ? [{ id: `${r.id}:notes`, at: Date.parse(r.startedAt), type: "tool_call" as const, label: `Given ${r.notes.given} of ${r.notes.total} notes: the pinned ones and those that match the task${r.meaning ? " (by words and by meaning)" : ""}` }] : []), ...r.documents.map((title, i) => ({
+      steps: [...(r.status === "running" && !r.error ? [] : r.notes ? [{ id: `${r.id}:notes`, at: Date.parse(r.startedAt), type: "tool_call" as const, label: `Given ${r.notes.given} of ${r.notes.total} notes: the pinned ones and those that match the task${r.meaning ? " (by words and by meaning)" : ""}` }] : []), ...(r.status === "running" && !r.error ? [] : r.documents).map((title, i) => ({
         id: `${r.id}:document:${i}`, at: Date.parse(r.startedAt), type: "tool_call" as const, label: `Given the document ${title}${r.meaning && title.endsWith("(parts)") ? " (chosen by words and by meaning)" : ""}`,
-      })), ...r.filesRead.map((f) => ({
+      })), ...(r.status === "running" && !r.error ? [] : r.filesRead).map((f) => ({
         id: `${r.id}:${f.path}`, at: Date.parse(r.startedAt), type: "tool_call" as const,
         label: `Read ${f.path} (${f.chars ? `${f.chars} characters` : "empty"})`,
-      })), {
+      })), ...(r.steps ?? []).map((s, i) => ({
+        id: `${r.id}:step:${i}`, at: Date.parse(s.at), type: "tool_call" as const,
+        label: s.tool ? `${STEP_LABEL[s.kind]} ${s.tool}` : STEP_LABEL[s.kind], detail: s.detail,
+      })), ...(r.status === "running" && !r.error ? [] : [{
         id: r.id, at: Date.parse(r.finishedAt ?? r.startedAt),
         ...(r.status === "succeeded"
           ? { type: "result" as const, label: "Answer", detail: r.resultMd ?? "" }
@@ -452,7 +461,7 @@ export const agent = {
               type: "error" as const,
               label: r.status === "cancelled" ? "Cancelled" : r.status === "running" ? `Trying again after: ${r.error}` : r.error ?? "The run failed",
             }),
-      }],
+      }])],
     }));
     const wasRunning = appStore.get().tasks.find((t) => t.id === taskId)?.runs.some((r) => r.status === "running");
     appStore.mutate((s) => {
@@ -477,13 +486,13 @@ export const agent = {
 };
 
 /** Decisions on what employees ask to do. A string edit is one subtask title per line. */
-export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string; to?: string; cc?: string; bcc?: string; start?: string; end?: string; location?: string; rows?: string[][]; imageUrl?: string }, kind: "issue" | "pull" | "memory" | "slack" | "linear" | "notion" | "email" | "calendar" | "sheet" | "gitlab" | "facebook" | "instagram" = "issue") {
+export async function decideApproval(approvalId: ID, decision: "approve" | "reject", edited?: string | { title: string; body: string; to?: string; cc?: string; bcc?: string; start?: string; end?: string; location?: string; rows?: string[][]; imageUrl?: string }, kind: "question" | "issue" | "pull" | "memory" | "slack" | "linear" | "notion" | "email" | "calendar" | "sheet" | "gitlab" | "facebook" | "instagram" = "issue") {
   if (!current) return actions.decideApproval(approvalId, decision === "approve" ? "approved" : "rejected", edited as string | undefined);
   const { orgId } = current;
   const before = proposedSubtasks(approvalId);
   // A Slack message or a Facebook post has only its text to edit.
-  const onlyText = kind === "slack" || kind === "facebook";
-  const text = kind === "slack" && typeof edited === "string" ? { slack: { text: edited } } : kind === "facebook" && typeof edited === "string" ? { facebook: { message: edited } } : typeof edited === "object" ? (kind === "instagram" ? { instagram: { imageUrl: edited.imageUrl, caption: edited.body } } : kind === "sheet" ? { sheet: { rows: edited.rows } } : kind === "gitlab" ? { gitlab: { title: edited.title, description: edited.body } } : kind === "linear" ? { linear: { title: edited.title, description: edited.body } } : kind === "notion" ? { notion: { title: edited.title, text: edited.body } } : kind === "email" ? { email: { to: edited.to, cc: edited.cc ?? "", bcc: edited.bcc ?? "", subject: edited.title, body: edited.body } } : kind === "calendar" ? { calendar: { title: edited.title, start: edited.start, end: edited.end, description: edited.body, location: edited.location ?? "" } } : { [kind]: edited }) : {};
+  const onlyText = kind === "slack" || kind === "facebook" || kind === "question";
+  const text = kind === "question" && typeof edited === "string" ? { question: { answer: edited } } : kind === "slack" && typeof edited === "string" ? { slack: { text: edited } } : kind === "facebook" && typeof edited === "string" ? { facebook: { message: edited } } : typeof edited === "object" ? (kind === "instagram" ? { instagram: { imageUrl: edited.imageUrl, caption: edited.body } } : kind === "sheet" ? { sheet: { rows: edited.rows } } : kind === "gitlab" ? { gitlab: { title: edited.title, description: edited.body } } : kind === "linear" ? { linear: { title: edited.title, description: edited.body } } : kind === "notion" ? { notion: { title: edited.title, text: edited.body } } : kind === "email" ? { email: { to: edited.to, cc: edited.cc ?? "", bcc: edited.bcc ?? "", subject: edited.title, body: edited.body } } : kind === "calendar" ? { calendar: { title: edited.title, start: edited.start, end: edited.end, description: edited.body, location: edited.location ?? "" } } : { [kind]: edited }) : {};
   const lines = typeof edited === "string" && !onlyText ? edited.split("\n").map((line) => line.trim()).filter(Boolean) : undefined;
   const notes = suggested.get(approvalId) ?? [];
   const change = !lines ? {}

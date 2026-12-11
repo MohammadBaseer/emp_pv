@@ -186,13 +186,13 @@ describe("GitHub", () => {
 
     // No access: no GitHub at all.
     expect((await run("None")).status).toBeDefined();
-    expect(offered()).toEqual(["propose_subtasks", "propose_memory"]);
+    expect(offered()).toEqual(["propose_subtasks", "propose_memory", "ask_question"]);
     expect(model.mock.calls.at(-1)![0].prompt).not.toContain("Search is slow");
 
     // Read: open issues are in the prompt, and nothing can be drafted even if the model tries.
     expect((await give("read")).body).toEqual({ employeeId: employee.id, level: "read", repo: null });
     const reading = await run("Read");
-    expect(offered()).toEqual(["propose_subtasks", "propose_memory"]);
+    expect(offered()).toEqual(["propose_subtasks", "propose_memory", "ask_question"]);
     expect(model.mock.calls.at(-1)![0].prompt).toContain("#3 Search is slow");
     expect(model.mock.calls.at(-1)![0].prompt).not.toContain("A pull request");
     expect(await reading.status()).toBe("needs_review");
@@ -259,7 +259,7 @@ describe("GitHub", () => {
     const coding = await run("Code");
     expect(await coding.status()).toBe("waiting_approval");
     const asked = model.mock.calls.at(-1)![0];
-    expect(asked.tools?.map((x) => x.name)).toEqual(["propose_subtasks", "propose_memory", "propose_github_issue", "propose_pull_request", "github_list_files", "github_read_file"]);
+    expect(asked.tools?.map((x) => x.name)).toEqual(["propose_subtasks", "propose_memory", "propose_github_issue", "propose_pull_request", "ask_question", "github_list_files", "github_read_file"]);
     expect(asked.prompt).toContain("# Old title");
     expect(asked.prompt).toContain("That path cannot be read.");
     expect(asked.prompt).not.toMatch(/^.env$/m);
@@ -326,7 +326,7 @@ describe("GitHub", () => {
     await agent.delete(url).expect(204);
     expect((await agent.get(url)).body).toMatchObject({ connected: false, repositories: [], access: [] });
     await run("After");
-    expect(offered()).toEqual(["propose_subtasks", "propose_memory"]);
+    expect(offered()).toEqual(["propose_subtasks", "propose_memory", "ask_question"]);
 
     expect((await eve.agent.delete("/api/v1/admin/github-app")).status).toBe(404);
     await agent.delete("/api/v1/admin/github-app").expect(204);

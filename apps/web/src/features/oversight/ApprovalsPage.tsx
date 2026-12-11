@@ -22,7 +22,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
       {pending.length === 0 ? (
         <div className="card"><EmptyState icon={<LuShieldCheck />} title="Nothing to approve" body={isDemo(state.project.id) ? "When an employee wants to write to one of your apps, the request appears here." : "When an employee asks to add subtasks, remember a note, create a GitHub issue, open a pull request or post in Slack, the request appears here."} /></div>
       ) : (
-        <div className="stack">{pending.map((a) => (a.calendar ? <CalendarApprovalCard key={a.id} a={a} projectId={projectId} /> : a.sheet ? <SheetApprovalCard key={a.id} a={a} projectId={projectId} /> : <ApprovalCard key={a.id} a={a} projectId={projectId} />))}</div>
+        <div className="stack">{pending.map((a) => (a.question ? <QuestionCard key={a.id} a={a} projectId={projectId} /> : a.calendar ? <CalendarApprovalCard key={a.id} a={a} projectId={projectId} /> : a.sheet ? <SheetApprovalCard key={a.id} a={a} projectId={projectId} /> : <ApprovalCard key={a.id} a={a} projectId={projectId} />))}</div>
       )}
       {!isDemo(state.project.id) && <EmailChoice projectId={projectId} />}
       {decided.length > 0 && (
@@ -32,7 +32,7 @@ export function ApprovalsPage({ projectId }: { projectId: string }) {
             {decided.map((a) => (
               <div key={a.id} className="list-row">
                 <span style={{ flex: 1 }}>{a.summary}{a.resultUrl && <> · <a className="link-btn" href={a.resultUrl} target="_blank" rel="noreferrer">{a.slack ? "Open in Slack" : a.linear ? "Open in Linear" : a.notion ? "Open in Notion" : a.email ? "Open in Gmail" : a.calendar ? "Open in Calendar" : a.sheet ? "Open in Sheets" : a.gitlab ? "Open on GitLab" : a.facebook ? "Open on Facebook" : a.instagram ? "Open on Instagram" : "Open on GitHub"}</a></>}</span>
-                <span className={`badge ${a.status === "approved" ? "success" : a.status === "expired" ? "warning" : "danger"}`}>{a.automatic ? "saved without asking" : a.status === "expired" ? "expired, nobody decided" : a.status}</span>
+                <span className={`badge ${a.status === "approved" ? "success" : a.status === "expired" ? "warning" : "danger"}`}>{a.automatic ? "saved without asking" : a.status === "expired" ? "expired, nobody decided" : a.question && a.status === "approved" ? "answered" : a.status}</span>
                 <span className="small faint"><TimeAgo at={a.decidedAt} /></span>
               </div>
             ))}
@@ -161,6 +161,65 @@ function CalendarApprovalCard({ a, projectId }: { a: Approval; projectId: string
   );
 }
 
+/** An employee's question. The answer becomes a comment on the task, and by default the employee carries on. */
+function QuestionCard({ a, projectId }: { a: Approval; projectId: string }) {
+  const state = useAppState();
+  const e = byId(state, a.employeeId);
+  const task = state.tasks.find((t) => t.id === a.taskId);
+  const [answer, setAnswer] = useState("");
+  const [carryOn, setCarryOn] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const mayDecide = a.canDecide !== false;
+  // A task with another request waiting cannot start a run yet.
+  const canContinue = !state.approvals.some((other) => other.id !== a.id && other.taskId === a.taskId && other.status === "pending");
+  const decide = async (decision: "approve" | "reject") => {
+    setBusy(true);
+    setFailure("");
+    try {
+      await decideApproval(a.id, decision, decision === "approve" ? answer.trim() : undefined, "question");
+      toast(decision === "reject" ? "Question dismissed" : "Answer sent");
+      if (decision === "approve" && canContinue && carryOn) {
+        await agent.start(a.taskId, true).catch((error: Error) => toast(`Answered, but the work did not continue: ${error.message}`, "error"));
+      }
+    } catch (error) {
+      setFailure((error as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <article className="card card-pad" data-testid="approval-card">
+      <div className="row" style={{ marginBottom: 14, flexWrap: "wrap" }}>
+        {e && <Avatar employee={e} size={38} />}
+        <div style={{ flex: 1 }}>
+          <strong style={{ color: "var(--text-strong)" }}>{e?.name ?? "The employee"} has a question</strong>
+          <div className="small muted">
+            {task && <Link className="link-btn" href={`${routes.kanban(projectId)}?task=${task.id}`}>{taskKey(state, task)} {task.title}</Link>} · waiting <TimeAgo at={a.createdAt} />
+            {a.expiresAt && <> · expires {new Date(a.expiresAt).toLocaleDateString()} if nobody answers</>}
+          </div>
+        </div>
+      </div>
+      <p style={{ whiteSpace: "pre-wrap" }}>{a.question!.question}</p>
+      <div className="field">
+        <label htmlFor={`answer-${a.id}`}>Your answer (saved as a comment on the task; do not write passwords or keys)</label>
+        <textarea id={`answer-${a.id}`} className="textarea" value={answer} readOnly={!mayDecide} maxLength={5000} onChange={(ev) => setAnswer(ev.target.value)} />
+      </div>
+      {!mayDecide && <p className="small muted">You can read this, but your role cannot answer it.</p>}
+      {failure && <p className="error-text" role="alert">{failure}</p>}
+      {canContinue && mayDecide && (
+        <label className="row small" style={{ marginTop: 10 }}>
+          <input type="checkbox" checked={carryOn} onChange={(ev) => setCarryOn(ev.target.checked)} />
+          After my answer, let {e?.name ?? "the employee"} continue the task (uses one run)
+        </label>
+      )}
+      <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
+        <button className="btn btn-ghost" disabled={busy || !mayDecide} onClick={() => decide("reject")}><LuX /> Dismiss</button>
+        <button className="btn btn-primary" disabled={busy || !answer.trim() || !mayDecide} onClick={() => decide("approve")}><LuCheck /> Send answer</button>
+      </div>
+    </article>
+  );
+}
+
 /** A column's letters: 1 is A, 27 is AA. */
 const columnLetters = (n: number): string => (n > 26 ? columnLetters(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(65 + ((n - 1) % 26));
 
@@ -266,6 +325,9 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
   const subtasks = !isDemo(state.project.id) && !written && !remember && !posting;
   const edited = payload !== a.payload || (!!a.instagram && imageUrl !== a.instagram.imageUrl) || (!!written && title !== written.title) || (!!a.email && (to !== a.email.to || cc !== a.email.cc || bcc !== a.email.bcc));
   const mail = a.email ? checkEmail({ to, cc, bcc, subject: title, body: payload }) : undefined;
+  // Still in one of the fields after any edit.
+  const addressed = `${to},${cc},${bcc}`.toLowerCase().split(/[,;]/).map((x) => x.trim());
+  const unknown = (a.newRecipients ?? []).filter((address) => addressed.includes(address.toLowerCase()));
   // A message shows once the person has changed or left that field, so a fresh card is not covered in warnings.
   const [seen, setSeen] = useState<Record<string, boolean>>({});
   const touch = (field: string) => setSeen((s) => (s[field] ? s : { ...s, [field]: true }));
@@ -304,6 +366,12 @@ function ApprovalCard({ a, projectId }: { a: Approval; projectId: string }) {
       </div>
       {a.email && (
         <>
+          {unknown.length > 0 && (
+            <div role="alert" data-testid="new-recipients" style={{ border: "2px solid var(--danger)", borderRadius: 8, padding: "10px 12px", marginBottom: 12 }}>
+              <strong>{unknown.length === 1 ? "New recipient" : "New recipients"}: {unknown.join(", ")}</strong>
+              <div className="small">Your organization has never sent an email to {unknown.length === 1 ? "this address" : "these addresses"} from Uswah. Check that you meant it: text the employee read, such as an incoming email, can try to get information sent to a stranger.</div>
+            </div>
+          )}
           {([
             ["to", `To (separate several addresses with commas; the email is sent from ${a.email.from ?? "the connected Gmail account"})`, to, setTo],
             ["cc", "Cc (copied openly; everyone sees these addresses)", cc, setCc],

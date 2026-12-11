@@ -22,19 +22,19 @@ Priority follows the plan (`docs/13`, `15`, `16`, `17`): **P1** before the first
 | SEC-11 to 13 | Tenant isolation | ✅ | | Row-level security, cross-organization tests. |
 | SEC-14 | Object storage per organization | ❌ | P2 | No file storage yet (only text documents). |
 | SEC-16 | Input validation | ✅ | | Zod everywhere, unknown fields refused. |
-| SEC-17 | Security headers and CSP | 🟡 | P1 | Done 11 December 2026: framing, type guessing, base address, forms and plugins are blocked and HSTS is sent, on the web app and the API. Still missing: a script policy with a nonce per request (Next.js writes inline scripts). |
+| SEC-17 | Security headers and CSP | ✅ | | 11 December 2026: framing, type guessing, base address, forms and plugins are blocked, HSTS is sent, and pages run only scripts with the request's nonce. Styles are not restricted. |
 | SEC-18 | Webhook signatures | 🟡 | P2 | Only for the GitHub setup. No webhooks received. |
 | SEC-19 | SSRF protection | ✅ | | Web pages and tool hosts are fixed or checked. |
-| SEC-20 | Dependency and code scanning | 🟡 | P1 | Dependabot and `audit` in CI. No CodeQL. |
+| SEC-20 | Dependency and code scanning | ✅ | | Dependabot, `audit` in CI, and CodeQL (added 11 December 2026; first results appear after it runs on GitHub). |
 | SEC-21 | TLS and HSTS | 🟡 | **P1** | The site uses https and sends HSTS. The Coolify panel is still on http. |
 | SEC-22 | Encryption at rest | 🟡 | P1 | Depends on the database host: confirm and write it down. |
 | SEC-23 | Secret storage | 🟡 | P2 | Encrypted with a server key. No per-organization keys or rotation. |
 | SEC-24 | Secrets outside the repository | ✅ | | Coolify and GitHub secrets, checked in CI. |
 | SEC-25 to 28 | Employee permissions | ✅ | | Grants, approvals, no self-granting. A fired employee's drafts cannot be approved. |
-| SEC-29 | Prompt-injection controls | 🟡 | P1 | Outside text is labelled and never obeyed. Missing: checks on new external recipients. |
+| SEC-29 | Prompt-injection controls | ✅ | | Outside text is labelled and never obeyed. An email approval warns about addresses the organization never wrote to (11 December 2026). |
 | SEC-30 | Sandbox computers | ❌ | P3 | Needs virtual computers. |
 | SEC-31 | Kill switch | ✅ | | |
-| SEC-32 to 33 | Audit log, run steps | 🟡 | P1 | Organization events are logged. No step-by-step log of tool calls. |
+| SEC-32 to 33 | Audit log, run steps | ✅ | | Organization events are logged. Each run records what was read, looked up, requested and checked (11 December 2026). |
 | SEC-34 | Export, retention, SIEM | ❌ | P2 | |
 | SEC-35 to 37 | Privacy: redaction, retention, data requests, GDPR papers | ❌ | **P1** | Needed before real customers in Europe. |
 | SEC-39 | Rate limits | 🟡 | P2 | Per IP and per organization (daily runs). Not per minute per organization. |
@@ -48,13 +48,13 @@ Priority follows the plan (`docs/13`, `15`, `16`, `17`): **P1** before the first
 | SEC-47 | Error monitoring (Sentry) | 🟡 | P1 | Built 11 December 2026. Left: the owner enters the DSN on the admin page and sends a test error. No release tags or source maps. |
 | SEC-48 | Tracing (OpenTelemetry) | ❌ | P2 | |
 | SEC-49 | Dashboards and alerts | 🟡 | P1 | Sentry emails about new errors once set up. No dashboards for queue age or run failures. |
-| SEC-50 | Runbooks | ❌ | P1 | |
+| SEC-50 | Runbooks | ✅ | | `docs/runbooks/` (11 December 2026). No restore runbook until backups exist. |
 
 ## 2. What is left of the MVP and phases 9 and 10 (`docs/13`, `15`)
 
 | Item | State | Priority |
 |---|---|---|
-| Security headers (SEC-17) | 🟡 | P1 (script policy left) |
+| Security headers (SEC-17) | ✅ | |
 | Error monitoring and alerts (SEC-47, 49) | 🟡 | P1: the owner enters the Sentry DSN |
 | Database backups and a restore test | ⏸ | after the project is complete (owner, 11 December 2026) |
 | HTTPS for the Coolify panel | ❌ | **P1** (the owner sets it up) |
@@ -111,10 +111,10 @@ The design in `docs/10` describes a loop of plan, act, check and report that the
 | 3 Planning | 🟡 | A stored plan for each run (P1, with the loop below) |
 | 4 Skills | 🟡 | A library of reusable playbooks (P2; v2 in `docs/16`) |
 | 5 Tools | ✅ | Depth: email replies, GitLab merge requests, replying to comments, custom MCP (P2) |
-| 6 Communication | 🟡 | Questions to a person during a task, messages to a colleague through the task, escalation (P1) |
+| 6 Communication | 🟡 | Questions to a person during a task ✅ (11 December 2026). Messages to a colleague through the task, escalation (P2) |
 | 7 Workflows | 🟡 | Triggers, dependencies, picking tasks from the backlog (P2) |
 | 8 Learning | ❌ | Learning from edits and "request changes", suggested job description changes (P2; v2 in `docs/16`) |
-| 9 Self-review | 🟡 | A self-check against the job description's definition of done (P1) |
+| 9 Self-review | ✅ | Each answer is checked against the job description and may be rewritten once (11 December 2026); not yet tried with the real model |
 | 10 Autonomy | 🟡 | Starting work by itself, working hours (P2) |
 | 11 Reporting | 🟡 | Daily or weekly summaries, per-employee performance, cost per task (P2) |
 | 12 Governance | ✅ | A risk level on requests, outbound data checks, rollback (P1 and P2) |
