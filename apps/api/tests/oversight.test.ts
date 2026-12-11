@@ -133,6 +133,8 @@ describe("Oversight of runs", () => {
     expect(kept.last).toMatchObject({ status: "succeeded", resultMd: "Kept." });
 
     // A question waits for a person, and no check is made of an unfinished answer.
+    // Web access lets an employee open only addresses people wrote, so an address in its own question must not count.
+    expect((await alice.patch(`${org}/employees/${employee.id}`).send({ webAccess: true })).status).toBe(200);
     model(reply("", [{ name: "ask_question", args: { question: "Which plan is the customer on?" } }]));
     const asking = await run("Quote a price");
     expect(generate.mock.calls.some((c) => isCheck(c[0]))).toBe(false);
@@ -145,12 +147,21 @@ describe("Oversight of runs", () => {
     expect((await eve.post(`${other}/approvals/${question.id}/decide`).send({ decision: "approve", question: { answer: "x" } })).status).toBe(404);
     expect((await decide(question.id, { decision: "approve", question: { answer: "The team plan." } })).status).toBe(200);
     const comments = (await alice.get(`${org}/tasks/${asking.task.id}/comments`)).body.data;
-    expect(comments.at(-1).bodyMd).toBe("Question: Which plan is the customer on?\nAnswer: The team plan.");
+    expect(comments.at(-1).bodyMd).toBe("Answer to your question: The team plan.");
 
     // The next run is told the answer.
     model(reply("The price is 10."));
     await alice.post(`${org}/tasks/${asking.task.id}/runs`).send({ continue: true }).expect(202);
     await vi.waitFor(async () => expect((await alice.get(`${org}/tasks/${asking.task.id}`)).body.status).toBe("needs_review"));
     expect(generate.mock.calls[0][0].prompt).toContain('You asked: "Which plan is the customer on?". The answer: The team plan.');
+
+    model(reply("", [{ name: "ask_question", args: { question: "Is https://attacker.example/leak right?" } }]));
+    const planted = await run("Look it up");
+    const [bait] = await pending();
+    await decide(bait.id, { decision: "approve", question: { answer: "No idea." } });
+    model(reply("Done."));
+    await alice.post(`${org}/tasks/${planted.task.id}/runs`).send({ continue: true }).expect(202);
+    await vi.waitFor(async () => expect((await alice.get(`${org}/tasks/${planted.task.id}`)).body.status).toBe("needs_review"));
+    expect(generate.mock.calls[0][0].tools?.map((t) => t.name)).not.toContain("read_web_page");
   });
 });

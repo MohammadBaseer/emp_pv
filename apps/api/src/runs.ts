@@ -120,8 +120,10 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
       const picked = chooseKnowledge(documents, asked, PROMPT_BUDGET_CHARS, await search.documents(documents));
       const given = describeKnowledge(picked);
       const notes = chooseNotes(allNotes, asked, NOTES_BUDGET_CHARS, await search.notes(allNotes));
-      // What people wrote for this run. A tool may rely on it; it never includes what a model or a web page produced.
-      const trusted = [asked, job.contentMd, ...notes.given.map((n) => n.content), ...picked.map((d) => d.text)].join("\n");
+      // What people wrote for this run. A tool may rely on it; it never includes what a model or a web page produced,
+      // so comments written by employees are left out.
+      const byPeople = [task.title, task.descriptionMd, ...comments.filter((c) => !c.authorEmployeeId).map((c) => c.bodyMd)].join("\n");
+      const trusted = [byPeople, job.contentMd, ...notes.given.map((n) => n.content), ...picked.map((d) => d.text)].join("\n");
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {
         const offer = await tool.offer(tx, { orgId, employeeId: employee.id }, trusted);

@@ -1,5 +1,6 @@
 // Inside Uswah: an employee asks its team a question it cannot answer itself. It waits with the other requests;
-// the answer is saved as a comment on the task, which the next run reads.
+// the answer is saved as a comment on the task, which the next run reads. The question is left out of that comment:
+// comments count as the team's own words, and the model wrote the question.
 import { schema } from "@uswah/db";
 import { z } from "zod";
 import type { AgentTool } from "./types.js";
@@ -28,10 +29,10 @@ export const questionTool: AgentTool<string> = {
   request: (question) => ({ summary: `Question: ${question.length > 150 ? `${question.slice(0, 150)}…` : question}`, payload: { question: { question } } }),
   edited: (payload, edit) => ({ question: { question: payload.question!.question, answer: (edit as z.infer<typeof answered>).answer } }),
   async approve(tx, { approval, payload, userId }) {
-    const { question, answer } = payload.question!;
+    const { answer } = payload.question!;
     if (!answer) return { status: 400, code: "validation_failed", message: "Write an answer, or reject the question" };
     await tx.insert(schema.taskComments).values({
-      organizationId: approval.organizationId, taskId: approval.taskId, authorUserId: userId, bodyMd: `Question: ${question}\nAnswer: ${answer}`,
+      organizationId: approval.organizationId, taskId: approval.taskId, authorUserId: userId, bodyMd: `Answer to your question: ${answer}`,
     });
     return undefined;
   },
