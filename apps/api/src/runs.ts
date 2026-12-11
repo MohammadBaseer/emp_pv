@@ -1,5 +1,5 @@
 // Agent runs: an AI employee answers a task by following its approved job description. Its tools only ask a person (approvals.ts).
-import { attachmentContext } from "./attachments.js";
+import { attachmentContext } from "./services/attachments.service.js";
 import { schema, withOrg } from "@uswah/db";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
