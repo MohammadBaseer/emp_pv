@@ -67,6 +67,7 @@ async function fetchJobDescriptions(orgId: string, projectId: string): Promise<J
 }
 
 interface ApiTask {
+  labels?: string[]; sprintId?: string | null;
   id: string; number: number; title: string; descriptionMd: string | null; status: TaskStatus; priority: Priority;
   assigneeEmployeeId: string | null; parentTaskId: string | null; dueAt: string | null; sortOrder: number; createdAt: string;
 }
@@ -76,7 +77,7 @@ async function fetchTasks(orgId: string, projectId: string, previous: Task[] = [
   const { data } = await api<{ data: ApiTask[] }>(`/orgs/${orgId}/projects/${projectId}/tasks`);
   return data.map((t) => ({
     id: t.id, number: t.number, title: t.title, description: t.descriptionMd ?? "", status: t.status, priority: t.priority,
-    assigneeId: t.assigneeEmployeeId ?? undefined, parentId: t.parentTaskId ?? undefined, dueAt: t.dueAt ? Date.parse(t.dueAt) : undefined, createdAt: Date.parse(t.createdAt),
+    assigneeId: t.assigneeEmployeeId ?? undefined, parentId: t.parentTaskId ?? undefined, labels: t.labels, sprintId: t.sprintId ?? undefined, dueAt: t.dueAt ? Date.parse(t.dueAt) : undefined, createdAt: Date.parse(t.createdAt),
     source: "manual", runs: previous.find((p) => p.id === t.id)?.runs ?? [], comments: previous.find((p) => p.id === t.id)?.comments ?? [], order: t.sortOrder,
   }));
 }
@@ -383,6 +384,7 @@ export const board = {
       ({ id } = await api<{ id: string }>(`/orgs/${orgId}/projects/${projectId}/tasks`, "POST", {
         title: input.title.trim(), descriptionMd: input.description || null, priority: input.priority,
         assigneeEmployeeId: input.assigneeId ?? null, dueAt: input.dueAt ? new Date(input.dueAt).toISOString() : null,
+        labels: input.labels ?? [], sprintId: input.sprintId ?? null,
       }));
       if (input.status && input.status !== "backlog") await api(`${taskUrl(id)}/move`, "POST", { status: input.status });
     });
@@ -404,6 +406,8 @@ export const board = {
       ...(patch.title === undefined ? {} : { title: patch.title }),
       ...(patch.description === undefined ? {} : { descriptionMd: patch.description }),
       ...(patch.priority === undefined ? {} : { priority: patch.priority }),
+      ...(patch.labels === undefined ? {} : { labels: patch.labels }),
+      ...("sprintId" in patch ? { sprintId: patch.sprintId ?? null } : {}),
       // A task has one assignee, so choosing an employee also clears a person assigned through the API.
       ...("assigneeId" in patch ? { assigneeEmployeeId: patch.assigneeId ?? null, assigneeUserId: null } : {}),
     };

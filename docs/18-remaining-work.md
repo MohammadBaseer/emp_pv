@@ -11,8 +11,8 @@ Built one at a time, in this order. Each is updated here when it is done.
 
 | # | Item | State |
 |---|---|---|
-| 1 | Team calendar and feedback inbox saved on the server | ✅ 11 December 2026, not merged |
-| 2 | Sprints, labels and attachments on tasks | ❌ |
+| 1 | Team calendar and feedback inbox saved on the server | ✅ 11 December 2026 |
+| 2 | Sprints, labels and attachments on tasks | ✅ 11 December 2026 |
 | 3 | Daily and weekly reports | ❌ |
 | 4 | Shared team memory, and learning from corrections | ❌ |
 | 5 | Replying to email and comments, GitLab merge requests | ❌ |
@@ -93,10 +93,10 @@ Built one at a time, in this order. Each is updated here when it is done.
 
 | Area | Done | Not done |
 |---|---|---|
-| Accounts | ORG-1 to 5 ✅ | ORG-6 sprints ❌ P2 · ORG-7 SSO ❌ P4 |
+| Accounts | ORG-1 to 6 ✅ (sprints: name and dates; no sprint goal or burndown) | ORG-7 SSO ❌ P4 |
 | Employees | EMP-1 to 6, 8, 9, 10, 11 ✅ · EMP-7 rehire ✅ | EMP-12 duplicate or export a role ❌ P2 |
 | Tools | TOOL-1, 3, 5, 6 ✅ · TOOL-4 🟡 (off, read or write; no per-action choice) | TOOL-2 custom MCP ❌ P2 |
-| Tasks | TASK-2 to 8 ✅ (no "Blocked" state) | TASK-1 labels, attachments ❌ P2 · "retry with instructions" ❌ P2 |
+| Tasks | TASK-1 (labels, sprint, files) and TASK-2 to 8 ✅ (no "Blocked" state) | "retry with instructions" ❌ P2 |
 | Chat | COM-1 (no attachments), COM-5 to 8 ✅ | COM-2 voice ❌ P3 · COM-3 add a person to a call ❌ P3 · COM-4 screen share ❌ P3 |
 | Memory | MEM-1, 2, 4 (uploads and web pages) ✅ | MEM-3 shared team memory ❌ P2 · MEM-4 Notion and Drive sync ❌ P2 · MEM-5 citations 🟡 P2 |
 | Approvals | APR-1 (no risk level), APR-2, APR-3 (in app and email) ✅ · ACT-1 ✅ · ACT-3 ✅ | ACT-2 rollback ❌ P2 · approvals from Slack ❌ P2 |
@@ -112,7 +112,7 @@ Built one at a time, in this order. Each is updated here when it is done.
 
 ## 5. Tables planned in `docs/09` that were never built
 
-Sprints, teams and project access, API keys, files and knowledge sources and document chunks (documents are kept as plain text), a step-by-step log of runs, workflows (four tables), computers and sessions, collaboration edges, per-organization budgets, notification preferences. Each is needed only for the feature next to it.
+Teams and project access, API keys, knowledge sources and document chunks (documents are kept as plain text), a step-by-step log of runs, workflows (four tables), computers and sessions, collaboration edges, per-organization budgets, notification preferences. Each is needed only for the feature next to it.
 
 ## 6. The AI employee itself (14 systems)
 

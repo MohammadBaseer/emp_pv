@@ -144,6 +144,9 @@ export interface Task {
   /** Set on subtasks. */
   parentId?: ID;
   dueAt?: number;
+  /** Only real projects have these. */
+  labels?: string[];
+  sprintId?: ID;
   createdAt: number;
   source: "manual" | "chat" | "call" | "feedback";
   runs: Run[];

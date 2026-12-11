@@ -13,6 +13,8 @@ import { routes } from "@/lib/routes";
 import { activeRun, byId, STATUS_LABEL, TASK_COLUMNS, taskKey } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
 import { agent, board, isDemo } from "@/lib/workspace";
+import { parseLabels, type Sprint } from "@/lib/task-extras";
+import { Attachments, SprintsDialog, useSprints } from "./TaskExtras";
 import { activeStage, CardProgress, Celebration, OverallProgress, STAGE_ICONS, StageTimeline } from "./BoardProgress";
 import type { AppState, Priority, RunStep, Task, TaskStatus } from "@/lib/types";
 
@@ -44,6 +46,13 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
   const [over, setOver] = useState<TaskStatus | null>(null);
   const [q, setQ] = useState("");
   const [assignee, setAssignee] = useState("");
+  const [label, setLabel] = useState("");
+  const [sprint, setSprint] = useState("");
+  const [managing, setManaging] = useState(false);
+  const { sprints, reload: reloadSprints } = useSprints(!demo, projectId);
+  const labels = [...new Set(state.tasks.flatMap((t) => t.labels ?? []))].sort();
+  const today = new Date().toISOString().slice(0, 10);
+  const running = sprints.find((s) => s.startDay <= today && today <= s.endDay);
   const [expanded, setExpanded] = useState<TaskStatus[]>([]);
   // A card someone just added or dropped must not disappear into the folded part.
   const unfold = (status: TaskStatus) => setExpanded((all) => (all.includes(status) ? all : [...all, status]));
@@ -53,8 +62,9 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
     router.replace(id ? `${routes.kanban(projectId)}?task=${id}` : routes.kanban(projectId));
   };
   const visible = useMemo(
-    () => state.tasks.filter((t) => (!q || t.title.toLowerCase().includes(q.toLowerCase())) && (!assignee || (assignee === "none" ? !t.assigneeId : t.assigneeId === assignee))),
-    [state.tasks, q, assignee],
+    () => state.tasks.filter((t) => (!q || t.title.toLowerCase().includes(q.toLowerCase())) && (!assignee || (assignee === "none" ? !t.assigneeId : t.assigneeId === assignee))
+      && (!label || !!t.labels?.includes(label)) && (!sprint || (sprint === "none" ? !t.sprintId : t.sprintId === sprint))),
+    [state.tasks, q, assignee, label, sprint],
   );
   const columns = TASK_COLUMNS.map((c) => ({
     ...c,
@@ -82,10 +92,15 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
   return (
     <>
       <PageHeader
-        crumb={`${state.project.name} / Sprint ${String(state.project.sprint).padStart(2, "0")}`}
+        crumb={demo ? `${state.project.name} / Sprint ${String(state.project.sprint).padStart(2, "0")}` : `${state.project.name} / ${running?.name ?? "Kanban"}`}
         title="Kanban"
         subtitle={demo ? "Drag a card to In progress and its AI assignee starts working on it." : "Open a task to have its AI employee work on it."}
-        actions={<button className="btn btn-primary" onClick={() => setCreating("todo")}><LuPlus /> New task</button>}
+        actions={
+          <div className="row">
+            {!demo && <button className="btn btn-secondary" onClick={() => setManaging(true)}>Sprints</button>}
+            <button className="btn btn-primary" onClick={() => setCreating("todo")}><LuPlus /> New task</button>
+          </div>
+        }
       />
       <div className="row" style={{ marginBottom: 16, flexWrap: "wrap" }}>
         <OverallProgress tasks={state.tasks} />
@@ -96,6 +111,19 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
           <option value="none">Unassigned</option>
           {assignees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select>
+        {sprints.length > 0 && (
+          <select className="select" aria-label="Filter by sprint" style={{ width: 180 }} value={sprint} onChange={(e) => setSprint(e.target.value)}>
+            <option value="">All sprints</option>
+            <option value="none">Not in a sprint</option>
+            {sprints.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
+        {labels.length > 0 && (
+          <select className="select" aria-label="Filter by label" style={{ width: 160 }} value={label} onChange={(e) => setLabel(e.target.value)}>
+            <option value="">All labels</option>
+            {labels.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
+        )}
       </div>
       <div className="board-scroll">
       <StageTimeline counts={columns.map((c) => c.tasks.length)} active={active} />
@@ -128,8 +156,9 @@ export function KanbanPage({ projectId, initialTaskId }: { projectId: string; in
         ))}
       </div>
       </div>
-      {creating && <NewTaskDialog state={state} initialStatus={creating} onCreated={unfold} onClose={() => setCreating(null)} />}
-      {openTask && <TaskDrawer task={openTask} state={state} projectId={projectId} onClose={() => open(undefined)} />}
+      {managing && <SprintsDialog sprints={sprints} onChange={reloadSprints} onClose={() => setManaging(false)} />}
+      {creating && <NewTaskDialog state={state} sprints={sprints} initialStatus={creating} onCreated={unfold} onClose={() => setCreating(null)} />}
+      {openTask && <TaskDrawer key={openTask.id} sprints={sprints} task={openTask} state={state} projectId={projectId} onClose={() => open(undefined)} />}
     </>
   );
 }
@@ -146,6 +175,7 @@ function TaskCard({ t, state, onOpen, onDragStart }: { t: Task; state: AppState;
         {t.status === "waiting_approval" && <LuShieldCheck color="var(--warning)" aria-label="Waiting for approval" />}
       </div>
       <div className="t-title">{t.title}</div>
+      {!!t.labels?.length && <div className="task-labels">{t.labels.map((l) => <span key={l} className="badge">{l}</span>)}</div>}
       <div className="task-who">
         {e ? <span className="task-assignee"><Avatar employee={e} size={22} /><span>{e.name}</span></span> : <span className="faint small">Unassigned</span>}
       </div>
@@ -162,13 +192,15 @@ function TaskCard({ t, state, onOpen, onDragStart }: { t: Task; state: AppState;
   );
 }
 
-function NewTaskDialog({ state, initialStatus, onCreated, onClose }: { state: AppState; initialStatus: TaskStatus; onCreated: (status: TaskStatus) => void; onClose: () => void }) {
+function NewTaskDialog({ state, sprints, initialStatus, onCreated, onClose }: { state: AppState; sprints: Sprint[]; initialStatus: TaskStatus; onCreated: (status: TaskStatus) => void; onClose: () => void }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const [priority, setPriority] = useState<Priority>("medium");
   const [due, setDue] = useState("");
   const [startNow, setStartNow] = useState(false);
+  const [labelText, setLabelText] = useState("");
+  const [sprintId, setSprintId] = useState("");
   const [touched, setTouched] = useState(false);
   const active = state.employees.filter((e) => e.status === "active");
   const demo = isDemo(state.project.id);
@@ -178,7 +210,7 @@ function NewTaskDialog({ state, initialStatus, onCreated, onClose }: { state: Ap
     if (!title.trim() || saving) return;
     setSaving(true);
     let id = "";
-    const created = await attempt(board.create({ title, description, assigneeId: assigneeId || undefined, priority, status: initialStatus, dueAt: due ? new Date(`${due}T17:00:00`).getTime() : undefined }).then((value) => { id = value; }));
+    const created = await attempt(board.create({ title, description, assigneeId: assigneeId || undefined, priority, status: initialStatus, dueAt: due ? new Date(`${due}T17:00:00`).getTime() : undefined, labels: parseLabels(labelText), sprintId: sprintId || undefined }).then((value) => { id = value; }));
     setSaving(false);
     if (!created) return;
     if (startNow && assigneeId) {
@@ -210,6 +242,19 @@ function NewTaskDialog({ state, initialStatus, onCreated, onClose }: { state: Ap
           </div>
           <div className="field"><label htmlFor="task-due">Due date</label><input id="task-due" type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></div>
         </div>
+        {!demo && (
+          <div className="row" style={{ flexWrap: "wrap" }}>
+            <div className="field" style={{ flex: 1 }}><label htmlFor="task-labels">Labels</label><input id="task-labels" className="input" placeholder="bug, urgent" value={labelText} onChange={(e) => setLabelText(e.target.value)} /></div>
+            {sprints.length > 0 && (
+              <div className="field" style={{ flex: 1 }}><label htmlFor="task-sprint">Sprint</label>
+                <select id="task-sprint" className="select" value={sprintId} onChange={(e) => setSprintId(e.target.value)}>
+                  <option value="">None</option>
+                  {sprints.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
         {demo && <label className="row small"><input type="checkbox" checked={startNow} disabled={!assigneeId} onChange={(e) => setStartNow(e.target.checked)} /> Start work right away</label>}
         <button type="submit" hidden />
       </form>
@@ -221,12 +266,13 @@ const STEP_ICON: Record<RunStep["type"], ReactNode> = {
   plan: <LuListChecks />, tool_call: <LuWrench />, approval: <LuShieldCheck />, delegate: <LuGitBranch />, result: <LuCircleCheck />, error: <LuCircleAlert />,
 };
 
-function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: AppState; projectId: string; onClose: () => void }) {
+function TaskDrawer({ task, state, projectId, sprints, onClose }: { sprints: Sprint[]; task: Task; state: AppState; projectId: string; onClose: () => void }) {
   const [comment, setComment] = useState("");
   const [changes, setChanges] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [title, setTitle] = useState(task.title);
   const [desc, setDesc] = useState(task.description);
+  const [labelText, setLabelText] = useState((task.labels ?? []).join(", "));
   const e = byId(state, task.assigneeId);
   const run = activeRun(task);
   const approval = state.approvals.find((a) => a.taskId === task.id && a.status === "pending");
@@ -310,6 +356,26 @@ function TaskDrawer({ task, state, projectId, onClose }: { task: Task; state: Ap
           <label htmlFor="d-desc">Description</label>
           <textarea id="d-desc" className="textarea" value={desc} onChange={(ev) => setDesc(ev.target.value)} onBlur={() => desc !== task.description && attempt(board.update(task.id, { description: desc }))} />
         </div>
+
+        {!demo && (
+          <>
+            <div className="row" style={{ marginBottom: 22, flexWrap: "wrap" }}>
+              <div className="field" style={{ flex: 1 }}><label htmlFor="d-labels">Labels</label>
+                <input id="d-labels" className="input" placeholder="bug, urgent" value={labelText} onChange={(ev) => setLabelText(ev.target.value)}
+                  onBlur={() => { const next = parseLabels(labelText); if (next.join() !== (task.labels ?? []).join()) attempt(board.update(task.id, { labels: next }), "Labels saved"); }} />
+              </div>
+              {sprints.length > 0 && (
+                <div className="field" style={{ flex: 1 }}><label htmlFor="d-sprint">Sprint</label>
+                  <select id="d-sprint" className="select" value={task.sprintId ?? ""} onChange={(ev) => attempt(board.update(task.id, { sprintId: ev.target.value || undefined }))}>
+                    <option value="">None</option>
+                    {sprints.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+              )}
+            </div>
+            <Attachments taskId={task.id} />
+          </>
+        )}
 
         {parent && <p className="small muted">Subtask of {taskKey(state, parent)} {parent.title}</p>}
         {subtasks.length > 0 && (

@@ -42,6 +42,8 @@ export interface TaskInput {
   status?: TaskStatus;
   dueAt?: number;
   source?: Task["source"];
+  labels?: string[];
+  sprintId?: ID;
 }
 
 export type Actions = ReturnType<typeof createActions>;
@@ -443,7 +445,7 @@ export function createActions(store: Store<AppState>, deps: Deps = defaultDeps) 
       });
       return tid;
     },
-    updateTask(tid: ID, patch: Partial<Pick<Task, "title" | "description" | "priority" | "assigneeId" | "dueAt">>) {
+    updateTask(tid: ID, patch: Partial<Pick<Task, "title" | "description" | "priority" | "assigneeId" | "dueAt" | "labels" | "sprintId">>) {
       store.mutate((s) => Object.assign(s.tasks.find((t) => t.id === tid)!, patch));
     },
     moveTask(tid: ID, status: TaskStatus) {

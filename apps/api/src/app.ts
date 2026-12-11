@@ -35,6 +35,8 @@ import { errorReportingRoutes } from "./error-reporting.js";
 import { refineRoutes } from "./refine.js";
 import { feedbackRoutes } from "./feedback.js";
 import { teamCalendarRoutes } from "./team-calendar.js";
+import { sprintRoutes } from "./sprints.js";
+import { attachmentRoutes } from "./attachments.js";
 import { facebookTool, instagramTool } from "./tools/meta.js";
 import { notionTool } from "./tools/notion.js";
 import { createNotion, notionRoutes } from "./notion.js";
@@ -198,6 +200,8 @@ export function createApp({
     api.use(refineRoutes(db, llm));
     api.use(feedbackRoutes(db));
     api.use(teamCalendarRoutes(db));
+    api.use(sprintRoutes(db));
+    api.use(attachmentRoutes(db));
     api.use(taskRoutes(db));
     api.use(recurringRoutes(db));
     const github = createGitHub(githubFetch);
