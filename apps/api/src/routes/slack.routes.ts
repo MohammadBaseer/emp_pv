@@ -3,7 +3,7 @@ import { Router } from "express";
 import { type Vault } from "../utils/vault.js";
 import { requireRole } from "../middleware/require-role.js";
 import { type Db } from "../utils/db.js";
-import { oauthRoutes } from "../oauth.js";
+import { oauthRoutes } from "./oauth.routes.js";
 import { type createState } from "../utils/state.js";
 import { slackController } from "../controllers/slack.controller.js";
 import { Slack } from "../integrations/slack.js";

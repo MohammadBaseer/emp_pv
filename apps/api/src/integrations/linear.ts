@@ -1,5 +1,5 @@
 // The Linear client: calls Linear with a project's key. It stores nothing.
-import { postForm, type OAuthApp } from "../oauth.js";
+import { postForm, type OAuthApp } from "../config/oauth.js";
 import { ActionError } from "../tools/types.js";
 
 /** `unsure`: the request may or may not have reached Linear, so it must not be repeated blindly. */

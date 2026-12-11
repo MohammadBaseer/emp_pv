@@ -7,7 +7,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { Vault } from "./utils/vault.js";
 import { sendError } from "./utils/http.js";
-import type { OAuthApp } from "./oauth.js";
+import type { OAuthApp } from "./config/oauth.js";
 import { parse } from "./utils/validate.js";
 import { type Db } from "./utils/db.js";
 import { record, type Platform } from "./services/platform.service.js";

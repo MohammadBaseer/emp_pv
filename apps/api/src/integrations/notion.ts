@@ -1,5 +1,5 @@
 // The Notion client: calls Notion with a project's token. It stores nothing.
-import { postForm, type OAuthApp } from "../oauth.js";
+import { postForm, type OAuthApp } from "../config/oauth.js";
 import { ActionError } from "../tools/types.js";
 
 /** `unsure`: the request may or may not have reached Notion, so it must not be repeated blindly. */

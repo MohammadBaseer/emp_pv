@@ -30,7 +30,7 @@ import { slackTool } from "./tools/slack.js";
 import { createSlack } from "./integrations/slack.js";
 import { slackRoutes } from "./routes/slack.routes.js";
 import { integrationRoutes } from "./integrations.js";
-import type { OAuthApp } from "./oauth.js";
+import type { OAuthApp } from "./config/oauth.js";
 import { linearTool } from "./tools/linear.js";
 import { createLinear } from "./integrations/linear.js";
 import { linearRoutes } from "./routes/linear.routes.js";
