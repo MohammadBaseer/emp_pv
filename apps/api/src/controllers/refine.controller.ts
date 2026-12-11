@@ -1,24 +1,24 @@
 // "Refine with AI" in the job description editor: rewrites the text a person selected. Nothing is saved here; the
 // person sees the suggestion and decides whether it replaces their text.
-import { schema, withOrg } from "@uswah/db";
-import { and, eq } from "drizzle-orm";
-import { Router } from "express";
+import { withOrg } from "@uswah/db";
+import { type Request, type Response } from "express";
 import { z } from "zod";
-import { sendError } from "./utils/http.js";
-import { LlmError, type Llm } from "./config/llm.js";
-import { parse } from "./utils/validate.js";
-import { requireRole } from "./middleware/require-role.js";
-import { type Db } from "./utils/db.js";
-
-const { projects } = schema;
+import { sendError } from "../utils/http.js";
+import { LlmError, type Llm } from "../config/llm.js";
+import { parse } from "../utils/validate.js";
+import { type Db } from "../utils/db.js";
+import { findProjectModel } from "../models/refine.model.js";
 
 const MAX_TEXT = 8_000;
+
 const STYLES = {
   clearer: "Make it clearer and more concrete.",
   shorter: "Make it shorter. Keep every duty and rule.",
   formal: "Make it more formal and professional.",
 } as const;
+
 const body = z.strictObject({ text: z.string().trim().min(1).max(MAX_TEXT), style: z.enum(["clearer", "shorter", "formal"]).default("clearer") });
+
 const SYSTEM = [
   "You improve text from the job description of an AI employee.",
   "Keep the same language, the same meaning and the same Markdown formatting.",
@@ -27,15 +27,13 @@ const SYSTEM = [
   "Answer with the rewritten text only, without a preface or code fences.",
 ].join("\n");
 
-export function refineRoutes(db: Db, llm: Llm | undefined) {
-  const router = Router();
-  router.post("/orgs/:orgId/projects/:projectId/job-descriptions/refine", requireRole(db, "member"), async (req, res) => {
+export function refineController(db: Db, llm: Llm | undefined) {
+  const refineText = async (req: Request, res: Response) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     const input = parse(res, body, req.body);
     if (!input) return;
     const [project] = z.uuid().safeParse(projectId).success
-      ? await withOrg(db, orgId, (tx) => tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt }).from(projects)
-        .where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId))))
+      ? await withOrg(db, orgId, (tx) => findProjectModel(tx, orgId, projectId))
       : [];
     if (!project) return sendError(res, 404, "not_found", "Project not found");
     if (project.archivedAt) return sendError(res, 409, "conflict", "This project is archived. Restore it first.");
@@ -51,6 +49,7 @@ export function refineRoutes(db: Db, llm: Llm | undefined) {
       if (!(error instanceof LlmError)) throw error;
       sendError(res, 502, "llm_failed", "The model could not answer. Try again in a moment");
     }
-  });
-  return router;
+  };
+
+  return { refineText };
 }
