@@ -2,7 +2,7 @@
 // The app's id and secret come from the admin page (oauth-apps.ts); an employee's own refresh token is the only thing
 // kept, encrypted, and short-lived access tokens are made when needed.
 import { cappedText } from "../utils/capped-text.js";
-import type { AppLookup } from "../oauth-apps.js";
+import type { AppLookup } from "../config/oauth-apps.js";
 import { ActionError } from "../tools/types.js";
 
 /** `unsure`: the request may or may not have reached Google, so it must not be repeated blindly. */

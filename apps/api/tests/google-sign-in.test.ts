@@ -13,7 +13,7 @@ import { createApp } from "../src/app.js";
 import { createAuth } from "../src/config/auth.js";
 import { createAuthHolder } from "../src/config/auth-holder.js";
 import { createVault } from "../src/utils/vault.js";
-import { createOAuthApps } from "../src/oauth-apps.js";
+import { createOAuthApps } from "../src/config/oauth-apps.js";
 
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);

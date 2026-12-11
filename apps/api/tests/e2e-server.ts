@@ -11,7 +11,7 @@ import { createAuth } from "../src/config/auth.js";
 import { createAuthHolder } from "../src/config/auth-holder.js";
 import { createVault } from "../src/utils/vault.js";
 import { GOOGLE_SCOPES } from "../src/integrations.js";
-import { createOAuthApps } from "../src/oauth-apps.js";
+import { createOAuthApps } from "../src/config/oauth-apps.js";
 import { seedUser } from "../src/config/seed.js";
 import { PageError } from "../src/integrations/web-page.js";
 

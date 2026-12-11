@@ -9,7 +9,7 @@ import { createApp, SIGNUP_MODES, type SignupMode } from "./app.js";
 import { createAuth } from "./config/auth.js";
 import { createAuthHolder } from "./config/auth-holder.js";
 import { createVault } from "./utils/vault.js";
-import { createOAuthApps } from "./oauth-apps.js";
+import { createOAuthApps } from "./config/oauth-apps.js";
 import { DAY_MS } from "./config/approval-timing.js";
 import { DEFAULT_RATE_LIMITS } from "./middleware/rate-limit.js";
 
