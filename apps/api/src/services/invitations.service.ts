@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { schema } from "@uswah/db";
 import { type Auth } from "../config/auth.js";
 import { type Mailer } from "../config/mailer.js";
-import { type Platform } from "../services/platform.service.js";
+import { type Platform } from "./platform.service.js";
 import { type Tx } from "../tools/types.js";
 import { revokeEarlierInvitations, insertInvitation } from "../models/invitations.model.js";
 

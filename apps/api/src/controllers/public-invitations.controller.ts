@@ -1,17 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { schema, withInviteToken, withOrg } from "@uswah/db";
+import { withInviteToken, withOrg } from "@uswah/db";
 import { fromNodeHeaders } from "better-auth/node";
-import { and, eq, sql } from "drizzle-orm";
-import { Router, type RequestHandler } from "express";
+import { type RequestHandler, type Request, type Response } from "express";
 import { z } from "zod";
-import { sendError } from "./utils/http.js";
-import { recordInOrg } from "./models/org-log.model.js";
-import { type Db } from "./utils/db.js";
-import { parse } from "./utils/validate.js";
-import { hashToken, InvitationOptions, slugFor } from "./services/invitations.service.js";
-import { signupStatus, pending } from "./models/invitations.model.js";
-
-const { invitations, memberships, organizations, platformInvitations: signups, users } = schema;
+import { sendError } from "../utils/http.js";
+import { recordInOrg } from "../models/org-log.model.js";
+import { type Db } from "../utils/db.js";
+import { parse } from "../utils/validate.js";
+import { hashToken, InvitationOptions, slugFor } from "../services/invitations.service.js";
+import { findInvitationByToken, findSignupByToken, findAccount, confirmEmail, allowInviteToken, claimSignup, insertOwnOrganization, insertOwner, linkSignup, claimInvitation, addMember } from "../models/public-invitations.model.js";
 
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes, base64url
 
@@ -24,30 +21,20 @@ const newOwnerAccount = newAccount.extend({ organizationName });
 
 const newOwner = z.strictObject({ organizationName });
 
-/** Public routes: anyone holding an invitation link can look at it and accept it. */
-export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions, "auth">) {
-  const router = Router();
-
+export function publicInvitationController(db: Db, { auth }: Pick<InvitationOptions, "auth">) {
   async function load(token: string) {
     if (!TOKEN_SHAPE.test(token)) return null;
     const tokenHash = hashToken(token);
     return withInviteToken(db, tokenHash, async (tx) => {
-      const [member] = await tx
-        .select({
-          id: invitations.id, organizationId: invitations.organizationId, organizationName: organizations.name, organizationStatus: organizations.status,
-          email: invitations.email, role: invitations.role, expiresAt: invitations.expiresAt,
-          acceptedAt: invitations.acceptedAt, revokedAt: invitations.revokedAt,
-        })
-        .from(invitations)
-        .innerJoin(organizations, eq(organizations.id, invitations.organizationId))
-        .where(eq(invitations.tokenHash, tokenHash));
+      const [member] = await findInvitationByToken(tx, tokenHash);
       if (member) return { ...member, tokenHash, newOrganization: false };
-      const [signup] = await tx.select().from(signups).where(eq(signups.tokenHash, tokenHash));
+      const [signup] = await findSignupByToken(tx, tokenHash);
       return signup
         ? { ...signup, tokenHash, newOrganization: true, organizationId: null, organizationName: null, role: "owner" as const }
         : null;
     });
   }
+
   type Invitation = NonNullable<Awaited<ReturnType<typeof load>>>;
 
   /** Sends the right error for an unusable invitation and returns true; false if it can be used. */
@@ -60,9 +47,9 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
   }
 
   const accountExists = async (address: string) =>
-    (await db.select({ id: users.id }).from(users).where(eq(users.email, address))).length > 0;
+    (await findAccount(db, address)).length > 0;
 
-  router.get("/invitations/:token", async (req, res) => {
+  const viewInvitation = async (req: Request, res: Response) => {
     const row = await load((req.params as { token: string }).token);
     if (unusable(res, row)) return;
     res.json({
@@ -73,9 +60,9 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
       expiresAt: row!.expiresAt,
       accountExists: await accountExists(row!.email),
     });
-  });
+  };
 
-  router.post("/invitations/:token/accept", async (req, res) => {
+  const acceptInvitation = async (req: Request, res: Response) => {
     const row = await load((req.params as { token: string }).token);
     if (unusable(res, row)) return;
     const invitation = row!;
@@ -108,7 +95,7 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
       const body = (await created.json()) as { user: { id: string } };
       userId = body.user.id;
       // The link was sent to this address, so opening it confirmed the address. Without email set up nothing is required.
-      await db.update(users).set({ emailVerified: true }).where(eq(users.id, userId));
+      await confirmEmail(db, userId);
       // Signing up does not sign in when a confirmed address is required, so the new account signs in here.
       const signedIn = await auth.api.signInEmail({ body: { email: invitation.email, password: input.password }, asResponse: true });
       for (const cookie of signedIn.headers.getSetCookie()) res.append("Set-Cookie", cookie);
@@ -118,14 +105,12 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
       // Claiming the link, creating the organization and making the person its owner happen together.
       const organizationId = randomUUID();
       const created = await withOrg(db, organizationId, async (tx) => {
-        await tx.execute(sql`select set_config('app.invite_token_hash', ${invitation.tokenHash}, true)`);
-        const claimed = await tx.update(signups).set({ acceptedAt: new Date() })
-          .where(and(eq(signups.id, invitation.id), eq(signups.tokenHash, invitation.tokenHash), signupStatus("pending")))
-          .returning({ id: signups.id });
+        await allowInviteToken(tx, invitation.tokenHash);
+        const claimed = await claimSignup(tx, invitation.id, invitation.tokenHash);
         if (!claimed.length) return false;
-        await tx.insert(organizations).values({ id: organizationId, name: newName!, slug: slugFor(newName!) });
-        await tx.insert(memberships).values({ organizationId, userId, role: "owner" });
-        await tx.update(signups).set({ createdOrganizationId: organizationId }).where(eq(signups.id, invitation.id));
+        await insertOwnOrganization(tx, organizationId, slugFor(newName!), newName!);
+        await insertOwner(tx, organizationId, userId);
+        await linkSignup(tx, invitation.id, organizationId);
         return true;
       });
       if (!created) return sendError(res, 410, "invitation_used", "This invitation has already been used");
@@ -134,13 +119,9 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
 
     // Claiming and joining happen together; the update makes a link usable only once, even under races.
     const joined = await withOrg(db, invitation.organizationId!, async (tx) => {
-      const claimed = await tx
-        .update(invitations)
-        .set({ acceptedAt: new Date() })
-        .where(and(eq(invitations.id, invitation.id), pending()))
-        .returning({ id: invitations.id });
+      const claimed = await claimInvitation(tx, invitation.id);
       if (!claimed.length) return false;
-      const added = await tx.insert(memberships).values({ organizationId: invitation.organizationId!, userId, role: invitation.role }).onConflictDoNothing().returning({ userId: memberships.userId });
+      const added = await addMember(tx, invitation.organizationId!, userId, invitation.role);
       if (added.length) {
         await recordInOrg(tx, invitation.organizationId!, { id: userId, email: invitation.email }, {
           action: "member.joined", targetType: "member", targetId: userId, details: { email: invitation.email, to: invitation.role },
@@ -150,7 +131,7 @@ export function publicInvitationRoutes(db: Db, { auth }: Pick<InvitationOptions,
     });
     if (!joined) return sendError(res, 410, "invitation_used", "This invitation has already been used");
     res.json({ organization: { id: invitation.organizationId, name: invitation.organizationName }, role: invitation.role });
-  });
+  };
 
-  return router;
+  return { viewInvitation, acceptInvitation };
 }

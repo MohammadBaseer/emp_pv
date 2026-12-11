@@ -74,7 +74,7 @@ import { createRateLimits, type RateLimitOptions } from "./middleware/rate-limit
 import { createPlatform } from "./services/platform.service.js";
 import { platformRoutes } from "./routes/platform.routes.js";
 import { invitationRoutes } from "./routes/invitations.routes.js";
-import { publicInvitationRoutes } from "./public-invitations.js";
+import { publicInvitationRoutes } from "./routes/public-invitations.routes.js";
 import { orgDashboardRoutes } from "./routes/org-dashboard.routes.js";
 import { platformDashboardRoutes } from "./routes/platform-dashboard.routes.js";
 import { suspensionRoutes } from "./routes/suspension.routes.js";
