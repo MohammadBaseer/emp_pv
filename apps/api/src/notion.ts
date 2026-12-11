@@ -294,8 +294,6 @@ export function notionRoutes(db: Db, vault: Vault | undefined, notion: Notion, s
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     await withOrg(db, orgId, async (tx) => {
       await store.remove(tx, orgId, projectId);
-      // The copy from before Integration Tools holds the secret too.
-      await tx.delete(schema.notionConnections).where(and(eq(schema.notionConnections.projectId, projectId), eq(schema.notionConnections.organizationId, orgId)));
       await recordInOrg(tx, orgId, res.locals.user, { action: "notion.disconnected", targetType: "project", targetId: projectId });
     });
     res.status(204).end();

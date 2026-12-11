@@ -526,6 +526,13 @@
       "when": 1796997652101,
       "tag": "0074_feedback_and_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796997995556,
+      "tag": "0075_drop_old_tool_tables",
+      "breakpoints": true
     }
   ]
 }

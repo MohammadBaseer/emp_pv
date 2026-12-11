@@ -191,11 +191,6 @@ export function integrationRoutes(db: Db, vault?: Vault, google?: Google, drive?
       const shared = await withOrg(db, orgId, async (tx) => {
         const [gone] = await tx.delete(integrations).where(connectionOf(orgId, projectId, service)).returning({ account: integrations.accountLabel });
         await recordInOrg(tx, orgId, res.locals.user, { action: "integration.disconnected", targetType: "project", targetId: projectId, details: { provider: service } });
-        // Tokens from before Integration Tools, when each employee signed in separately.
-        if (service === "gmail") await tx.delete(schema.gmailConnections).where(and(eq(schema.gmailConnections.projectId, projectId), eq(schema.gmailConnections.organizationId, orgId)));
-        if (service === "calendar" || service === "drive") {
-          await tx.delete(schema.googleConnections).where(and(eq(schema.googleConnections.projectId, projectId), eq(schema.googleConnections.organizationId, orgId), eq(schema.googleConnections.service, service)));
-        }
         if (!gone) return false;
         const others = await tx.select({ provider: integrations.provider }).from(integrations)
           .where(and(eq(integrations.organizationId, orgId), eq(integrations.accountLabel, gone.account), inArray(integrations.provider, [...GOOGLE_SERVICES])));

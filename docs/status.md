@@ -106,3 +106,7 @@ Plan: `docs/architecture/integration-hub.md`. Built so far:
 - Pages run only scripts carrying a per-request nonce (`apps/web/src/proxy.ts`), so every page is now built per request.
 - CodeQL workflow and runbooks (`docs/runbooks/`).
 - Tried: with fake models and a fake Google only. **Not** tried with the real Gemini or a real mailbox; CodeQL has not run on GitHub yet.
+
+## Old tool tables removed (11 December 2026, not merged)
+- Migration 0075 drops the 14 tables used before Integration Tools, which still held copies of tokens. **It cannot be undone, and there are no database backups yet.** Before merging, check on the server that every project's GitHub, Slack, Linear and Notion still show as connected in Integration Tools.
+- Tried on the in-memory test database only.

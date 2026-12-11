@@ -287,8 +287,6 @@ export function slackRoutes(db: Db, vault: Vault | undefined, slack: Slack, stat
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     await withOrg(db, orgId, async (tx) => {
       await store.remove(tx, orgId, projectId);
-      // The copy from before Integration Tools holds the secret too.
-      await tx.delete(schema.slackConnections).where(and(eq(schema.slackConnections.projectId, projectId), eq(schema.slackConnections.organizationId, orgId)));
       await recordInOrg(tx, orgId, res.locals.user, { action: "slack.disconnected", targetType: "project", targetId: projectId });
     });
     res.status(204).end();
