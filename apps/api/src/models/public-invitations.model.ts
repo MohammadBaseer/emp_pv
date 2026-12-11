@@ -2,7 +2,7 @@
 import { schema } from "@uswah/db";
 import { and, eq, sql } from "drizzle-orm";
 import { type Db } from "../utils/db.js";
-import { signupStatus, pending } from "../models/invitations.model.js";
+import { signupStatus, pending } from "./invitations.model.js";
 import { type Tx } from "../tools/types.js";
 
 const { invitations, memberships, organizations, platformInvitations: signups, users } = schema;
