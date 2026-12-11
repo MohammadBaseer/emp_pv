@@ -90,7 +90,7 @@ import { suspensionRoutes } from "./routes/suspension.routes.js";
 import { memberRoutes } from "./routes/members.routes.js";
 import { notificationRoutes } from "./routes/notifications.routes.js";
 import { listMemberships } from "./models/organizations.model.js";
-import { organizationRoutes } from "./organizations.js";
+import { organizationRoutes } from "./routes/organizations.routes.js";
 import { type Db } from "./utils/db.js";
 
 export interface AppOptions {

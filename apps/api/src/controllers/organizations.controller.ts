@@ -1,16 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { schema, withOrg } from "@uswah/db";
-import { and, asc, eq, sql, inArray } from "drizzle-orm";
-import { Router } from "express";
+import { and, eq } from "drizzle-orm";
+import { type Request, type Response } from "express";
 import { z } from "zod";
-import { sendError } from "./utils/http.js";
-import { recordInOrg } from "./models/org-log.model.js";
-import type { Db } from "./utils/db.js";
-import { isDuplicate } from "./utils/db.js";
-import { parse } from "./utils/validate.js";
-import { requireRole } from "./middleware/require-role.js";
+import { sendError } from "../utils/http.js";
+import { recordInOrg } from "../models/org-log.model.js";
+import { type Db, isDuplicate } from "../utils/db.js";
+import { parse } from "../utils/validate.js";
+import { insertOrganization, insertOwner, findOrganization, selectProjects, insertProject, lockOrganizationRuns, findProject, findRunningRun, updateProjectFields, setStopped, selectProjectTasks, cancelRunsOfTasks, deleteRunJobs, returnTasksToTodo } from "../models/organizations.model.js";
 
-const { memberships, organizations, projects, taskRuns, tasks, runJobs } = schema;
+const { projects } = schema;
 
 const newOrg = z.object({
   name: z.string().trim().min(1).max(100),
@@ -30,60 +29,55 @@ export const BRIEF_MAX_CHARS = 20_000;
 const projectChange = z.strictObject({ name: z.string().trim().min(1).max(100).optional(), archived: z.boolean().optional(), brief: z.string().max(BRIEF_MAX_CHARS).optional() })
   .refine((change) => change.name !== undefined || change.archived !== undefined || change.brief !== undefined, "Nothing to change");
 
-export function organizationRoutes(db: Db) {
-  const router = Router();
-
-  router.post("/orgs", async (req, res) => {
+export function organizationController(db: Db) {
+  const createOrganization = async (req: Request, res: Response) => {
     const input = parse(res, newOrg, req.body);
     if (!input) return;
     const id = randomUUID();
     try {
       await withOrg(db, id, async (tx) => {
-        await tx.insert(organizations).values({ id, ...input });
-        await tx.insert(memberships).values({ organizationId: id, userId: res.locals.user.id, role: "owner" });
+        await insertOrganization(tx, id, input);
+        await insertOwner(tx, id, res.locals.user.id);
       });
     } catch (error) {
       if (isDuplicate(error)) return sendError(res, 409, "conflict", "That slug is taken");
       throw error;
     }
     res.status(201).json({ id, ...input, role: "owner" });
-  });
+  };
 
-  router.get("/orgs/:orgId", requireRole(db, "viewer"), async (req, res) => {
+  const getOrganization = async (req: Request, res: Response) => {
     const orgId = req.params.orgId as string;
     const [org] = await withOrg(db, orgId, (tx) =>
-      tx.select({ id: organizations.id, name: organizations.name, slug: organizations.slug }).from(organizations).where(eq(organizations.id, orgId)),
+      findOrganization(tx, orgId),
     );
     res.json({ ...org, role: res.locals.role });
-  });
+  };
 
-  const projectFields = { id: projects.id, name: projects.name, key: projects.key, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt, brief: projects.briefMd };
-
-  router.get("/orgs/:orgId/projects", requireRole(db, "viewer"), async (req, res) => {
+  const listProjects = async (req: Request, res: Response) => {
     const orgId = req.params.orgId as string;
     const data = await withOrg(db, orgId, (tx) =>
-      tx.select(projectFields).from(projects).where(eq(projects.organizationId, orgId)).orderBy(asc(projects.name)),
+      selectProjects(tx, orgId),
     );
     res.json({ data });
-  });
+  };
 
-  router.post("/orgs/:orgId/projects", requireRole(db, "admin"), async (req, res) => {
+  const createProject = async (req: Request, res: Response) => {
     const orgId = req.params.orgId as string;
     const input = parse(res, newProject, req.body);
     if (!input) return;
     try {
       const [project] = await withOrg(db, orgId, (tx) =>
-        tx.insert(projects).values({ organizationId: orgId, ...input }).returning(projectFields),
+        insertProject(tx, orgId, input),
       );
       res.status(201).json(project);
     } catch (error) {
       if (isDuplicate(error)) return sendError(res, 409, "conflict", "That project key is taken");
       throw error;
     }
-  });
+  };
 
-  // Rename, archive or restore. The key stays, because task numbers are shown with it.
-  router.patch("/orgs/:orgId/projects/:projectId", requireRole(db, "admin"), async (req, res) => {
+  const updateProject = async (req: Request, res: Response) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     const input = parse(res, projectChange, req.body);
     if (!input) return;
@@ -91,24 +85,20 @@ export function organizationRoutes(db: Db) {
     if (!z.uuid().safeParse(projectId).success) return missing();
     const respond = await withOrg(db, orgId, async (tx) => {
       // The lock run starts take, so that a run cannot begin while its project is being archived.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
+      await lockOrganizationRuns(tx, orgId);
       const own = and(eq(projects.id, projectId), eq(projects.organizationId, orgId));
-      const [before] = await tx.select(projectFields).from(projects).where(own);
+      const [before] = await findProject(tx, own);
       if (!before) return missing;
       const archive = input.archived === true && !before.archivedAt;
       const restore = input.archived === false && !!before.archivedAt;
       const rename = input.name !== undefined && input.name !== before.name;
       if (archive) {
-        const [running] = await tx.select({ id: taskRuns.id }).from(taskRuns)
-          .innerJoin(tasks, eq(tasks.id, taskRuns.taskId))
-          .where(and(eq(taskRuns.organizationId, orgId), eq(tasks.projectId, projectId), eq(taskRuns.status, "running"))).limit(1);
+        const [running] = await findRunningRun(tx, orgId, projectId);
         if (running) return () => sendError(res, 409, "conflict", "An AI employee is still working in this project. Wait or cancel the run first.");
       }
       const briefChanged = input.brief !== undefined && input.brief !== (before.brief ?? "");
       if (!archive && !restore && !rename && !briefChanged) return () => res.json(before);
-      const [project] = await tx.update(projects)
-        .set({ ...(rename ? { name: input.name } : {}), ...(archive ? { archivedAt: new Date() } : {}), ...(restore ? { archivedAt: null } : {}), ...(briefChanged ? { briefMd: input.brief || null } : {}) })
-        .where(own).returning(projectFields);
+      const [project] = await updateProjectFields(tx, own, rename, archive, restore, briefChanged, input);
       const log = (action: string, details: Record<string, string>) =>
         recordInOrg(tx, orgId, res.locals.user, { action, targetType: "project", targetId: projectId, details });
       if (rename) await log("project.renamed", { from: before.name, to: project!.name });
@@ -117,10 +107,9 @@ export function organizationRoutes(db: Db) {
       return () => res.json(project);
     });
     respond();
-  });
+  };
 
-  // The kill switch: stops every AI employee of one project until it is turned off again.
-  router.post("/orgs/:orgId/projects/:projectId/kill-switch", requireRole(db, "admin"), async (req, res) => {
+  const setKillSwitch = async (req: Request, res: Response) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     const input = parse(res, killSwitch, req.body);
     if (!input) return;
@@ -128,24 +117,21 @@ export function organizationRoutes(db: Db) {
     if (!z.uuid().safeParse(projectId).success) return missing();
     const respond = await withOrg(db, orgId, async (tx) => {
       // The lock run starts take, so that no run begins halfway through.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
+      await lockOrganizationRuns(tx, orgId);
       const own = and(eq(projects.id, projectId), eq(projects.organizationId, orgId));
-      const [before] = await tx.select(projectFields).from(projects).where(own);
+      const [before] = await findProject(tx, own);
       if (!before) return missing;
       if (!!before.stoppedAt === input.paused) return () => res.json(before);
-      const [project] = await tx.update(projects).set({ stoppedAt: input.paused ? new Date() : null }).where(own).returning(projectFields);
+      const [project] = await setStopped(tx, own, input.paused);
       let cancelled = 0;
       if (input.paused) {
         // Waiting and working runs stop; an answer that arrives afterwards is thrown away.
-        const working = tx.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.organizationId, orgId), eq(tasks.projectId, projectId)));
-        const stopped = await tx.update(taskRuns).set({ status: "cancelled", error: null, finishedAt: new Date() })
-          .where(and(eq(taskRuns.organizationId, orgId), eq(taskRuns.status, "running"), inArray(taskRuns.taskId, working)))
-          .returning({ id: taskRuns.id, taskId: taskRuns.taskId });
+        const working = selectProjectTasks(tx, orgId, projectId);
+        const stopped = await cancelRunsOfTasks(tx, orgId, working);
         cancelled = stopped.length;
         if (cancelled) {
-          await tx.delete(runJobs).where(and(eq(runJobs.organizationId, orgId), inArray(runJobs.runId, stopped.map((r) => r.id))));
-          await tx.update(tasks).set({ status: "todo" })
-            .where(and(eq(tasks.organizationId, orgId), inArray(tasks.id, stopped.map((r) => r.taskId)), eq(tasks.status, "in_progress")));
+          await deleteRunJobs(tx, orgId, stopped.map((r) => r.id));
+          await returnTasksToTodo(tx, orgId, stopped.map((r) => r.taskId));
         }
       }
       await recordInOrg(tx, orgId, res.locals.user, {
@@ -155,7 +141,7 @@ export function organizationRoutes(db: Db) {
       return () => res.json(project);
     });
     respond();
-  });
+  };
 
-  return router;
+  return { createOrganization, getOrganization, listProjects, createProject, updateProject, setKillSwitch };
 }

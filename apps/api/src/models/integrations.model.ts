@@ -1,7 +1,7 @@
 // Database queries for integrations. Each runs inside the caller's tenant transaction.
 import { schema } from "@uswah/db";
 import { and, eq, inArray } from "drizzle-orm";
-import { GOOGLE_SERVICES, type GoogleService } from "../models/google-connections.model.js";
+import { GOOGLE_SERVICES, type GoogleService } from "./google-connections.model.js";
 import { type Provider } from "../integrations/catalog.js";
 import { type Tx } from "../tools/types.js";
 
