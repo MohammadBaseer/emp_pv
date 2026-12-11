@@ -88,26 +88,41 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
     if (!outcome.ok) return outcome.respond();
     const { created, refresh } = outcome;
     if (!refresh) return res.status(201).json({ ...created, synced: false });
-    // The event is kept here even if Google says no: the person is told, and can try again with a new event.
+    // The event is kept here even if Google says no: the person is told. Our own id for the Google event (the id here without
+    // dashes) is known before the call, so an event that may have reached Google can be removed again if anything goes wrong.
+    const forGoogle = created.id.replaceAll("-", "");
+    let token: string | undefined;
+    let reached = false;
     try {
-      const googleEventId = await calendar.createAllDay(await google.accessToken(refresh), fields);
-      await withOrg(db, orgId, (tx) => setGoogleEvent(tx, orgId, created.id, googleEventId));
+      token = await google.accessToken(refresh);
+      reached = true;
+      const googleEventId = await calendar.createAllDay(token, { id: forGoogle, ...fields });
+      const [saved] = await withOrg(db, orgId, (tx) => setGoogleEvent(tx, orgId, created.id, googleEventId));
+      if (!saved) {
+        // Deleted here meanwhile: it must not stay in Google.
+        await calendar.remove(token, googleEventId).catch(() => undefined);
+        return res.status(201).json({ ...created, synced: false });
+      }
       res.status(201).json({ ...created, synced: true });
     } catch (error) {
+      // The request may have reached Google (a timeout) or the database failed after it did: take the event back out, best effort.
+      if (token && reached && (!(error instanceof GoogleError) || error.unsure)) await calendar.remove(token, forGoogle).catch(() => undefined);
       if (!(error instanceof GoogleError)) throw error;
-      res.status(201).json({ ...created, synced: false, googleError: error.message });
+      res.status(201).json({ ...created, synced: false, googleError: error.unsure ? `${error.message}. Check Google Calendar: the event may or may not have been made there.` : error.message });
     }
   };
 
   const deleteEvent = async (req: Request, res: Response) => {
     const { orgId, eventId } = req.params as { orgId: string; eventId: string };
+    // `?keepInGoogle=1`: delete it here only, when Google cannot be asked (it keeps refusing). An admin or owner chooses this knowingly.
+    const keepInGoogle = req.query.keepInGoogle === "1";
     const [event] = isId(eventId) ? await withOrg(db, orgId, (tx) => findEvent(tx, orgId, eventId)) : [];
     if (!event) return notFound(res, "Event");
     if (event.googleEventId) {
       if (!mayUseGoogle(res.locals.role)) return sendError(res, 403, "forbidden", "Only an admin or owner can delete an event that is in Google Calendar");
       const refresh = vault ? await withOrg(db, orgId, (tx) => projectGoogleToken(tx, vault, orgId, event.projectId, "calendar")) : undefined;
-      // Without a connection there is nothing to ask Google; the event stays there and is only removed here.
-      if (refresh) {
+      // Without a connection (or when asked to keep it) there is nothing to ask Google; the event stays there and is only removed here.
+      if (refresh && !keepInGoogle) {
         try {
           await calendar.remove(await google.accessToken(refresh), event.googleEventId);
         } catch (error) {
@@ -119,6 +134,10 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
     }
     const [gone] = await withOrg(db, orgId, (tx) => deleteEventById(tx, orgId, eventId));
     if (!gone) return notFound(res, "Event");
+    // Say so when it is still in Google, instead of leaving the person to think it is gone from there too.
+    if (event.googleEventId && (keepInGoogle || !(vault && (await withOrg(db, orgId, (tx) => projectGoogleToken(tx, vault, orgId, event.projectId, "calendar")))))) {
+      return res.status(200).json({ notice: "Removed here only. The event is still in Google Calendar: delete it there yourself." });
+    }
     res.status(204).end();
   };
 

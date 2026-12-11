@@ -53,12 +53,13 @@ export function createCalendar(google: Google) {
       return made.htmlLink ?? "https://calendar.google.com/calendar";
     },
     /** Creates an all-day event on the primary calendar (a plain day, as the team calendar has), without inviting anyone. */
-    async createAllDay(accessToken: string, event: { title: string; day: string }) {
+    async createAllDay(accessToken: string, event: { id: string; title: string; day: string }) {
       const next = new Date(Date.parse(`${event.day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
       const made = await google.call<{ id: string }>(`${base}?sendUpdates=none`, google.authed(accessToken, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ summary: event.title, start: { date: event.day }, end: { date: next } }),
+        // The id is ours (letters a to v and digits), so that the event is known even if the answer never arrives.
+        body: JSON.stringify({ id: event.id, summary: event.title, start: { date: event.day }, end: { date: next } }),
       }));
       return made.id;
     },

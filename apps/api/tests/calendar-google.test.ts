@@ -116,7 +116,8 @@ describe("team calendar and Google Calendar", () => {
     expect(made).toMatchObject({ method: "POST", auth: `Bearer ${google.access}` });
     expect(made.url).toContain("sendUpdates=none");
     const sent = JSON.parse(made.body);
-    expect(sent).toEqual({ summary: "Launch", start: { date: day(2) }, end: { date: day(3) } });
+    // The id is ours (the event id without dashes), so that the event can be taken back out of Google if something goes wrong.
+    expect(sent).toEqual({ id: launch.id.replaceAll("-", ""), summary: "Launch", start: { date: day(2) }, end: { date: day(3) } });
     const listed = (await view()).body.events as { id: string; synced: boolean }[];
     expect(listed.find((e) => e.id === launch.id)?.synced).toBe(true);
     expect(listed.find((e) => e.id === lunch.id)?.synced).toBe(false);
@@ -129,6 +130,13 @@ describe("team calendar and Google Calendar", () => {
     const failed = (await alice.post(events).send({ title: "Offsite", day: day(4), google: true }).expect(201)).body;
     expect(failed).toMatchObject({ title: "Offsite", synced: false });
     expect(failed.googleError).toContain("Google refused");
+    // Google may have made it and the answer was lost: the person is told to check, and the event is taken back out.
+    google.next = 500;
+    const lost = (await alice.post(events).send({ title: "Lost answer", day: day(4), google: true }).expect(201)).body;
+    expect(lost).toMatchObject({ synced: false });
+    expect(lost.googleError).toContain("Check Google Calendar");
+    expect(writes().at(-1)).toMatchObject({ method: "DELETE" });
+    expect(writes().at(-1)!.url).toContain(`/events/${lost.id.replaceAll("-", "")}`);
     google.next = 200;
 
     // Deleting: a member cannot remove an event that is in Google; another organization cannot see it.
@@ -139,6 +147,20 @@ describe("team calendar and Google Calendar", () => {
     google.next = 500;
     expect((await alice.delete(`${org}/calendar-events/${launch.id}`)).status).toBe(502);
     expect(((await view()).body.events as { id: string }[]).some((e) => e.id === launch.id)).toBe(true);
+    google.next = 200;
+    // Google keeps refusing: an admin may delete it here only, and is told that it stays in Google. A member cannot.
+    google.next = 500;
+    expect((await carol.delete(`${org}/calendar-events/${launch.id}?keepInGoogle=1`)).status).toBe(403);
+    const stuck = (await alice.post(events).send({ title: "Stuck", day: day(6), google: true }).expect(201)).body;
+    expect(stuck.synced).toBe(false);
+    google.next = 200;
+    const stuck2 = (await alice.post(events).send({ title: "Stuck too", day: day(6), google: true }).expect(201)).body;
+    google.next = 500;
+    expect((await alice.delete(`${org}/calendar-events/${stuck2.id}`)).status).toBe(502);
+    const local = await alice.delete(`${org}/calendar-events/${stuck2.id}?keepInGoogle=1`);
+    expect(local.status).toBe(200);
+    expect(local.body.notice).toContain("still in Google Calendar");
+    expect(((await view()).body.events as { id: string }[]).some((e) => e.id === stuck2.id)).toBe(false);
     google.next = 200;
     // It goes from Google first, then here.
     expect((await alice.delete(`${org}/calendar-events/${launch.id}`)).status).toBe(204);

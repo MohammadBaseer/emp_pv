@@ -38,7 +38,7 @@ export function findEvent(tx: Tx, orgId: string, eventId: string) {
 }
 
 export function setGoogleEvent(tx: Tx, orgId: string, eventId: string, googleEventId: string) {
-  return tx.update(events).set({ googleEventId }).where(and(eq(events.id, eventId), eq(events.organizationId, orgId)));
+  return tx.update(events).set({ googleEventId }).where(and(eq(events.id, eventId), eq(events.organizationId, orgId))).returning({ id: events.id });
 }
 
 export function deleteEventById(tx: Tx, orgId: string, eventId: string) {

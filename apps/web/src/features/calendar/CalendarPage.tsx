@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LuChevronLeft, LuChevronRight, LuX } from "react-icons/lu";
 import { PageHeader, toast, useMounted } from "@/components/ui";
 import { teamCalendar, type CalendarData } from "@/lib/inbox-calendar";
+import { ApiError } from "@/lib/api";
 import { isDemo } from "@/lib/workspace";
 import { routes } from "@/lib/routes";
 import { byId, taskKey } from "@/lib/selectors";
@@ -46,6 +47,23 @@ export function CalendarPage({ projectId }: { projectId: string }) {
     }
   };
 
+  // Google may refuse (or be unreachable) while the event is also in Google Calendar: then the person may delete it here only.
+  const removeEvent = async (id: string) => {
+    try {
+      const answer = await teamCalendar.remove(id).catch(async (e: unknown) => {
+        if (!(e instanceof ApiError) || e.code !== "google_error") throw e;
+        if (!window.confirm(`${e.message}\n\nDelete it here only? It will stay in Google Calendar.`)) return "declined" as const;
+        return teamCalendar.remove(id, true);
+      });
+      // An empty answer (204, which the API helper gives as null) means it is gone; only "declined" leaves it be.
+      if (answer === "declined") return;
+      toast(answer?.notice ?? "Event deleted", answer?.notice ? "error" : undefined);
+      load();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
   return (
     <>
       <PageHeader crumb={`${state.project.name} / Team calendar`} title="Team calendar" subtitle="Due dates, events and scheduled work for the whole team."
@@ -73,7 +91,7 @@ export function CalendarPage({ projectId }: { projectId: string }) {
           {data?.google?.connected && data.google.canUse && (
             <label className="row small" style={{ gap: 6 }}>
               <input type="checkbox" checked={toGoogle} onChange={(e) => setToGoogle(e.target.checked)} />
-              Also add to Google Calendar
+              Also add to Google Calendar (an all-day event, nobody is invited)
             </label>
           )}
           <button className="btn btn-secondary" type="submit" disabled={!title.trim() || !day}>Add event</button>
@@ -96,7 +114,7 @@ export function CalendarPage({ projectId }: { projectId: string }) {
                   <span key={e.id} className="cal-event sprint row" title={e.title} style={{ gap: 4 }}>
                     <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{e.title}</span>
                     {e.synced && <span className="small" title="Also in Google Calendar" aria-label="Also in Google Calendar">G</span>}
-                    <button type="button" className="cal-remove" aria-label={`Delete event ${e.title}`} onClick={() => void change(() => teamCalendar.remove(e.id), "Event deleted")}><LuX aria-hidden /></button>
+                    <button type="button" className="cal-remove" aria-label={`Delete event ${e.title}`} onClick={() => void removeEvent(e.id)}><LuX aria-hidden /></button>
                   </span>
                 ))}
                 {coming.map((s) => (

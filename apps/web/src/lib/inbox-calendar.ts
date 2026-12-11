@@ -51,7 +51,8 @@ export const teamCalendar = {
     const { orgId, projectId } = currentProject()!;
     return api<{ synced: boolean; googleError?: string }>(`/orgs/${orgId}/projects/${projectId}/calendar-events`, "POST", google ? { title, day, google } : { title, day });
   },
-  async remove(id: string) {
-    await api(`/orgs/${currentProject()!.orgId}/calendar-events/${id}`, "DELETE");
+  /** `keepInGoogle`: delete it here only. The answer may carry a notice, when the event stays in Google Calendar. */
+  async remove(id: string, keepInGoogle = false) {
+    return api<{ notice?: string } | undefined>(`/orgs/${currentProject()!.orgId}/calendar-events/${id}${keepInGoogle ? "?keepInGoogle=1" : ""}`, "DELETE");
   },
 };
