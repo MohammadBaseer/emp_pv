@@ -19,8 +19,8 @@ export function lockApproval(tx: Tx, own: SQL | undefined) {
   return tx.select().from(approvals).where(own).for("update");
 }
 
-export function findProjectArchived(tx: Tx, projectId: string) {
-  return tx.select({ archivedAt: projects.archivedAt }).from(projects).where(eq(projects.id, projectId));
+export function findProjectArchived(tx: Tx, orgId: string, projectId: string) {
+  return tx.select({ archivedAt: projects.archivedAt }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
 }
 
 export function findEmployeeStatus(tx: Tx, orgId: string, employeeId: string) {
@@ -49,8 +49,8 @@ export function saveResultUrl(tx: Tx, own: SQL | undefined, url: string) {
   return tx.update(approvals).set({ resultUrl: url }).where(own).returning();
 }
 
-export function findPendingApproval(tx: Tx, taskId: string) {
-  return tx.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.taskId, taskId), eq(approvals.status, "pending")));
+export function findPendingApproval(tx: Tx, orgId: string, taskId: string) {
+  return tx.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.taskId, taskId), eq(approvals.organizationId, orgId), eq(approvals.status, "pending")));
 }
 
 export function moveTaskToReview(tx: Tx, orgId: string, taskId: string) {

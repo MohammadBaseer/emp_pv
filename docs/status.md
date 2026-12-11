@@ -6,6 +6,8 @@ How to keep it: add an entry when work lands, say what was tried with the real s
 
 ## Done and merged to `main`
 
+- Organization filter on every by-id query (11 December 2026): the queries for tasks, employees, approvals, job descriptions, runs, recurring tasks, chat and feedback that relied on row-level security alone now also filter by `organization_id` (the model functions take `orgId`). Found by the security review of the layer split; no behaviour change, no migration. Tested by the existing suite (178 tests) and the browser tests; not tried with any real outside service.
+
 - The API is split by layer (11 December 2026): `apps/api/src/` has `routes/`, `controllers/`, `services/`, `models/`, `middleware/`, `integrations/`, `tools/`, `jobs/`, `config/` and `utils/`. Code was moved, not rewritten: addresses, permissions and the database are unchanged. Entries below name the files as they were before this; for example `apps/api/src/tasks.ts` is now `routes/tasks.routes.ts`, `controllers/tasks.controller.ts` and `models/tasks.model.ts`. Not tried with any real outside service.
 
 - The app is named Uswah (PR #25). Packages are `@uswah/*`. The API's database account is `uswah_app`. Browser storage keys and encryption labels keep `crew`: do not rename the labels, or saved GitHub keys cannot be read. A GitHub App created earlier keeps its old name.

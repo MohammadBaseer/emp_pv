@@ -67,7 +67,7 @@ export function approvalController(db: Db, registry: ToolRegistry, timing: Appro
 
       const body = input as Record<string, unknown> & typeof input;
       const approved = body.decision === "approve";
-      const [project] = await findProjectArchived(tx, approval.projectId);
+      const [project] = await findProjectArchived(tx, orgId, approval.projectId);
       // Rejecting changes nothing, so it stays possible.
       if (approved && project?.archivedAt) return () => sendError(res, 409, "conflict", "This project is archived. Restore it first.");
       const [employee] = await findEmployeeStatus(tx, orgId, approval.employeeId);

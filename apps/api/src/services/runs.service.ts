@@ -50,7 +50,7 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
       // The row lock stops two requests from starting two runs.
       const [task] = await lockTask(tx, orgId, taskId);
       if (!task) return fail(404, "not_found", "Task not found");
-      const [project] = await findProjectForRun(tx, task.projectId);
+      const [project] = await findProjectForRun(tx, orgId, task.projectId);
       if (project?.archivedAt) return fail(409, "conflict", "This project is archived. Restore it first.");
       if (project?.stoppedAt) return fail(409, "conflict", "The kill switch is on: no AI employee works in this project until an owner or admin turns it off");
       if (task.status === "done" || (task.status === "needs_review" && !options.continue)) return fail(409, "conflict", "Review or reopen the task first");
@@ -64,13 +64,13 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
         : [];
       if (!employee || employee.status !== "active") return fail(409, "conflict", "Assign the task to an active employee");
       const [job] = employee.jobDescriptionId
-        ? await findApprovedJob(tx, employee.jobDescriptionId)
+        ? await findApprovedJob(tx, orgId, employee.jobDescriptionId)
         : [];
       if (!job) return fail(409, "conflict", `${employee.name} needs an approved job description first`);
 
-      const [running] = await findRunningRun(tx, taskId);
+      const [running] = await findRunningRun(tx, orgId, taskId);
       if (running) return fail(409, "conflict", "A run is already in progress");
-      const [pending] = await findPendingApproval(tx, taskId);
+      const [pending] = await findPendingApproval(tx, orgId, taskId);
       if (pending) return fail(409, "conflict", "Approve or reject the pending request first");
 
       if ((await runsToday(tx, orgId)) >= dailyRunLimit) {
@@ -86,9 +86,9 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
         }
       }
 
-      const [previous] = await findPreviousAnswer(tx, taskId);
-      const comments = await selectComments(tx, taskId);
-      const subtasks = await selectSubtaskTitles(tx, taskId);
+      const [previous] = await findPreviousAnswer(tx, orgId, taskId);
+      const comments = await selectComments(tx, orgId, taskId);
+      const subtasks = await selectSubtaskTitles(tx, orgId, taskId);
       const decided = await selectDecidedRequests(tx, orgId, taskId);
       const allNotes = await selectNotes(tx, orgId, employee.id);
       const documents = await selectDocuments(tx, orgId, task.projectId);

@@ -117,7 +117,7 @@ export function employeeController(db: Db) {
       if (input.jobDescriptionId && !(await hasJobDescription(tx, orgId, employee.projectId, input.jobDescriptionId))) {
         return () => sendError(res, 400, "validation_failed", "Job description must belong to this project");
       }
-      const [updated] = await updateEmployeeById(tx, id, input);
+      const [updated] = await updateEmployeeById(tx, orgId, id, input);
       return () => res.json(updated);
     }).then((respond) => respond());
   };
@@ -140,18 +140,18 @@ export function employeeController(db: Db) {
         return () => sendError(res, 409, "conflict", "Rehire the parent first");
       }
       // The status condition makes concurrent transitions safe.
-      const [updated] = await moveStatus(tx, id, set(), from);
+      const [updated] = await moveStatus(tx, orgId, id, set(), from);
       if (!updated) return () => sendError(res, 409, "conflict", `Cannot ${action} an employee who is ${employee.status}`);
       if (action === "fire") {
-        await clearManager(tx, id);
-        await fireSubagents(tx, id);
+        await clearManager(tx, orgId, id);
+        await fireSubagents(tx, orgId, id);
         // Open tasks of the employee and their subagents become unassigned; finished ones keep their history.
-        const gone = selectLeaving(tx, id);
+        const gone = selectLeaving(tx, orgId, id);
         // Work that is going on for them stops: an answer that arrives later is thrown away.
         const running = await cancelRunsOf(tx, orgId, gone);
-        if (running.length) await deleteRunJobs(tx, running.map((r) => r.id));
-        await reassignOpenTasks(tx, gone, heir?.id ?? null);
-        if (running.length) await returnTasksToTodo(tx, running.map((r) => r.taskId));
+        if (running.length) await deleteRunJobs(tx, orgId, running.map((r) => r.id));
+        await reassignOpenTasks(tx, orgId, gone, heir?.id ?? null);
+        if (running.length) await returnTasksToTodo(tx, orgId, running.map((r) => r.taskId));
       }
       return () => res.json(updated);
     }).then((respond) => respond());

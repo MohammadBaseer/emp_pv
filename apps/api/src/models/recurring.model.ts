@@ -36,10 +36,10 @@ export function lockRule(tx: Tx, orgId: string, ruleId: string) {
   return tx.select().from(recurringTasks).where(and(eq(recurringTasks.id, ruleId), eq(recurringTasks.organizationId, orgId))).for("update");
 }
 
-export function updateRuleById(tx: Tx, ruleId: string, input: Partial<typeof recurringTasks.$inferInsert>, schedule: { nextRunAt?: Date }) {
+export function updateRuleById(tx: Tx, orgId: string, ruleId: string, input: Partial<typeof recurringTasks.$inferInsert>, schedule: { nextRunAt?: Date }) {
   return tx.update(recurringTasks)
     .set({ ...input, ...schedule, updatedAt: new Date() })
-    .where(eq(recurringTasks.id, ruleId)).returning();
+    .where(and(eq(recurringTasks.id, ruleId), eq(recurringTasks.organizationId, orgId))).returning();
 }
 
 export function deleteRuleById(tx: Tx, orgId: string, ruleId: string) {
@@ -55,26 +55,26 @@ export function lockDueRule(tx: Tx, orgId: string, id: string) {
   return tx.select().from(recurringTasks).where(and(eq(recurringTasks.id, id), eq(recurringTasks.organizationId, orgId))).for("update");
 }
 
-export function advanceRule(tx: Tx, id: string, now: Date, nextRunAt: Date) {
-  return tx.update(recurringTasks).set({ lastRunAt: now, nextRunAt: nextRunAt }).where(eq(recurringTasks.id, id));
+export function advanceRule(tx: Tx, orgId: string, id: string, now: Date, nextRunAt: Date) {
+  return tx.update(recurringTasks).set({ lastRunAt: now, nextRunAt: nextRunAt }).where(and(eq(recurringTasks.id, id), eq(recurringTasks.organizationId, orgId)));
 }
 
-export function findProjectArchived(tx: Tx, projectId: string) {
-  return tx.select({ archivedAt: projects.archivedAt }).from(projects).where(eq(projects.id, projectId));
+export function findProjectArchived(tx: Tx, orgId: string, projectId: string) {
+  return tx.select({ archivedAt: projects.archivedAt }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
 }
 
 export function findEmployeeStatus(tx: Tx, orgId: string, employeeId: string) {
   return tx.select({ status: aiEmployees.status }).from(aiEmployees).where(and(eq(aiEmployees.id, employeeId), eq(aiEmployees.organizationId, orgId)));
 }
 
-export function takeTaskNumber(tx: Tx, projectId: string) {
+export function takeTaskNumber(tx: Tx, orgId: string, projectId: string) {
   return tx.update(projects).set({ nextTaskNumber: sql`${projects.nextTaskNumber} + 1` })
-    .where(eq(projects.id, projectId)).returning({ next: projects.nextTaskNumber });
+    .where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId))).returning({ next: projects.nextTaskNumber });
 }
 
-export function lastBacklogPosition(tx: Tx, projectId: string) {
+export function lastBacklogPosition(tx: Tx, orgId: string, projectId: string) {
   return tx.select({ sortOrder: tasks.sortOrder }).from(tasks)
-    .where(and(eq(tasks.projectId, projectId), eq(tasks.status, "backlog"))).orderBy(desc(tasks.sortOrder)).limit(1);
+    .where(and(eq(tasks.organizationId, orgId), eq(tasks.projectId, projectId), eq(tasks.status, "backlog"))).orderBy(desc(tasks.sortOrder)).limit(1);
 }
 
 export function insertRecurringTask(tx: Tx, orgId: string, current: typeof recurringTasks.$inferSelect, number: number, assignee: string | null, sortOrder: number) {
@@ -85,6 +85,6 @@ export function insertRecurringTask(tx: Tx, orgId: string, current: typeof recur
     }).returning();
 }
 
-export function findProjectKey(tx: Tx, projectId: string) {
-  return tx.select({ key: projects.key }).from(projects).where(eq(projects.id, projectId));
+export function findProjectKey(tx: Tx, orgId: string, projectId: string) {
+  return tx.select({ key: projects.key }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
 }

@@ -21,21 +21,21 @@ export function createRecurringSweep(db: Db, startRun: ReturnType<typeof createR
           const [current] = await lockDueRule(tx, orgId, id);
           if (!current || !current.enabled || current.nextRunAt.getTime() > now.getTime()) return false;
           // Always moves forward, even if the server was off for days: one task, not one for each missed time.
-          await advanceRule(tx, id, now, nextRun(current, now));
-          const [project] = await findProjectArchived(tx, current.projectId);
+          await advanceRule(tx, orgId, id, now, nextRun(current, now));
+          const [project] = await findProjectArchived(tx, orgId, current.projectId);
           if (!project || project.archivedAt) return false;
           const [employee] = current.assigneeEmployeeId
             ? await findEmployeeStatus(tx, orgId, current.assigneeEmployeeId)
             : [];
           const assignee = employee && employee.status !== "fired" ? current.assigneeEmployeeId : null;
-          const [{ next }] = await takeTaskNumber(tx, current.projectId);
-          const [last] = await lastBacklogPosition(tx, current.projectId);
+          const [{ next }] = await takeTaskNumber(tx, orgId, current.projectId);
+          const [last] = await lastBacklogPosition(tx, orgId, current.projectId);
           const [task] = await insertRecurringTask(tx, orgId, current, next - 1, assignee, (last?.sortOrder ?? 0) + 1);
           if (!current.autoRun || !assignee || !startRun) return true;
           const result = await startRun(tx, orgId, task.id, {}, null);
           if ("problem" in result) {
             if (current.createdByUserId) {
-              const [key] = await findProjectKey(tx, current.projectId);
+              const [key] = await findProjectKey(tx, orgId, current.projectId);
               await add(tx, orgId, [{
                 userId: current.createdByUserId, kind: "recurring_not_started", title: `A recurring task was made but not started`,
                 body: `${key?.key}-${task.number}: ${task.title}\n${result.problem.message}`, link: `/p/${current.projectId}/kanban?task=${task.id}`,

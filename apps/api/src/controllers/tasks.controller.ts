@@ -71,8 +71,8 @@ export function taskController(db: Db) {
       if (problem) return () => sendError(res, 400, "validation_failed", problem);
       if (input.sprintId && !(await sprintInProject(tx, orgId, projectId, input.sprintId))) return () => sendError(res, 400, "validation_failed", "Choose a sprint of this project");
       // Updating the counter also locks the project row until commit.
-      const [{ next }] = await takeTaskNumber(tx, projectId);
-      const [created] = await insertTask(tx, orgId, projectId, input, next - 1, res.locals.user.id, await lastPosition(tx, projectId, "backlog"));
+      const [{ next }] = await takeTaskNumber(tx, orgId, projectId);
+      const [created] = await insertTask(tx, orgId, projectId, input, next - 1, res.locals.user.id, await lastPosition(tx, orgId, projectId, "backlog"));
       return () => res.status(201).json(created);
     }).then((respond) => respond()); // respond only after the transaction has committed
   };
@@ -100,7 +100,7 @@ export function taskController(db: Db) {
         if (problem) return () => sendError(res, 400, "validation_failed", problem);
       }
       if (input.sprintId && !(await sprintInProject(tx, orgId, task.projectId, input.sprintId))) return () => sendError(res, 400, "validation_failed", "Choose a sprint of this project");
-      const [updated] = await updateTaskFields(tx, taskId, input);
+      const [updated] = await updateTaskFields(tx, orgId, taskId, input);
       return () => res.json(updated);
     }).then((respond) => respond());
   };
@@ -122,21 +122,21 @@ export function taskController(db: Db) {
     await withOrg(db, orgId, async (tx) => {
       const found = await find(tx, orgId, taskId);
       if (!found) return () => notFound(res, "Task");
-      await lockBoard(tx, found.projectId);
+      await lockBoard(tx, orgId, found.projectId);
       let sortOrder: number;
       if (input.beforeId) {
         const next = await find(tx, orgId, input.beforeId);
         if (!next || next.id === taskId || next.projectId !== found.projectId || next.status !== input.status) {
           return () => sendError(res, 400, "validation_failed", "beforeId must be another task in the target column");
         }
-        const [previous] = await positionBefore(tx, found.projectId, input.status, taskId, next.sortOrder);
+        const [previous] = await positionBefore(tx, orgId, found.projectId, input.status, taskId, next.sortOrder);
         // Halving the gap is enough for about 50 moves into the same spot; renumber the column if that is ever reached.
         sortOrder = previous ? (previous.sortOrder + next.sortOrder) / 2 : next.sortOrder - 1;
       } else {
-        sortOrder = await lastPosition(tx, found.projectId, input.status, taskId);
+        sortOrder = await lastPosition(tx, orgId, found.projectId, input.status, taskId);
       }
       const completedAt = input.status === "done" ? (found.completedAt ?? new Date()) : null;
-      const [updated] = await saveMove(tx, taskId, input.status, sortOrder, completedAt);
+      const [updated] = await saveMove(tx, orgId, taskId, input.status, sortOrder, completedAt);
       return () => res.json(updated);
     }).then((respond) => respond());
   };
@@ -146,7 +146,7 @@ export function taskController(db: Db) {
     const data = isId(taskId)
       ? await withOrg(db, orgId, async (tx) =>
           (await find(tx, orgId, taskId))
-            ? selectComments(tx, taskId)
+            ? selectComments(tx, orgId, taskId)
             : null)
       : null;
     if (!data) return notFound(res, "Task");
