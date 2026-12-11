@@ -37,7 +37,7 @@ import { errorReportingRoutes } from "./error-reporting.js";
 import { refineRoutes } from "./refine.js";
 import { feedbackRoutes } from "./feedback.js";
 import { teamCalendarRoutes } from "./team-calendar.js";
-import { sprintRoutes } from "./sprints.js";
+import { sprintRoutes } from "./routes/sprints.routes.js";
 import { attachmentRoutes } from "./attachments.js";
 import { facebookTool, instagramTool } from "./tools/meta.js";
 import { notionTool } from "./tools/notion.js";
