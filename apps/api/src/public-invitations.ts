@@ -8,7 +8,8 @@ import { sendError } from "./utils/http.js";
 import { recordInOrg } from "./models/org-log.model.js";
 import { type Db } from "./utils/db.js";
 import { parse } from "./utils/validate.js";
-import { hashToken, InvitationOptions, slugFor, signupStatus, pending } from "./invitations.js";
+import { hashToken, InvitationOptions, slugFor } from "./services/invitations.service.js";
+import { signupStatus, pending } from "./models/invitations.model.js";
 
 const { invitations, memberships, organizations, platformInvitations: signups, users } = schema;
 

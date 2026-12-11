@@ -13,7 +13,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/config/auth.js";
-import { hashToken } from "../src/invitations.js";
+import { hashToken } from "../src/services/invitations.service.js";
 
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);
