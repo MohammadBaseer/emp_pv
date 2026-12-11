@@ -5,7 +5,7 @@ import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { sendError } from "./utils/http.js";
-import { add } from "./inbox.js";
+import { add } from "./services/inbox.service.js";
 import { parse } from "./utils/validate.js";
 import { requireRole } from "./middleware/require-role.js";
 import { type Db } from "./utils/db.js";

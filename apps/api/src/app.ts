@@ -65,7 +65,7 @@ import { checkOrigin, requireUser } from "./middleware/auth.js";
 import { sendError } from "./utils/http.js";
 import { jobDescriptionRoutes } from "./routes/job-descriptions.routes.js";
 import type { Mailer } from "./config/mailer.js";
-import { inboxRoutes } from "./inbox.js";
+import { inboxRoutes } from "./routes/inbox.routes.js";
 import { questionTool } from "./tools/question.js";
 import { createRecurringSweep, recurringRoutes } from "./recurring.js";
 import { createRateLimits, type RateLimitOptions } from "./middleware/rate-limit.js";

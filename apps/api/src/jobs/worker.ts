@@ -4,7 +4,7 @@ import { schema, withOrg, withWorker } from "@uswah/db";
 import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { emailApprovers, type ApprovalEmail } from "../services/approval-email.service.js";
 import { sweepApprovals } from "./approval-sweep.js";
-import { notifyApprovers, notifyBudget, notifyRunEnded } from "../inbox.js";
+import { notifyApprovers, notifyBudget, notifyRunEnded } from "../services/inbox.service.js";
 import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "../config/approval-timing.js";
 import type { Llm } from "../config/llm.js";
 import { LlmError } from "../config/llm.js";
