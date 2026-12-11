@@ -70,6 +70,25 @@ export async function employeeSheet(tx: Tx, orgId: string, employeeId: string) {
   return found?.scope.sheetId ? { level: found.level, projectId: found.projectId, spreadsheetId: found.scope.sheetId, title: found.scope.sheetTitle ?? "Spreadsheet" } : undefined;
 }
 
+/** Whether the project has this Google service connected (the account is given by an admin on Integration Tools). */
+export async function projectGoogleConnected(tx: Tx, orgId: string, projectId: string, service: GoogleService) {
+  const [account] = await tx.select({ status: integrations.status }).from(integrations)
+    .where(and(eq(integrations.projectId, projectId), eq(integrations.provider, service), eq(integrations.organizationId, orgId)));
+  return account?.status === "connected";
+}
+
+/** The refresh token of the project's own account for a service, for what a person does in the app (no employee grant is involved). */
+export async function projectGoogleToken(tx: Tx, vault: Vault, orgId: string, projectId: string, service: GoogleService) {
+  const [row] = await tx.select({ sealed: integrations.credentialEncrypted, status: integrations.status }).from(integrations)
+    .where(and(eq(integrations.projectId, projectId), eq(integrations.provider, service), eq(integrations.organizationId, orgId)));
+  if (!row || row.status !== "connected") return undefined;
+  try {
+    return vault.open(row.sealed, sealedFor(projectId, service));
+  } catch {
+    return undefined;
+  }
+}
+
 /** The refresh token of a service's account, opened only when it is needed. Only for an employee who has a grant. */
 export async function googleRefreshToken(tx: Tx, vault: Vault, orgId: string, employeeId: string, service: GoogleService) {
   const found = await grantFor(tx, orgId, employeeId, service);

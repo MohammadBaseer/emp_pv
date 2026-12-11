@@ -36,7 +36,9 @@ export const feedbackInbox = {
 };
 
 export interface CalendarData {
-  events: { id: string; title: string; day: string }[];
+  events: { id: string; title: string; day: string; synced?: boolean }[];
+  /** Google Calendar for this project: connected on Integration Tools, and whether the viewer may use it (admin or owner). */
+  google?: { connected: boolean; canUse: boolean };
   scheduled: { ruleId: string; title: string; at: string; assigneeEmployeeId: string | null }[];
 }
 export const teamCalendar = {
@@ -44,11 +46,13 @@ export const teamCalendar = {
     const project = currentProject();
     return project && api<CalendarData>(`/orgs/${project.orgId}/projects/${project.projectId}/calendar?from=${from}&to=${to}`);
   },
-  async add(title: string, day: string) {
+  /** `google`: also make it in the project's Google Calendar. The answer says whether that worked. */
+  async add(title: string, day: string, google = false) {
     const { orgId, projectId } = currentProject()!;
-    await api(`/orgs/${orgId}/projects/${projectId}/calendar-events`, "POST", { title, day });
+    return api<{ synced: boolean; googleError?: string }>(`/orgs/${orgId}/projects/${projectId}/calendar-events`, "POST", google ? { title, day, google } : { title, day });
   },
-  async remove(id: string) {
-    await api(`/orgs/${currentProject()!.orgId}/calendar-events/${id}`, "DELETE");
+  /** `keepInGoogle`: delete it here only. The answer may carry a notice, when the event stays in Google Calendar. */
+  async remove(id: string, keepInGoogle = false) {
+    return api<{ notice?: string } | undefined>(`/orgs/${currentProject()!.orgId}/calendar-events/${id}${keepInGoogle ? "?keepInGoogle=1" : ""}`, "DELETE");
   },
 };

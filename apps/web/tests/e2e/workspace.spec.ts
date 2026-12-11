@@ -718,6 +718,21 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByRole("img", { name: "Gmail: read and draft emails" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Calendar: read and draft events" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Drive: read a folder" })).toBeVisible();
+
+  // The team calendar: with Google Calendar connected, an admin may also make the event there (the pretend Google answers).
+  await page.goto(`${base}/calendar`);
+  const calendarToday = new Date();
+  const localDay = `${calendarToday.getFullYear()}-${String(calendarToday.getMonth() + 1).padStart(2, "0")}-${String(calendarToday.getDate()).padStart(2, "0")}`;
+  await page.getByLabel("Event title").fill("Launch day");
+  await page.getByLabel("Event day").fill(localDay);
+  await page.getByLabel("Also add to Google Calendar").check();
+  await page.getByRole("button", { name: "Add event" }).click();
+  await expect(page.getByText("Event added, and made in Google Calendar")).toBeVisible();
+  await expect(page.getByLabel("Also in Google Calendar")).toBeVisible();
+  await page.getByRole("button", { name: "Delete event Launch day" }).click();
+  await expect(page.getByText("Event deleted")).toBeVisible();
+  await expect(page.getByLabel("Also in Google Calendar")).toHaveCount(0);
+
   // The employee drafts an email and it is sent only after approval.
   await page.goto(`${base}/kanban`);
   await page.getByRole("button", { name: "New task" }).click();
