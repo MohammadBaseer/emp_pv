@@ -829,6 +829,35 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.getByRole("button", { name: "Delete event Beta release" }).click();
   await expect(page.getByRole("button", { name: "Delete event Beta release" })).toHaveCount(0);
 
+  // A sprint is made; a task gets labels, the sprint and a file, and the board filters by them.
+  await page.goto(`${base}/kanban`);
+  await page.getByRole("button", { name: "Sprints", exact: true }).click();
+  const sprintsWindow = page.getByRole("dialog", { name: "Sprints" });
+  await sprintsWindow.getByLabel("Sprint name").fill("Launch sprint");
+  await sprintsWindow.getByLabel("First day").fill(today);
+  await sprintsWindow.getByLabel("Last day").fill(today);
+  await sprintsWindow.getByRole("button", { name: "Add sprint" }).click();
+  await expect(sprintsWindow.getByRole("button", { name: "Delete sprint Launch sprint" })).toBeVisible();
+  await sprintsWindow.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Prepare the launch notes");
+  await page.getByLabel("Labels").fill("writing, urgent");
+  await page.getByLabel("Sprint", { exact: true }).selectOption({ label: "Launch sprint" });
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByLabel("Filter by label").selectOption("writing");
+  await expect(page.getByText("The export takes too long")).toHaveCount(0);
+  await page.getByText("Prepare the launch notes").click();
+  const files = page.getByTestId("attachments");
+  await files.getByLabel("Add file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Ship on Friday.") });
+  await expect(files.getByRole("link", { name: "notes.txt" })).toBeVisible();
+  await expect(files).toContainText("the employee can read it");
+  const download = page.waitForEvent("download");
+  await files.getByRole("link", { name: "notes.txt" }).click();
+  expect((await download).suggestedFilename()).toBe("notes.txt");
+  await files.getByRole("button", { name: "Remove notes.txt" }).click();
+  await expect(files.getByRole("link", { name: "notes.txt" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Close task" }).click();
+
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);
   const trigger = page.getByRole("button", { name: /^Switch project/ });

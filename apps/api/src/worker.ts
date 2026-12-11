@@ -94,6 +94,8 @@ export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDe
       // A tool that was not offered is never read.
       const tools = registry.all.filter((tool) => offered[tool.definition.name]);
       const context: string[] = [];
+      // A file may come from anyone, so what it says counts as content from outside.
+      if (run.input.attachments?.length) outside = true;
       for (const tool of tools) {
         const found = await tool.context?.(offered[tool.definition.name], { orgId, employeeId: run.employeeId });
         if (found) {

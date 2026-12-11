@@ -85,20 +85,45 @@ const decode = (text: string) => text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (
   return ENTITIES[code.toLowerCase()] ?? whole;
 });
 
+/** Spaces and tabs at the ends of lines. Not a pattern: one that looks for them takes minutes on a long run of spaces. */
+const trimLines = (text: string) => text.split("\n").map((line) => line.trimEnd()).join("\n");
+
+/**
+ * The text between the tags of a document's XML. Read in one pass: anyone may upload a file, and patterns that look
+ * backwards take hours on a few kilobytes made for it, with the whole server waiting.
+ */
+function withoutTags(xml: string): string {
+  const parts: string[] = [];
+  let at = 0;
+  while (at < xml.length) {
+    const open = xml.indexOf("<", at);
+    if (open < 0) {
+      parts.push(xml.slice(at));
+      break;
+    }
+    parts.push(xml.slice(at, open));
+    const close = xml.indexOf(">", open + 1);
+    // The start of a long document ends in the middle of a tag.
+    if (close < 0) break;
+    const tag = xml.slice(open + 1, close);
+    at = close + 1;
+    if (/^w:instrText(\s|$)/.test(tag)) {
+      // Field codes are not text.
+      const end = xml.indexOf("</w:instrText>", at);
+      if (end < 0) break;
+      at = end + "</w:instrText>".length;
+    } else if (/^w:tab\s*\/$/.test(tag) || tag === "/w:tc") parts.push("\t");
+    else if (/^w:(br|cr)\s*\/$/.test(tag) || tag === "/w:p") parts.push("\n");
+  }
+  return parts.join("");
+}
+
 /** The text of a Word document: paragraphs on lines, tables as lines, no formatting, no field codes. */
 export async function docxText(file: Buffer, limit: number): Promise<string> {
   const xml = await zipEntry(file, "word/document.xml");
   if (!xml) throw new DocumentError("This file is not a valid Word document");
-  const text = decode(xml.toString("utf8")
-    // The start of a long document ends in the middle of a tag.
-    .replace(/<[^>]*$/, "")
-    .replace(/<w:instrText[\s\S]*?<\/w:instrText>/g, "")
-    .replace(/<w:tab\s*\/>/g, "\t")
-    .replace(/<w:(br|cr)\s*\/>/g, "\n")
-    .replace(/<\/w:p>/g, "\n")
-    .replace(/<\/w:tc>/g, "\t")
-    .replace(/<[^>]+>/g, ""));
-  return text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, limit);
+  const text = decode(withoutTags(xml.toString("utf8")));
+  return trimLines(text).replace(/\n{3,}/g, "\n\n").trim().slice(0, limit);
 }
 
 /** The text of a PDF. A scan (a picture of text) has none, and is said to be so. */
@@ -113,7 +138,7 @@ export async function pdfText(file: Buffer, limit: number): Promise<string> {
     let length = 0;
     for (let page = 1; page <= Math.min(pdf.numPages, MAX_PDF_PAGES) && length < limit; page++) {
       const content = await (await pdf.getPage(page)).getTextContent();
-      const text = content.items.map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : " ") : "")).join("").replace(/[ \t]+\n/g, "\n").trim();
+      const text = trimLines(content.items.map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : " ") : "")).join("")).trim();
       if (text) {
         parts.push(text);
         length += text.length + 2;

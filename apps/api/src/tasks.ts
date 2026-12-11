@@ -6,7 +6,7 @@ import { z } from "zod";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 
-const { aiEmployees, memberships, projects, taskComments, tasks } = schema;
+const { aiEmployees, memberships, projects, sprints, taskComments, tasks } = schema;
 
 const details = {
   title: z.string().trim().min(1).max(200),
@@ -16,6 +16,7 @@ const details = {
   assigneeUserId: z.uuid().nullable(),
   dueAt: z.iso.datetime({ offset: true }).transform((v) => new Date(v)).nullable(),
   labels: z.array(z.string().trim().min(1).max(40)).max(20),
+  sprintId: z.uuid().nullable(),
 };
 const newTask = z.strictObject({ ...z.object(details).partial().shape, title: details.title });
 const changes = z.strictObject(details).partial().refine((c) => Object.keys(c).length > 0, { message: "Nothing to change" });
@@ -50,6 +51,10 @@ export function taskRoutes(db: Db) {
     }
     return null;
   }
+
+  /** A sprint can only be one of the task's own project. */
+  const sprintInProject = async (tx: Tx, orgId: string, projectId: string, sprintId: string) =>
+    (await tx.select({ id: sprints.id }).from(sprints).where(and(eq(sprints.id, sprintId), eq(sprints.organizationId, orgId), eq(sprints.projectId, projectId)))).length > 0;
 
   /** Locks the project so that concurrent changes to its board order take turns. */
   const lockBoard = (tx: Tx, projectId: string) => tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("update");
@@ -90,6 +95,7 @@ export function taskRoutes(db: Db) {
       if (!(await hasProject(tx, orgId, projectId))) return () => notFound(res, "Project");
       const problem = await assigneeProblem(tx, orgId, projectId, input.assigneeEmployeeId, input.assigneeUserId);
       if (problem) return () => sendError(res, 400, "validation_failed", problem);
+      if (input.sprintId && !(await sprintInProject(tx, orgId, projectId, input.sprintId))) return () => sendError(res, 400, "validation_failed", "Choose a sprint of this project");
       // Updating the counter also locks the project row until commit.
       const [{ next }] = await tx.update(projects).set({ nextTaskNumber: sql`${projects.nextTaskNumber} + 1` })
         .where(eq(projects.id, projectId)).returning({ next: projects.nextTaskNumber });
@@ -123,6 +129,7 @@ export function taskRoutes(db: Db) {
         const problem = await assigneeProblem(tx, orgId, task.projectId, employeeId, userId);
         if (problem) return () => sendError(res, 400, "validation_failed", problem);
       }
+      if (input.sprintId && !(await sprintInProject(tx, orgId, task.projectId, input.sprintId))) return () => sendError(res, 400, "validation_failed", "Choose a sprint of this project");
       const [updated] = await tx.update(tasks).set(input).where(eq(tasks.id, taskId)).returning();
       return () => res.json(updated);
     }).then((respond) => respond());

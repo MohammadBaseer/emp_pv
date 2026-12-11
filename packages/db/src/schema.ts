@@ -362,6 +362,8 @@ export const tasks = pgTable(
     createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
     dueAt: timestamptz("due_at"),
     labels: text("labels").array().notNull().default(sql`'{}'`),
+    /** The sprint it is planned in. The API checks that the sprint belongs to the same project. */
+    sprintId: uuid("sprint_id").references(() => sprints.id, { onDelete: "set null" }),
     sortOrder: doublePrecision("sort_order").notNull().default(0),
     completedAt: timestamptz("completed_at"),
     createdAt: createdAt(),
@@ -419,8 +421,8 @@ export const taskRuns = pgTable(
     model: text("model").notNull(),
     // What the model is asked, saved so that an interrupted run can be repeated exactly.
     /** `tools`: what was offered, with each tool's settings. `githubRepo` is only on runs queued before that. */
-    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; /** Part of the task was written outside the team, such as customer feedback. */
-    outside?: boolean; reads?: { path: string; chars: number }[]; documents?: string[]; notes?: { given: number; total: number }; meaning?: boolean }>(),
+    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; /** Part of the task was not written by the team: customer feedback, or a subtask an employee wrote. */
+    outside?: boolean; reads?: { path: string; chars: number }[]; documents?: string[]; attachments?: string[]; notes?: { given: number; total: number }; meaning?: boolean }>(),
     resultMd: text("result_md"),
     error: text("error"),
     /** What the employee did, oldest first, over every attempt. */
@@ -754,5 +756,47 @@ export const calendarEvents = pgTable(
   (t) => [
     foreignKey({ name: "calendar_events_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
     index().on(t.projectId, t.day),
+  ],
+);
+
+// A stretch of work with a start and an end, which tasks are planned into.
+export const sprints = pgTable(
+  "sprints",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    name: text("name").notNull(),
+    startDay: date("start_day", { mode: "string" }).notNull(),
+    endDay: date("end_day", { mode: "string" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "sprints_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    check("sprints_days", sql`${t.endDay} >= ${t.startDay}`),
+    index().on(t.projectId, t.startDay),
+  ],
+);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+// A file someone added to a task. Small files only, kept in the database.
+export const taskAttachments = pgTable(
+  "task_attachments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    taskId: uuid("task_id").notNull(),
+    name: text("name").notNull(),
+    size: integer("size").notNull(),
+    content: bytea("content").notNull(),
+    /** The start of the file as text, for the employee's runs; null when it cannot be read as text. */
+    text: text("text"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "task_attachments_task_fk", columns: [t.taskId, t.organizationId], foreignColumns: [tasks.id, tasks.organizationId] }).onDelete("cascade"),
+    index().on(t.taskId),
   ],
 );

@@ -533,6 +533,13 @@
       "when": 1796997995556,
       "tag": "0075_drop_old_tool_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796998987533,
+      "tag": "0076_sprints_and_attachments",
+      "breakpoints": true
     }
   ]
 }

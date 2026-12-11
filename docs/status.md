@@ -71,7 +71,13 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 - "Refine selection" in the editor is a demo.
 
 
-## Team calendar and feedback inbox (11 December 2026, not merged)
+## Sprints, labels and files on tasks (11 December 2026)
+- Sprints (name, first and last day) are made on the Kanban page; a task can be planned into one, carry labels, and the board filters by both. The page header names the sprint that is running today.
+- A task can have up to 10 files of 5 MB, kept in the database and only ever sent back as downloads. The assigned employee reads text, PDF and Word files (at most 30,000 characters together), as information rather than instructions, and such a run counts as having outside content.
+- Fixed after a security review, before merging: a crafted Word file could stall the server (the text is now read in one pass); an organization can store 500 MB of files; each file's start and end are marked in the prompt; the title and description of a subtask no longer count as the team's own words.
+- Migration 0076 adds `sprints`, `task_attachments` (both with row-level security) and `tasks.sprint_id`.
+
+## Team calendar and feedback inbox (11 December 2026)
 - Feedback is added by hand on the Feedback page (who, how it came in, mood, text), saved per project, and turned into a backlog task once, or dismissed. The task quotes the words, so an employee reads them as what someone said.
 - The team calendar shows task due dates, events people add (a title and a day) and the coming times of recurring tasks. The demo keeps its made-up "Sprint review".
 - Migration 0074 adds `feedback_items` and `calendar_events` with row-level security. No sync with Google Calendar.
@@ -98,7 +104,7 @@ Plan: `docs/architecture/integration-hub.md`. Built so far:
 - Facebook Pages and Instagram (10 December 2026, merged): each connected by pasting a Page access token (Instagram: the professional account linked to that Page). Each employee gets "read" (the 10 latest posts; for Facebook also some comments, as information written by the public) or "write" (also drafts one post: text for Facebook, a picture's public https address and a caption for Instagram). A post is published only after an admin or owner approves it. No scheduling, replying to comments, Reels, carousels, deleting or insights, and no sign-in window: Meta's sign-in needs an app that Meta has reviewed. Checked with a fake Meta in `tests/meta.test.ts` and the browser test. **Not tried with the real Meta.**
 - Security review of the hub and these tools (10 December 2026): nothing serious and no way between organizations. Fixed on branch `fix/security-review`: GitLab no longer reads files that may hold secrets; a draft is refused if another Gmail, Calendar, Slack channel or Linear team is connected than when it was written; a fired employee's requests cannot be approved; Slack markup is sent as plain text; large downloads stop at the limit; disconnecting also deletes the token kept in the pre-hub tables.
 
-## Oversight of runs (11 December 2026, not merged)
+## Oversight of runs (11 December 2026)
 - An email waiting for approval warns about **new recipients**: addresses that are not members and that no approved email from the organization was ever sent to (`apps/api/src/new-recipients.ts`).
 - Each run keeps **steps** (`task_runs.steps`, migration 0073): outside content it was given, lookups, requests, refused proposals and the self-check. Shown on the task.
 - **Self-check** (`apps/api/src/self-check.ts`): after the work, one more model call checks the answer against the job description and may rewrite the text. It cannot ask for actions, and if it fails the answer is kept. It costs one extra model call per run.
@@ -107,6 +113,6 @@ Plan: `docs/architecture/integration-hub.md`. Built so far:
 - CodeQL workflow and runbooks (`docs/runbooks/`).
 - Tried: with fake models and a fake Google only. **Not** tried with the real Gemini or a real mailbox; CodeQL has not run on GitHub yet.
 
-## Old tool tables removed (11 December 2026, not merged)
+## Old tool tables removed (11 December 2026)
 - Migration 0075 drops the 14 tables used before Integration Tools, which still held copies of tokens. **It cannot be undone, and there are no database backups yet.** Before merging, check on the server that every project's GitHub, Slack, Linear and Notion still show as connected in Integration Tools.
 - Tried on the in-memory test database only.

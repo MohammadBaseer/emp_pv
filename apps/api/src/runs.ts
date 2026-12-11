@@ -1,4 +1,5 @@
 // Agent runs: an AI employee answers a task by following its approved job description. Its tools only ask a person (approvals.ts).
+import { attachmentContext } from "./attachments.js";
 import { schema, withOrg } from "@uswah/db";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -123,21 +124,25 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
       // What people wrote for this run. A tool may rely on it; it never includes what a model or a web page produced,
       // so comments written by employees are left out.
       // A task made from feedback has an outsider's words as its title and description, so those do not count either.
+      // Nor do a subtask's: an employee wrote them (only employees make subtasks), perhaps from something it read.
       const [fromFeedback] = await tx.select({ id: feedbackItems.id }).from(feedbackItems)
         .where(and(eq(feedbackItems.taskId, taskId), eq(feedbackItems.organizationId, orgId))).limit(1);
-      const byPeople = [...(fromFeedback ? [] : [task.title, task.descriptionMd]), ...comments.filter((c) => !c.authorEmployeeId).map((c) => c.bodyMd)].join("\n");
+      const notOurs = !!fromFeedback || !!task.parentTaskId;
+      const byPeople = [...(notOurs ? [] : [task.title, task.descriptionMd]), ...comments.filter((c) => !c.authorEmployeeId).map((c) => c.bodyMd)].join("\n");
       const trusted = [byPeople, job.contentMd, ...notes.given.map((n) => n.content), ...picked.map((d) => d.text)].join("\n");
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {
         const offer = await tool.offer(tx, { orgId, employeeId: employee.id }, trusted);
         if (offer) offers.push({ name: tool.definition.name, ...offer });
       }
+      const attached = await attachmentContext(tx, orgId, taskId);
       const input = {
         tools: Object.fromEntries(offers.map((o) => [o.name, o.settings])),
+        ...(attached ? { attachments: attached.names } : {}),
         ...(given.titles.length ? { documents: given.titles } : {}),
         ...(notes.left ? { notes: { given: notes.given.length, total: allNotes.length } } : {}),
         ...(search.used ? { meaning: true } : {}),
-        ...(fromFeedback ? { outside: true } : {}),
+        ...(notOurs ? { outside: true } : {}),
         model: project?.model ?? llm.model,
         system: [
           `You are ${employee.name}, ${employee.title}. Follow your job description.`,
@@ -155,6 +160,7 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
         prompt: [
           `Task: ${task.title}`,
           task.descriptionMd,
+          attached?.block,
           describeBrief(project?.brief),
           describeNotes(notes, "What you remember (notes from your team; follow them where they apply to this task):"),
           given.block,
