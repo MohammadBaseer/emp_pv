@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { toNodeHandler } from "better-auth/node";
-import express, { type ErrorRequestHandler } from "express";
+import express from "express";
 import { activityRoutes } from "./routes/activity.routes.js";
 import type { Auth } from "./config/auth.js";
 import { approvalRoutes } from "./routes/approvals.routes.js";
@@ -89,7 +89,9 @@ import { platformDashboardRoutes } from "./routes/platform-dashboard.routes.js";
 import { suspensionRoutes } from "./routes/suspension.routes.js";
 import { memberRoutes } from "./routes/members.routes.js";
 import { notificationRoutes } from "./routes/notifications.routes.js";
-import { listMemberships } from "./models/organizations.model.js";
+import { systemRoutes } from "./routes/system.routes.js";
+import { meRoutes } from "./routes/me.routes.js";
+import { errorHandler, notFound } from "./middleware/error-handler.js";
 import { organizationRoutes } from "./routes/organizations.routes.js";
 import { type Db } from "./utils/db.js";
 
@@ -182,18 +184,7 @@ export function createApp({
   // Everything below is the JSON API (the auth routes above have their own limits).
   if (rateLimits) app.use("/api/v1", ...createRateLimits(rateLimits));
 
-  // Liveness only: does not check Postgres or Redis yet.
-  app.get("/api/v1/health", (_req, res) => {
-    res.json({ status: "ok" });
-  });
-
-  // Public: lets the web app show or hide its sign-up page.
-  app.get("/api/v1/auth-config", (_req, res) => {
-    // `email`: whether password reset and confirmation emails can be sent.
-    // `google`: whether "Sign in with Google" is offered (a super admin entered the Google app).
-    const google = !!(auth?.options as { socialProviders?: { google?: unknown } } | undefined)?.socialProviders?.google;
-    res.json({ signupMode, email: !!auth?.options.emailAndPassword && "sendResetPassword" in auth.options.emailAndPassword, google });
-  });
+  app.use("/api/v1", systemRoutes(auth, signupMode));
 
   if (auth && db) {
     app.use("/api/v1", checkOrigin(allowedOrigins), publicInvitationRoutes(db, { auth }));
@@ -201,11 +192,7 @@ export function createApp({
     const platform = createPlatform(db, adminEmails);
     const api = express.Router();
     api.use(checkOrigin(allowedOrigins), requireUser(auth));
-    api.get("/me", async (_req, res) => {
-      const { id, email, name, emailVerified, twoFactorEnabled } = res.locals.user;
-      const platformRole = await platform.roleOf({ id, email });
-      res.json({ id, email, name, emailVerified, twoFactorEnabled: !!twoFactorEnabled, isPlatformAdmin: !!platformRole, platformRole: platformRole ?? null, organizations: await listMemberships(db, id) });
-    });
+    api.use(meRoutes(db, platform));
     api.use(organizationRoutes(db));
     api.use(memberRoutes(db));
     api.use(notificationRoutes(db, !!mailer));
@@ -274,27 +261,8 @@ export function createApp({
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
     app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin|client-errors|github|google|slack|linear|notion)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
   }
-  app.use((_req, res) => {
-    res.status(404).json({ error: { code: "not_found", message: "Route not found", requestId: res.locals.requestId } });
-  });
-
-  // Error shape from docs/11-api-endpoints.md.
-  const onError: ErrorRequestHandler = (err, _req, res, next) => {
-    if (res.headersSent) return next(err);
-    const status = typeof err?.status === "number" && err.status >= 400 && err.status < 500 ? err.status : 500;
-    if (status === 500) {
-      console.error(res.locals.requestId, err);
-      app.locals.reporter?.report(err, { where: "api", requestId: res.locals.requestId });
-    }
-    res.status(status).json({
-      error: {
-        code: status === 500 ? "internal_error" : "bad_request",
-        message: status === 500 ? "Something went wrong" : "Invalid request",
-        requestId: res.locals.requestId,
-      },
-    });
-  };
-  app.use(onError);
+  app.use(notFound);
+  app.use(errorHandler(app));
 
   return app;
 }
