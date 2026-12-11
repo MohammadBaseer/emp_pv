@@ -3,7 +3,8 @@
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
 import type { Vault } from "../utils/vault.js";
-import { employeeMeta, META_NAMES, metaToken, MetaError, type Meta, type MetaService } from "../meta.js";
+import { employeeMeta, metaToken } from "../models/meta.model.js";
+import { META_NAMES, MetaError, type Meta, type MetaService } from "../integrations/meta.js";
 import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal, type Tx } from "./types.js";
 

@@ -2,7 +2,7 @@
 import { schema } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { type Vault } from "../utils/vault.js";
-import { hubStore } from "../models/hub-store.model.js";
+import { hubStore } from "./hub-store.model.js";
 import { type Tx } from "../tools/types.js";
 import { NotionItem } from "../integrations/notion.js";
 
