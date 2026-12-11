@@ -4,7 +4,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { activityRoutes } from "./routes/activity.routes.js";
 import type { Auth } from "./config/auth.js";
 import { approvalRoutes } from "./routes/approvals.routes.js";
-import { chatRoutes } from "./chat.js";
+import { chatRoutes } from "./routes/chat.routes.js";
 import { knowledgeRoutes } from "./routes/knowledge.routes.js";
 import { fetchPage, type PageFetcher } from "./integrations/web-page.js";
 import { createGitHub, githubRoutes } from "./github.js";

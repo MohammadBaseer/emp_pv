@@ -1,14 +1,14 @@
-import { attachmentContext } from "../services/attachments.service.js";
+import { attachmentContext } from "./attachments.service.js";
 import { schema, withOrg } from "@uswah/db";
 import { type PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { type Llm } from "../config/llm.js";
 import { type Embedder } from "../config/embeddings.js";
-import { chooseKnowledge, describeKnowledge, PROMPT_BUDGET_CHARS } from "../services/knowledge-search.service.js";
-import { describeBrief } from "../services/brief.service.js";
-import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "../services/memory-search.service.js";
-import { createSearch } from "../services/semantic-index.service.js";
+import { chooseKnowledge, describeKnowledge, PROMPT_BUDGET_CHARS } from "./knowledge-search.service.js";
+import { describeBrief } from "./brief.service.js";
+import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "./memory-search.service.js";
+import { createSearch } from "./semantic-index.service.js";
 import { type ToolRegistry } from "../tools/registry.js";
-import { MICRO_PER_CENT, runsToday, spentThisMonth } from "../services/usage.service.js";
+import { MICRO_PER_CENT, runsToday, spentThisMonth } from "./usage.service.js";
 import { lockTask, lockOrganizationStarts, findProjectForRun, findLatestRun, selectRequestStatuses, findAssignee, findApprovedJob, findRunningRun, findPendingApproval, findEmployeeRunningRun, findPreviousAnswer, selectComments, selectSubtaskTitles, selectDecidedRequests, selectNotes, selectDocuments, findFeedbackSource, insertRun, insertRunJob, insertUsageRecord, markTaskInProgress } from "../models/runs.model.js";
 
 
