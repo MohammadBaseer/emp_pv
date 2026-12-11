@@ -12,7 +12,7 @@ import { createVault } from "./utils/vault.js";
 import { createState } from "./utils/state.js";
 import { githubAppRoutes, type GitHubAppConfig } from "./github-app.js";
 import { appProvider, githubSetupRoutes } from "./github-setup.js";
-import { taskRoutes } from "./tasks.js";
+import { taskRoutes } from "./routes/tasks.routes.js";
 import { evalRoutes } from "./eval-routes.js";
 import type { EvalRunner } from "./evals/harness.js";
 import type { Llm } from "./config/llm.js";
