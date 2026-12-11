@@ -5,7 +5,7 @@ import { activityRoutes } from "./activity.js";
 import type { Auth } from "./config/auth.js";
 import { approvalRoutes } from "./approvals.js";
 import { chatRoutes } from "./chat.js";
-import { knowledgeRoutes } from "./knowledge.js";
+import { knowledgeRoutes } from "./routes/knowledge.routes.js";
 import { fetchPage, type PageFetcher } from "./integrations/web-page.js";
 import { createGitHub, githubRoutes } from "./github.js";
 import { createVault } from "./utils/vault.js";
