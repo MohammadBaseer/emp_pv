@@ -1,0 +1,17 @@
+// Team calendar: addresses and who may call them.
+import { Router } from "express";
+import { requireRole } from "../middleware/require-role.js";
+import { type Db } from "../utils/db.js";
+import { teamCalendarController } from "../controllers/team-calendar.controller.js";
+
+export function teamCalendarRoutes(db: Db, now: () => Date = () => new Date()) {
+  const router = Router();
+  const controller = teamCalendarController(db, now);
+
+  const base = "/orgs/:orgId/projects/:projectId";
+  router.get(`${base}/calendar`, requireRole(db, "viewer"), controller.getCalendar);
+  router.post(`${base}/calendar-events`, requireRole(db, "member"), controller.addEvent);
+  router.delete("/orgs/:orgId/calendar-events/:eventId", requireRole(db, "member"), controller.deleteEvent);
+
+  return router;
+}

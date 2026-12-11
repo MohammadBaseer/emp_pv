@@ -1,45 +1,41 @@
 // The team calendar: events people add, and when recurring tasks will be made. (Due dates come with the tasks.)
-import { schema, withOrg } from "@uswah/db";
-import { and, asc, count, eq, gte, lte } from "drizzle-orm";
-import { Router, type Response } from "express";
+import { withOrg } from "@uswah/db";
+import { type Response, type Request } from "express";
 import { z } from "zod";
-import { sendError } from "./utils/http.js";
-import { parse } from "./utils/validate.js";
-import { requireRole } from "./middleware/require-role.js";
-import { type Db } from "./utils/db.js";
-import { nextRun } from "./recurring.js";
-
-const { calendarEvents: events, projects, recurringTasks } = schema;
+import { sendError } from "../utils/http.js";
+import { parse } from "../utils/validate.js";
+import { type Db } from "../utils/db.js";
+import { nextRun } from "../recurring.js";
+import { findProject, selectEvents, selectActiveRules, lockProject, countEvents, insertEvent, deleteEventById } from "../models/team-calendar.model.js";
 
 const MAX_EVENTS = 1_000;
+
 /** A month view shows six weeks; a little more is allowed. */
 const MAX_DAYS = 62;
+
 const DAY_MS = 86_400_000;
 
 const range = z.strictObject({ from: z.iso.date(), to: z.iso.date() })
   .refine((r) => r.to >= r.from, "The end is before the start")
   .refine((r) => (Date.parse(r.to) - Date.parse(r.from)) / DAY_MS <= MAX_DAYS, `At most ${MAX_DAYS} days at a time`);
+
 const newEvent = z.strictObject({ title: z.string().trim().min(1).max(200), day: z.iso.date() });
 
 const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;
+
 const notFound = (res: Response, what: string) => sendError(res, 404, "not_found", `${what} not found`);
 
-export function teamCalendarRoutes(db: Db, now: () => Date = () => new Date()) {
-  const router = Router();
-  const base = "/orgs/:orgId/projects/:projectId";
-
-  router.get(`${base}/calendar`, requireRole(db, "viewer"), async (req, res) => {
+export function teamCalendarController(db: Db, now: () => Date = () => new Date()) {
+  const getCalendar = async (req: Request, res: Response) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     const input = parse(res, range, req.query);
     if (!input) return;
     const found = isId(projectId)
       ? await withOrg(db, orgId, async (tx) => {
-          if (!(await tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)))).length) return null;
+          if (!(await findProject(tx, orgId, projectId)).length) return null;
           return {
-            events: await tx.select({ id: events.id, title: events.title, day: events.day }).from(events)
-              .where(and(eq(events.projectId, projectId), eq(events.organizationId, orgId), gte(events.day, input.from), lte(events.day, input.to)))
-              .orderBy(asc(events.day), asc(events.createdAt)),
-            rules: await tx.select().from(recurringTasks).where(and(eq(recurringTasks.projectId, projectId), eq(recurringTasks.organizationId, orgId), eq(recurringTasks.enabled, true))),
+            events: await selectEvents(tx, orgId, projectId, input.from, input.to),
+            rules: await selectActiveRules(tx, orgId, projectId),
           };
         })
       : null;
@@ -54,32 +50,31 @@ export function teamCalendarRoutes(db: Db, now: () => Date = () => new Date()) {
       }
     }
     res.json({ events: found.events, scheduled: scheduled.sort((a, b) => a.at.localeCompare(b.at)) });
-  });
+  };
 
-  router.post(`${base}/calendar-events`, requireRole(db, "member"), async (req, res) => {
+  const addEvent = async (req: Request, res: Response) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     const input = parse(res, newEvent, req.body);
     if (!input) return;
     if (!isId(projectId)) return notFound(res, "Project");
     await withOrg(db, orgId, async (tx) => {
-      const [project] = await tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId))).for("update");
+      const [project] = await lockProject(tx, orgId, projectId);
       if (!project) return () => notFound(res, "Project");
-      const [{ total }] = await tx.select({ total: count() }).from(events).where(and(eq(events.projectId, projectId), eq(events.organizationId, orgId)));
+      const [{ total }] = await countEvents(tx, orgId, projectId);
       if (total >= MAX_EVENTS) return () => sendError(res, 409, "conflict", `A project can have ${MAX_EVENTS} events. Delete old ones first.`);
-      const [created] = await tx.insert(events).values({ ...input, organizationId: orgId, projectId, createdByUserId: res.locals.user.id })
-        .returning({ id: events.id, title: events.title, day: events.day });
+      const [created] = await insertEvent(tx, orgId, projectId, input, res.locals.user.id);
       return () => res.status(201).json(created);
     }).then((respond) => respond());
-  });
+  };
 
-  router.delete("/orgs/:orgId/calendar-events/:eventId", requireRole(db, "member"), async (req, res) => {
+  const deleteEvent = async (req: Request, res: Response) => {
     const { orgId, eventId } = req.params as { orgId: string; eventId: string };
     const [gone] = isId(eventId)
-      ? await withOrg(db, orgId, (tx) => tx.delete(events).where(and(eq(events.id, eventId), eq(events.organizationId, orgId))).returning({ id: events.id }))
+      ? await withOrg(db, orgId, (tx) => deleteEventById(tx, orgId, eventId))
       : [];
     if (!gone) return notFound(res, "Event");
     res.status(204).end();
-  });
+  };
 
-  return router;
+  return { getCalendar, addEvent, deleteEvent };
 }

@@ -36,7 +36,7 @@ import { createErrorReporter } from "./services/error-reporter.service.js";
 import { errorReportingRoutes } from "./error-reporting.js";
 import { refineRoutes } from "./refine.js";
 import { feedbackRoutes } from "./routes/feedback.routes.js";
-import { teamCalendarRoutes } from "./team-calendar.js";
+import { teamCalendarRoutes } from "./routes/team-calendar.routes.js";
 import { sprintRoutes } from "./routes/sprints.routes.js";
 import { attachmentRoutes } from "./attachments.js";
 import { facebookTool, instagramTool } from "./tools/meta.js";
