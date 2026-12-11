@@ -386,6 +386,13 @@ button { cursor: pointer; }
 .editor-toolbar .tb { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; border: 0; background: transparent; color: var(--text-muted); }
 .editor-toolbar .tb:hover { background: var(--bg-surface); color: var(--text); }
 .editor-toolbar .tb svg { width: 17px; height: 17px; }
+.rich-area { border: 1px solid var(--border); border-radius: 0 0 12px 12px; min-height: 360px; padding: 14px 18px; outline: none; }
+.rich-area:focus-visible { border-color: var(--primary-200); box-shadow: 0 0 0 3px var(--primary-50); }
+/* The editor writes real heading tags; they look like the preview's. */
+.rich-area h1 { font-size: 34px; letter-spacing: -0.02em; margin: 6px 0 18px; color: var(--text-strong); font-weight: 700; }
+.rich-area h2 { font-size: 22px; margin: 26px 0 10px; color: var(--text-strong); font-weight: 600; }
+.rich-area h3 { font-size: 17px; margin: 20px 0 8px; font-weight: 600; }
+.suggestion { border: 1px solid var(--primary-200); background: var(--primary-50); border-radius: 12px; padding: 12px 16px; margin-bottom: 10px; }
 .editor-area { border-radius: 0 0 12px 12px; min-height: 360px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
 .md .md-h1 { font-size: 34px; letter-spacing: -0.02em; margin: 6px 0 18px; color: var(--text-strong); font-weight: 700; }
 .md .md-h2 { font-size: 22px; margin: 26px 0 10px; color: var(--text-strong); font-weight: 600; }

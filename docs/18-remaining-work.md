@@ -22,11 +22,11 @@ Priority follows the plan (`docs/13`, `15`, `16`, `17`): **P1** before the first
 | SEC-11 to 13 | Tenant isolation | ✅ | | Row-level security, cross-organization tests. |
 | SEC-14 | Object storage per organization | ❌ | P2 | No file storage yet (only text documents). |
 | SEC-16 | Input validation | ✅ | | Zod everywhere, unknown fields refused. |
-| SEC-17 | Security headers and CSP | ❌ | **P1** | No `Content-Security-Policy`, `X-Frame-Options`, `nosniff` or HSTS on the web app or the API. |
+| SEC-17 | Security headers and CSP | 🟡 | P1 | Done 11 December 2026: framing, type guessing, base address, forms and plugins are blocked and HSTS is sent, on the web app and the API. Still missing: a script policy with a nonce per request (Next.js writes inline scripts). |
 | SEC-18 | Webhook signatures | 🟡 | P2 | Only for the GitHub setup. No webhooks received. |
 | SEC-19 | SSRF protection | ✅ | | Web pages and tool hosts are fixed or checked. |
 | SEC-20 | Dependency and code scanning | 🟡 | P1 | Dependabot and `audit` in CI. No CodeQL. |
-| SEC-21 | TLS and HSTS | 🟡 | **P1** | The site uses https. HSTS is missing, and the Coolify panel is on http. |
+| SEC-21 | TLS and HSTS | 🟡 | **P1** | The site uses https and sends HSTS. The Coolify panel is still on http. |
 | SEC-22 | Encryption at rest | 🟡 | P1 | Depends on the database host: confirm and write it down. |
 | SEC-23 | Secret storage | 🟡 | P2 | Encrypted with a server key. No per-organization keys or rotation. |
 | SEC-24 | Secrets outside the repository | ✅ | | Coolify and GitHub secrets, checked in CI. |
@@ -45,27 +45,27 @@ Priority follows the plan (`docs/13`, `15`, `16`, `17`): **P1** before the first
 | SEC-44 | Per-run limits | 🟡 | P2 | Lookup rounds and tokens are capped. No wall-clock or tool-call cap. |
 | SEC-45 | Cost optimisation | 🟡 | P2 | Embedding cache only. No model routing. |
 | SEC-46 | Usage dashboard and spend alerts | 🟡 | P2 | |
-| SEC-47 | Error monitoring (Sentry) | ❌ | **P1** | |
+| SEC-47 | Error monitoring (Sentry) | 🟡 | P1 | Built 11 December 2026. Left: the owner enters the DSN on the admin page and sends a test error. No release tags or source maps. |
 | SEC-48 | Tracing (OpenTelemetry) | ❌ | P2 | |
-| SEC-49 | Dashboards and alerts | ❌ | **P1** | Only a health check exists. |
+| SEC-49 | Dashboards and alerts | 🟡 | P1 | Sentry emails about new errors once set up. No dashboards for queue age or run failures. |
 | SEC-50 | Runbooks | ❌ | P1 | |
 
 ## 2. What is left of the MVP and phases 9 and 10 (`docs/13`, `15`)
 
 | Item | State | Priority |
 |---|---|---|
-| Security headers (SEC-17) | ❌ | **P1** |
-| Error monitoring and alerts (SEC-47, 49) | ❌ | **P1** |
-| Database backups and a restore test | ❌ | **P1** (Coolify, with the owner) |
+| Security headers (SEC-17) | 🟡 | P1 (script policy left) |
+| Error monitoring and alerts (SEC-47, 49) | 🟡 | P1: the owner enters the Sentry DSN |
+| Database backups and a restore test | ⏸ | after the project is complete (owner, 11 December 2026) |
 | HTTPS for the Coolify panel | ❌ | **P1** (the owner sets it up) |
 | Real-account tests of Slack, Linear, Notion, GitHub, Calendar, GitLab, Facebook, Instagram | ❌ | **P1** (Sheets ✅, Gmail and Drive partly) |
 | Evals run on every change, with a pass rate | 🟡 | P1 (8 cases, run by hand) |
-| Load test and "kill the worker mid-run" test | ❌ | P1 |
-| Outside security test | ❌ | P1 |
+| Load test and "kill the worker mid-run" test | ✅ | `tests/worker-crash.test.ts`; `scripts/load-test.mjs`, run on a local server only (11 December 2026: 1,350 requests a second, none failed) |
+| Outside security test | 🟡 | P1: the brief is ready (`docs/security-test-brief.md`); a person or company still has to do it |
 | Google verification for Gmail and Drive | ❌ | P1 (weeks; the owner applies) |
 | Meta app review for Facebook and Instagram | ❌ | P1 (weeks; the owner applies) |
-| Terms, privacy policy, data processing agreement | ❌ | P1 |
-| Rich-text job description editor with "AI refine" | ❌ | P1 (in the MVP scope) |
+| Terms, privacy policy, data processing agreement | 🟡 | P1: drafts in `docs/legal/`; a lawyer has to review them and the blanks need filling |
+| Rich-text job description editor with "AI refine" | ✅ | 11 December 2026; not yet tried with the real model |
 | Accepting an invitation with Google | ❌ | P2 |
 | Platform admin turning off someone's 2FA | ❌ | P2 |
 | Onboarding page (`/onboarding`) | ❌ | P2 |

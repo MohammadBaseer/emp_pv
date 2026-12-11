@@ -186,7 +186,8 @@ test("pictures for the manual", async ({ page, browser }) => {
   // The job description: written in the wizard, changed as Markdown, approved by a person.
   await owner.goto(`${profile}?tab=job`);
   await shot(owner, "employee-job-description");
-  await owner.getByRole("button", { name: "Edit Markdown" }).click();
+  await owner.getByRole("button", { name: "Edit", exact: true }).click();
+  await owner.getByRole("button", { name: "Markdown", exact: true }).click();
   await owner.getByLabel("Job description markdown").fill("# Fullstack Engineer\n\n## Mission\n\nShip the customer portal UI and API.\n\n## Responsibilities\n\n- Turn tickets into small, reviewed pull requests.\n- Write tests for every bug you fix.");
   await shot(owner, "jd-editor");
   await owner.getByRole("button", { name: "Save draft" }).click();

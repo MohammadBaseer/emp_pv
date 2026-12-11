@@ -752,11 +752,11 @@ export const gmailConnections = pgTable(
   ],
 );
 
-// The server's own app with Google, Slack, Linear or Notion (its id and secret), entered once by a super admin. Not
-// tenant data. The secret is encrypted by the API. Customers sign in through it; their tokens are stored per project
+// The server's own app with Google, Slack, Linear or Notion (its id and secret), entered once by a super admin. Also
+// where errors are reported: service "sentry", with the server's name as id and the DSN as secret. Not tenant data. The secret is encrypted by the API. Customers sign in through it; their tokens are stored per project
 // (or per employee for Gmail).
 export const oauthApps = pgTable("oauth_apps", {
-  service: text("service", { enum: ["google", "slack", "linear", "notion"] }).primaryKey(),
+  service: text("service", { enum: ["google", "slack", "linear", "notion", "sentry"] }).primaryKey(),
   clientId: text("client_id").notNull(),
   clientSecretEncrypted: text("client_secret_encrypted").notNull(),
   createdAt: createdAt(),

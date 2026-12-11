@@ -85,7 +85,8 @@ test("tool access toggles per employee and shows approval rules", async ({ page 
 test("job description: edit a draft, submit and approve a new version", async ({ page }) => {
   await page.goto("/p/northstar/employees/nadia?tab=job");
   await expect(page.getByTestId("jd-status")).toHaveText("v1 · Approved");
-  await page.getByRole("button", { name: "Edit Markdown" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Markdown", exact: true }).click();
   const editor = page.getByLabel("Job description markdown");
   await editor.fill("# Engineering Lead\n\n## Mission\n\nWe basically just need to ship the beta.");
   await page.getByRole("button", { name: "Save draft" }).click();
@@ -101,12 +102,44 @@ test("job description: edit a draft, submit and approve a new version", async ({
 
 test("refine with AI rewrites the selected text", async ({ page }) => {
   await page.goto("/p/northstar/job-descriptions/jd-ux");
-  await page.getByRole("button", { name: "Edit Markdown" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Markdown", exact: true }).click();
   const editor = page.getByLabel("Job description markdown");
   await editor.fill("we basically just need to test it");
   await editor.selectText();
-  await page.getByRole("button", { name: "Refine selection" }).click();
+  await page.getByRole("button", { name: "Refine with AI" }).click();
+  // Nothing changes until the suggestion is accepted.
+  await expect(page.getByRole("region", { name: "AI suggestion" })).toContainText("We need to test it.");
+  await expect(editor).toHaveValue("we basically just need to test it");
+  await page.getByRole("button", { name: "Use suggestion" }).click();
   await expect(editor).toHaveValue("We need to test it.");
+});
+
+test("job description: written as it looks, saved as Markdown", async ({ page }) => {
+  await page.goto("/p/northstar/job-descriptions/jd-ux");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const rich = page.getByRole("textbox", { name: "Job description text" });
+  await rich.click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.type("Mission");
+  await page.getByRole("button", { name: "Heading", exact: true }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("we basically just need to test it");
+  await expect(rich.getByRole("heading", { name: "Mission" })).toBeVisible();
+  // The same text as Markdown, and back again.
+  await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  await expect(page.getByLabel("Job description markdown")).toHaveValue(/## Mission\s+we basically just need to test it/);
+  await page.getByRole("button", { name: "Rich text" }).click();
+  // Refine only the selected line.
+  await rich.getByText("we basically just need to test it").click({ clickCount: 3 });
+  await page.getByRole("button", { name: "Refine with AI" }).click();
+  await page.getByRole("button", { name: "Use suggestion" }).click();
+  await expect(rich).toContainText("We need to test it.");
+  await expect(rich.getByRole("heading", { name: "Mission" })).toBeVisible();
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("heading", { name: "Mission" })).toBeVisible();
+  await expect(page.getByText("We need to test it.")).toBeVisible();
 });
 
 test("pause and resume an employee", async ({ page }) => {

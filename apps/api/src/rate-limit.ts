@@ -14,9 +14,9 @@ export interface RateLimitOptions {
 
 export const DEFAULT_RATE_LIMITS: RateLimitOptions = { perMinute: 600, heavyPerMinute: 40 };
 
-/** Calls that start AI work or reach outside: a run, a chat message, a web page fetch, an eval run. */
+/** Calls that start AI work or reach outside: a run, a chat message, a web page fetch, an eval run, a refine. */
 export const isHeavy = (method: string, path: string) =>
-  method === "POST" && /\/(runs|chat|documents\/from-url|evals)$/.test(path.replace(/\/+$/, ""));
+  method === "POST" && /\/(runs|chat|documents\/from-url|evals|job-descriptions\/refine)$/.test(path.replace(/\/+$/, ""));
 
 export function createRateLimits({ perMinute, heavyPerMinute }: RateLimitOptions): RequestHandler[] {
   const common = {

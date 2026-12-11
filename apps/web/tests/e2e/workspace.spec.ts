@@ -84,12 +84,13 @@ test("a real workspace is created and its employees are saved in the database", 
   // The job description from the wizard is saved, and an edit goes through approval.
   await page.goto(`${profile.split("?")[0]}?tab=job`);
   await expect(page.getByTestId("jd-status")).toContainText("v1 · Approved");
-  await page.getByRole("button", { name: "Edit Markdown" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Markdown", exact: true }).click();
   await page.getByLabel("Job description markdown").fill("# Platform Engineer\n\n## Mission\n\nKeep the platform healthy.");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByTestId("jd-status")).toContainText("v2 · Draft");
   await page.getByRole("button", { name: "Submit for approval" }).click();
-  await expect(page.getByRole("button", { name: "Edit Markdown" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByTestId("jd-status")).toContainText("v2 · Approved");
   await page.reload();
