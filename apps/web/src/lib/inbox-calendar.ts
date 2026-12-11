@@ -38,10 +38,22 @@ export const feedbackInbox = {
 export interface CalendarData {
   events: { id: string; title: string; day: string; synced?: boolean }[];
   /** Google Calendar for this project: connected on Integration Tools, and whether the viewer may use it (admin or owner). */
-  google?: { connected: boolean; canUse: boolean };
+  google?: { connected: boolean; canUse: boolean; canSee: boolean };
   scheduled: { ruleId: string; title: string; at: string; assigneeEmployeeId: string | null }[];
 }
+/** What is in the project's Google Calendar for the days on screen: read only, one entry for each day an event touches. */
+export interface GoogleEvents {
+  connected: boolean;
+  events: { id: string; title: string; day: string }[];
+  more?: boolean;
+  /** Google could not be read; the team calendar goes on without these events. */
+  error?: string;
+}
 export const teamCalendar = {
+  async loadGoogle(from: string, to: string): Promise<GoogleEvents | undefined> {
+    const project = currentProject();
+    return project && api<GoogleEvents>(`/orgs/${project.orgId}/projects/${project.projectId}/calendar/google?from=${from}&to=${to}`);
+  },
   async load(from: string, to: string): Promise<CalendarData | undefined> {
     const project = currentProject();
     return project && api<CalendarData>(`/orgs/${project.orgId}/projects/${project.projectId}/calendar?from=${from}&to=${to}`);

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { LuChevronLeft, LuChevronRight, LuX } from "react-icons/lu";
 import { PageHeader, toast, useMounted } from "@/components/ui";
-import { teamCalendar, type CalendarData } from "@/lib/inbox-calendar";
+import { teamCalendar, type CalendarData, type GoogleEvents } from "@/lib/inbox-calendar";
 import { ApiError } from "@/lib/api";
 import { isDemo } from "@/lib/workspace";
 import { routes } from "@/lib/routes";
@@ -32,11 +32,20 @@ export function CalendarPage({ projectId }: { projectId: string }) {
   const [title, setTitle] = useState("");
   const [day, setDay] = useState("");
   const [toGoogle, setToGoogle] = useState(false);
+  const [inGoogle, setInGoogle] = useState<GoogleEvents>();
   const [from, to] = [isoDay(days[0]), isoDay(days[41])];
   const load = useCallback(() => {
     if (real) teamCalendar.load(from, to).then(setData, (e: Error) => toast(e.message, "error"));
   }, [real, from, to]);
   useEffect(load, [load, projectId]);
+  // The events that are only in Google Calendar, read separately so that a slow or failing Google never holds the page back.
+  const readGoogle = !!data?.google?.connected && !!data.google.canSee;
+  useEffect(() => {
+    if (!real || !readGoogle) { setInGoogle(undefined); return; }
+    let current = true;
+    teamCalendar.loadGoogle(from, to).then((g) => { if (current) setInGoogle(g); }, () => { if (current) setInGoogle({ connected: true, events: [], error: "Google Calendar could not be read" }); });
+    return () => { current = false; };
+  }, [real, readGoogle, from, to, projectId]);
   const change = async (work: () => Promise<unknown>, done: string) => {
     try {
       await work();
@@ -97,6 +106,8 @@ export function CalendarPage({ projectId }: { projectId: string }) {
           <button className="btn btn-secondary" type="submit" disabled={!title.trim() || !day}>Add event</button>
         </form>
       )}
+      {inGoogle?.error && <p className="small muted" role="status" style={{ marginBottom: 10 }}>Google Calendar could not be read, so its events are not shown: {inGoogle.error}</p>}
+      {inGoogle?.more && <p className="small muted" role="status" style={{ marginBottom: 10 }}>Google Calendar has more events in this month than can be shown here.</p>}
       <div className="card" style={{ overflow: "hidden" }}>
         <div className="calendar" role="grid" aria-label="Month view">
           {WEEKDAYS.map((d) => <div key={d} className="cal-head" role="columnheader">{d}</div>)}
@@ -105,6 +116,7 @@ export function CalendarPage({ projectId }: { projectId: string }) {
             // The demo shows a made-up sprint rhythm.
             const sprintEnd = !real && d.getDay() === 5 && d.getDate() % 14 < 7;
             const planned = data?.events.filter((e) => e.day === isoDay(d)) ?? [];
+            const elsewhere = inGoogle?.events.filter((e) => e.day === isoDay(d)) ?? [];
             const coming = data?.scheduled.filter((s) => sameDay(new Date(s.at), d)) ?? [];
             return (
               <div key={d.toISOString()} role="gridcell" className={clsx("cal-cell", d.getMonth() !== month.getMonth() && "other", sameDay(d, today) && "today")}>
@@ -113,9 +125,13 @@ export function CalendarPage({ projectId }: { projectId: string }) {
                 {planned.map((e) => (
                   <span key={e.id} className="cal-event sprint row" title={e.title} style={{ gap: 4 }}>
                     <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{e.title}</span>
-                    {e.synced && <span className="small" title="Also in Google Calendar" aria-label="Also in Google Calendar">G</span>}
+                    {e.synced && <span className="cal-google-badge" title="Also in Google Calendar" aria-label="Also in Google Calendar">G</span>}
                     <button type="button" className="cal-remove" aria-label={`Delete event ${e.title}`} onClick={() => void removeEvent(e.id)}><LuX aria-hidden /></button>
                   </span>
+                ))}
+                {elsewhere.map((g) => (
+                  // Written in Google Calendar, often by others: shown as plain text, never followed. Edit it there.
+                  <span key={g.id} className="cal-event google" title={`In Google Calendar: ${g.title}`}>{g.title}</span>
                 ))}
                 {coming.map((s) => (
                   <Link key={`${s.ruleId}-${s.at}`} className="cal-event scheduled" href={routes.recurring(projectId)} title={`Recurring: ${s.title}`}>

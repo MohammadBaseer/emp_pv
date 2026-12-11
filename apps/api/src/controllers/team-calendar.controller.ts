@@ -10,7 +10,8 @@ import type { Calendar } from "../integrations/calendar.js";
 import { GoogleError, type Google } from "../integrations/google-api.js";
 import { projectGoogleConnected, projectGoogleToken } from "../models/google-connections.model.js";
 import type { Vault } from "../utils/vault.js";
-import { findProject, selectEvents, selectActiveRules, lockProject, countEvents, insertEvent, findEvent, setGoogleEvent, deleteEventById } from "../models/team-calendar.model.js";
+import { googleEventDays } from "../services/team-calendar.service.js";
+import { findProject, selectEvents, selectActiveRules, selectGoogleEventIds, lockProject, countEvents, insertEvent, findEvent, setGoogleEvent, deleteEventById } from "../models/team-calendar.model.js";
 
 /** What it takes to put an event in the project's Google Calendar. */
 export interface CalendarGoogle {
@@ -28,6 +29,10 @@ const MAX_EVENTS = 1_000;
 const MAX_DAYS = 62;
 
 const DAY_MS = 86_400_000;
+
+/** How many events one month view asks Google for, and how many shown days it may make. */
+const GOOGLE_EVENTS = 250;
+const MAX_SHOWN = 600;
 
 const range = z.strictObject({ from: z.iso.date(), to: z.iso.date() })
   .refine((r) => r.to >= r.from, "The end is before the start")
@@ -65,7 +70,44 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
         scheduled.push({ ruleId: rule.id, title: rule.title, at: at.toISOString(), assigneeEmployeeId: rule.assigneeEmployeeId });
       }
     }
-    res.json({ events: found.events.map(({ googleEventId, ...event }) => ({ ...event, synced: !!googleEventId })), google: { connected: found.googleConnected, canUse: mayUseGoogle(res.locals.role) }, scheduled: scheduled.sort((a, b) => a.at.localeCompare(b.at)) });
+    res.json({ events: found.events.map(({ googleEventId, ...event }) => ({ ...event, synced: !!googleEventId })), google: { connected: found.googleConnected, canUse: mayUseGoogle(res.locals.role), canSee: mayUseGoogle(res.locals.role) }, scheduled: scheduled.sort((a, b) => a.at.localeCompare(b.at)) });
+  };
+
+  // Read only: what is in the project's Google Calendar for the days on screen. Nothing is copied here. A failure of Google must not
+  // break the team calendar, so it comes back as `error` and the page goes on without these events.
+  const getGoogleEvents = async (req: Request, res: Response) => {
+    const { orgId, projectId } = req.params as { orgId: string; projectId: string };
+    const input = parse(res, range, req.query);
+    if (!input) return;
+    if (!isId(projectId)) return notFound(res, "Project");
+    const found = await withOrg(db, orgId, async (tx) => {
+      if (!(await findProject(tx, orgId, projectId)).length) return null;
+      return {
+        refresh: vault ? await projectGoogleToken(tx, vault, orgId, projectId, "calendar") : undefined,
+        ours: new Set((await selectGoogleEventIds(tx, orgId, projectId)).map((r) => r.googleEventId)),
+      };
+    });
+    if (!found) return notFound(res, "Project");
+    if (!found.refresh) return res.json({ connected: false, events: [] });
+    // The Google app can be removed after the project connected.
+    if (!(await google.configured())) return res.json({ connected: true, events: [], error: "Google Calendar could not be read right now" });
+    try {
+      // A day more on each side, because an event is read in the time zone it was made in.
+      const asked = await calendar.between(await google.accessToken(found.refresh), new Date(Date.parse(`${input.from}T00:00:00Z`) - DAY_MS), new Date(Date.parse(`${input.to}T00:00:00Z`) + 2 * DAY_MS), GOOGLE_EVENTS);
+      const shown: { id: string; title: string; day: string }[] = [];
+      for (const item of asked.items) {
+        // Made from here: already on the team calendar.
+        if (found.ours.has(item.id)) continue;
+        // Written by others in Google: only ever shown as text. A private event shows no title.
+        const title = item.private ? "Private event" : item.title.replace(/\s+/g, " ").slice(0, 200);
+        for (const day of googleEventDays(item.start, item.end, input.from, input.to)) shown.push({ id: `${item.id}:${day}`, title, day });
+      }
+      res.json({ connected: true, events: shown.slice(0, MAX_SHOWN), more: asked.more || shown.length > MAX_SHOWN });
+    } catch (error) {
+      if (!(error instanceof GoogleError)) throw error;
+      // Only a connection that Google no longer accepts says what to do; anything else is a fixed sentence, not Google's own words.
+      res.json({ connected: true, events: [], error: error.code === "invalid_grant" ? error.message : "Google Calendar could not be read right now" });
+    }
   };
 
   const addEvent = async (req: Request, res: Response) => {
@@ -141,5 +183,5 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
     res.status(204).end();
   };
 
-  return { getCalendar, addEvent, deleteEvent };
+  return { getCalendar, getGoogleEvents, addEvent, deleteEvent };
 }

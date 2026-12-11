@@ -1,6 +1,6 @@
 // Database queries for team calendar. Each runs inside the caller's tenant transaction.
 import { schema } from "@uswah/db";
-import { and, asc, count, eq, gte, lte } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, lte } from "drizzle-orm";
 import { type Tx } from "../tools/types.js";
 
 const { calendarEvents: events, projects, recurringTasks } = schema;
@@ -30,6 +30,12 @@ export function countEvents(tx: Tx, orgId: string, projectId: string) {
 export function insertEvent(tx: Tx, orgId: string, projectId: string, input: { title: string; day: string }, userId: string) {
   return tx.insert(events).values({ ...input, organizationId: orgId, projectId, createdByUserId: userId })
     .returning({ id: events.id, title: events.title, day: events.day });
+}
+
+/** The Google ids of the events made from here, so that they are not shown a second time as Google's own. */
+export function selectGoogleEventIds(tx: Tx, orgId: string, projectId: string) {
+  return tx.select({ googleEventId: events.googleEventId }).from(events)
+    .where(and(eq(events.projectId, projectId), eq(events.organizationId, orgId), isNotNull(events.googleEventId)));
 }
 
 export function findEvent(tx: Tx, orgId: string, eventId: string) {

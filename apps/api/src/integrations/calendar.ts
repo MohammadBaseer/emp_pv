@@ -15,6 +15,8 @@ export interface CalendarEvent {
 }
 
 interface Item {
+  id?: string;
+  visibility?: string;
   summary?: string;
   location?: string;
   description?: string;
@@ -39,6 +41,20 @@ export function createCalendar(google: Google) {
         description: i.description ?? "",
       }));
       return { timeZone: answer.timeZone ?? "UTC", events };
+    },
+    /** The events that touch a stretch of time, soonest first, for showing on a calendar. `more`: Google has more than `limit`. */
+    async between(accessToken: string, from: Date, until: Date, limit: number) {
+      const answer = await google.call<{ items?: Item[]; nextPageToken?: string }>(`${base}?${new URLSearchParams({
+        timeMin: from.toISOString(), timeMax: until.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: String(limit),
+      })}`, google.authed(accessToken));
+      const items = (answer.items ?? []).map((i) => ({
+        id: i.id ?? "",
+        title: i.summary ?? "(no title)",
+        start: i.start?.dateTime ?? i.start?.date ?? "",
+        end: i.end?.dateTime ?? i.end?.date ?? "",
+        private: i.visibility === "private" || i.visibility === "confidential",
+      }));
+      return { items, more: !!answer.nextPageToken };
     },
     /** Creates one event on the primary calendar, without inviting anyone, and returns a link to it. */
     async create(accessToken: string, event: CalendarEvent) {

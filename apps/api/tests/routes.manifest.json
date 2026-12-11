@@ -68,6 +68,7 @@
     "GET /orgs/:orgId/projects/:projectId/activity",
     "GET /orgs/:orgId/projects/:projectId/approvals",
     "GET /orgs/:orgId/projects/:projectId/calendar",
+    "GET /orgs/:orgId/projects/:projectId/calendar/google",
     "GET /orgs/:orgId/projects/:projectId/documents",
     "GET /orgs/:orgId/projects/:projectId/documents/search",
     "GET /orgs/:orgId/projects/:projectId/employees",

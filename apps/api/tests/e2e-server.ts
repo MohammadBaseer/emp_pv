@@ -164,7 +164,10 @@ const app = createApp({
     if (url.host === "openidconnect.googleapis.com") return answer({ email: "ops@acme.test" });
     if (url.pathname === "/calendar/v3/calendars/primary/events") {
       if (init?.method === "POST") return answer({ id: "e1", htmlLink: "https://www.google.com/calendar/event?eid=e2e" });
-      return answer({ timeZone: "Europe/Berlin", items: [{ summary: "Team sync", start: { dateTime: "2026-12-08T10:00:00+01:00" }, end: { dateTime: "2026-12-08T11:00:00+01:00" } }] });
+      // An all-day event today, so that the team calendar page has something from Google to show.
+      const today = new Date();
+      const plain = (offset: number) => new Date(today.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+      return answer({ timeZone: "Europe/Berlin", items: [{ id: "g-e2e-1", summary: "Planning day", start: { date: plain(0) }, end: { date: plain(1) } }, { summary: "Team sync", start: { dateTime: "2026-12-08T10:00:00+01:00" }, end: { dateTime: "2026-12-08T11:00:00+01:00" } }] });
     }
     if (url.pathname === "/drive/v3/files/FOLDER1AAAAAAAA") return answer({ id: "FOLDER1AAAAAAAA", name: "Shared folder", mimeType: "application/vnd.google-apps.folder" });
     if (url.pathname === "/drive/v3/files") return answer({ files: (url.searchParams.get("q") ?? "").includes("FOLDER1AAAAAAAA") ? [{ id: "FILEDOC1AAAAAAA", name: "Refund policy", mimeType: "application/vnd.google-apps.document", modifiedTime: "2026-12-01T10:00:00Z" }] : [] });
