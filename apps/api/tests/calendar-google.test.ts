@@ -243,6 +243,7 @@ describe("team calendar and Google Calendar", () => {
     expect((await carol.post(events).send({ ...detailed, day: day(10) })).status).toBe(400);
     expect((await carol.post(events).send({ ...detailed, location: "x".repeat(301) })).status).toBe(400);
     expect((await carol.post(events).send({ ...detailed, description: "x".repeat(2001) })).status).toBe(400);
+    expect((await carol.post(events).send({ ...detailed, day: "9999-12-31", start: null, end: null })).status).toBe(400);
     const plan = (await carol.post(events).send(detailed).expect(201)).body;
     expect(plan).toMatchObject({ title: "Planning", kind: "meeting", description: "Agenda", location: "Room 2", synced: false });
     expect(new Date(plan.startsAt).toISOString()).toBe(at(14));
@@ -264,6 +265,8 @@ describe("team calendar and Google Calendar", () => {
     expect(body).toMatchObject({ summary: "Planning", description: "Agenda", location: "Room 2", start: { dateTime: at(14), date: null }, end: { dateTime: at(15), date: null } });
     // Once it is in Google a member cannot change it; an admin's change reaches Google.
     expect((await edit(carol, detailed)).status).toBe(403);
+    // The row itself refuses a member's change once it is in Google (the check above could be stale), and keeps what the admin sent.
+    expect((await alice.get(`${org}/projects/${project}/calendar?from=${day(0)}&to=${day(20)}`)).body.events.find((e: { id: string }) => e.id === plan.id)).toMatchObject({ title: "Planning", location: "Room 2" });
     const changed = (await edit(alice, { title: "Planning", day: day(3) })).body;
     expect(changed).toMatchObject({ synced: true, startsAt: null, location: null });
     expect(writes().at(-1)).toMatchObject({ method: "PATCH" });

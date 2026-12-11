@@ -43,7 +43,8 @@ const range = z.strictObject({ from: z.iso.date(), to: z.iso.date() })
 const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
 const eventInput = z.strictObject({
   title: z.string().trim().min(1).max(200),
-  day: z.iso.date(),
+  // Google takes years 1 to 9999 and the day after the last one does not exist: keep to a sensible range.
+  day: z.iso.date().refine((d) => d >= "2000-01-01" && d <= "2100-12-31", "Pick a day between 2000 and 2100"),
   kind: z.enum(EVENT_KINDS).default("event"),
   start: z.iso.datetime({ offset: true }).nullish(),
   end: z.iso.datetime({ offset: true }).nullish(),
@@ -200,8 +201,12 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
     if ((event.googleEventId || toGoogle) && !mayUseGoogle(res.locals.role)) return sendError(res, 403, "forbidden", "Only an admin or owner can change an event that is in Google Calendar");
     const refresh = (event.googleEventId || toGoogle) && vault ? await withOrg(db, orgId, (tx) => projectGoogleToken(tx, vault, orgId, event.projectId, "calendar")) : undefined;
     if (toGoogle && !event.googleEventId && !refresh) return sendError(res, 409, "conflict", "Google Calendar is not connected for this project. Connect it on Integration Tools first.");
-    const [updated] = await withOrg(db, orgId, (tx) => updateEventValues(tx, orgId, eventId, values));
-    if (!updated) return notFound(res, "Event");
+    const [updated] = await withOrg(db, orgId, (tx) => updateEventValues(tx, orgId, eventId, values, !mayUseGoogle(res.locals.role)));
+    if (!updated) {
+      // A member's edit finds the event in Google if an admin put it there meanwhile.
+      const [still] = await withOrg(db, orgId, (tx) => findEvent(tx, orgId, eventId));
+      return still ? sendError(res, 403, "forbidden", "Only an admin or owner can change an event that is in Google Calendar") : notFound(res, "Event");
+    }
     const shown = withoutGoogleId(updated);
     if (!event.googleEventId) {
       if (!toGoogle || !refresh) return res.json({ ...shown, synced: false });

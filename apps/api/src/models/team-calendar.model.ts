@@ -1,6 +1,6 @@
 // Database queries for team calendar. Each runs inside the caller's tenant transaction.
 import { schema } from "@uswah/db";
-import { and, asc, count, eq, gte, isNotNull, lte } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, isNull, lte } from "drizzle-orm";
 import { type Tx } from "../tools/types.js";
 
 const { calendarEvents: events, projects, recurringTasks } = schema;
@@ -45,8 +45,9 @@ export function insertEvent(tx: Tx, orgId: string, projectId: string, input: Eve
   return tx.insert(events).values({ ...input, organizationId: orgId, projectId, createdByUserId: userId }).returning(shown);
 }
 
-export function updateEventValues(tx: Tx, orgId: string, eventId: string, values: EventValues) {
-  return tx.update(events).set(values).where(and(eq(events.id, eventId), eq(events.organizationId, orgId))).returning(shown);
+/** `onlyHere`: only an event that is not in Google (a member's edit, which must not land on an event an admin has synced meanwhile). */
+export function updateEventValues(tx: Tx, orgId: string, eventId: string, values: EventValues, onlyHere = false) {
+  return tx.update(events).set(values).where(and(eq(events.id, eventId), eq(events.organizationId, orgId), onlyHere ? isNull(events.googleEventId) : undefined)).returning(shown);
 }
 
 /** The Google ids of the events made from here, so that they are not shown a second time as Google's own. */
