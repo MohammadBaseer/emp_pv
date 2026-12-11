@@ -3,7 +3,8 @@
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
 import type { Vault } from "../utils/vault.js";
-import { employeeLinear, linearKey, LinearError, type Linear } from "../linear.js";
+import { employeeLinear, linearKey } from "../models/linear.model.js";
+import { LinearError, type Linear } from "../integrations/linear.js";
 import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 
