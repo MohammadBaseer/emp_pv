@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler } from "express";
-import { activityRoutes } from "./activity.js";
+import { activityRoutes } from "./routes/activity.routes.js";
 import type { Auth } from "./config/auth.js";
 import { approvalRoutes } from "./approvals.js";
 import { chatRoutes } from "./chat.js";
