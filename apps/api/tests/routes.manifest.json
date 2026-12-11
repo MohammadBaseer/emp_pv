@@ -177,6 +177,7 @@
     "POST /orgs/:orgId/tasks/:taskId/runs",
     "PUT /admin/error-reporting",
     "PUT /admin/oauth-apps/:service",
+    "PUT /orgs/:orgId/calendar-events/:eventId",
     "PUT /orgs/:orgId/me/notifications",
     "PUT /orgs/:orgId/projects/:projectId/facebook/employees/:employeeId",
     "PUT /orgs/:orgId/projects/:projectId/facebook/token",

@@ -752,6 +752,13 @@ export const calendarEvents = pgTable(
     day: date("day", { mode: "string" }).notNull(),
     /** The event made in the project's Google Calendar when an admin asked for it; empty when the event lives only here. */
     googleEventId: text("google_event_id"),
+    /** A timed event: when it starts and ends (the same moment for everyone). Empty for an all-day event, which is only `day`. */
+    startsAt: timestamptz("starts_at"),
+    endsAt: timestamptz("ends_at"),
+    description: text("description"),
+    location: text("location"),
+    /** What it is, for the colour and the filter: meeting, event, call, task, deadline or reminder. */
+    kind: text("kind").notNull().default("event"),
     createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },

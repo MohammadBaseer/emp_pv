@@ -53,6 +53,9 @@ const fakeGoogle: typeof fetch = async (input, init) => {
     if (google.next !== 200) return answer({ error: { status: "INVALID_ARGUMENT" } }, google.next);
     return answer({ id: `ev${++google.made}` });
   }
+  if (url.pathname.startsWith("/calendar/v3/calendars/primary/events/") && init?.method === "PATCH") {
+    return google.next !== 200 ? answer({ error: { status: "INVALID_ARGUMENT" } }, google.next) : answer({ id: url.pathname.split("/").pop() });
+  }
   if (url.pathname.startsWith("/calendar/v3/calendars/primary/events/") && init?.method === "DELETE") {
     if (google.next !== 200) return answer({ error: { status: "GONE" } }, google.next);
     return new Response(null, { status: 204 });
@@ -130,7 +133,7 @@ describe("team calendar and Google Calendar", () => {
     expect(made.url).toContain("sendUpdates=none");
     const sent = JSON.parse(made.body);
     // The id is ours (the event id without dashes), so that the event can be taken back out of Google if something goes wrong.
-    expect(sent).toEqual({ id: launch.id.replaceAll("-", ""), summary: "Launch", start: { date: day(2) }, end: { date: day(3) } });
+    expect(sent).toEqual({ id: launch.id.replaceAll("-", ""), summary: "Launch", description: "", location: "", start: { date: day(2), dateTime: null }, end: { date: day(3), dateTime: null } });
     const listed = (await view()).body.events as { id: string; synced: boolean }[];
     expect(listed.find((e) => e.id === launch.id)?.synced).toBe(true);
     expect(listed.find((e) => e.id === lunch.id)?.synced).toBe(false);
@@ -230,5 +233,50 @@ describe("team calendar and Google Calendar", () => {
     google.listFails = false;
     google.items = [];
     await alice.delete(`${org}/calendar-events/${mine.id}`).expect(204);
+
+    // A timed event with details and a category, and editing it.
+    const at = (hour: number) => `${day(3)}T${String(hour).padStart(2, "0")}:00:00.000Z`;
+    const detailed = { title: "Planning", day: day(3), kind: "meeting", start: at(14), end: at(15), description: "Agenda", location: "Room 2" };
+    expect((await carol.post(events).send({ ...detailed, kind: "party" })).status).toBe(400);
+    expect((await carol.post(events).send({ ...detailed, end: at(13) })).status).toBe(400);
+    expect((await carol.post(events).send({ ...detailed, end: null })).status).toBe(400);
+    expect((await carol.post(events).send({ ...detailed, day: day(10) })).status).toBe(400);
+    expect((await carol.post(events).send({ ...detailed, location: "x".repeat(301) })).status).toBe(400);
+    expect((await carol.post(events).send({ ...detailed, description: "x".repeat(2001) })).status).toBe(400);
+    expect((await carol.post(events).send({ ...detailed, day: "9999-12-31", start: null, end: null })).status).toBe(400);
+    const plan = (await carol.post(events).send(detailed).expect(201)).body;
+    expect(plan).toMatchObject({ title: "Planning", kind: "meeting", description: "Agenda", location: "Room 2", synced: false });
+    expect(new Date(plan.startsAt).toISOString()).toBe(at(14));
+    // Editing: a member edits an event that is only here; nobody outside the organization, and no viewer.
+    const edit = (who: typeof alice, body: object, base = org, id = plan.id) => who.put(`${base}/calendar-events/${id}`).send(body);
+    const writesBefore = writes().length;
+    expect((await edit(carol, { ...detailed, title: "Planning v2", end: at(16), kind: "task" })).body).toMatchObject({ title: "Planning v2", kind: "task", synced: false });
+    expect((await edit(vera, detailed)).status).toBe(403);
+    expect((await edit(eve, detailed, other)).status).toBe(404);
+    expect((await edit(eve, detailed)).status).toBe(404);
+    expect((await edit(carol, { ...detailed, end: at(13) })).status).toBe(400);
+    expect((await edit(carol, detailed, org, "not-an-id")).status).toBe(404);
+    expect((await edit(carol, { ...detailed, google: true })).status).toBe(403);
+    expect(writes().length).toBe(writesBefore);
+    // An admin puts it in Google: a timed event with its details.
+    const synced = (await edit(alice, { ...detailed, google: true })).body;
+    expect(synced).toMatchObject({ synced: true, title: "Planning" });
+    const body = JSON.parse(writes().at(-1)!.body);
+    expect(body).toMatchObject({ summary: "Planning", description: "Agenda", location: "Room 2", start: { dateTime: at(14), date: null }, end: { dateTime: at(15), date: null } });
+    // Once it is in Google a member cannot change it; an admin's change reaches Google.
+    expect((await edit(carol, detailed)).status).toBe(403);
+    // The row itself refuses a member's change once it is in Google (the check above could be stale), and keeps what the admin sent.
+    expect((await alice.get(`${org}/projects/${project}/calendar?from=${day(0)}&to=${day(20)}`)).body.events.find((e: { id: string }) => e.id === plan.id)).toMatchObject({ title: "Planning", location: "Room 2" });
+    const changed = (await edit(alice, { title: "Planning", day: day(3) })).body;
+    expect(changed).toMatchObject({ synced: true, startsAt: null, location: null });
+    expect(writes().at(-1)).toMatchObject({ method: "PATCH" });
+    expect(JSON.parse(writes().at(-1)!.body)).toMatchObject({ start: { date: day(3), dateTime: null }, location: "" });
+    // Google refuses the change: it is kept here, and the person is told.
+    google.next = 400;
+    const kept = (await edit(alice, { title: "Planning again", day: day(3) })).body;
+    expect(kept.googleError).toContain("not changed in Google Calendar");
+    expect(kept.title).toBe("Planning again");
+    google.next = 200;
+    await alice.delete(`${org}/calendar-events/${plan.id}`).expect(204);
   }, 60_000);
 });

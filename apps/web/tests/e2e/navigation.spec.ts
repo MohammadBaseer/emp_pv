@@ -15,7 +15,7 @@ const PAGES: [string, string | RegExp][] = [
   ["Your team", "Great work starts with a great team."],
   ["Kanban", "Kanban"],
   ["Feedback", "Feedback"],
-  ["Team calendar", "Team calendar"],
+  ["Team calendar", "Team Calendar"],
   ["Job descriptions", "Job descriptions"],
   ["AI employees", "Your people. Their context."],
   ["Tools", "Tools"],
