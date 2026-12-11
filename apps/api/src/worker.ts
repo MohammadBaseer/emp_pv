@@ -35,7 +35,7 @@ export interface Worker {
 
 const SWEEP_EVERY_MS = 60_000;
 
-export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDelaysMs = [5_000, 30_000], pollMs = 3_000, email, approvalTiming = DEFAULT_APPROVAL_TIMING, schedule }: { retryDelaysMs?: number[]; pollMs?: number; email?: ApprovalEmail; approvalTiming?: ApprovalTiming; schedule?: (now: Date) => Promise<void> } = {}): Worker {
+export function createWorker(db: Db, llm: Llm, registry: ToolRegistry, { retryDelaysMs = [5_000, 30_000], pollMs = 3_000, email, approvalTiming = DEFAULT_APPROVAL_TIMING, schedule, onError }: { retryDelaysMs?: number[]; pollMs?: number; email?: ApprovalEmail; approvalTiming?: ApprovalTiming; schedule?: (now: Date) => Promise<void>; onError?: (error: unknown) => void } = {}): Worker {
   let active = 0;
   let stopped = false;
   let interval: ReturnType<typeof setInterval> | undefined;
@@ -253,7 +253,10 @@ ${resultText.slice(0, 800)}${resultText.length > 800 ? "…" : ""}`,
       }
       // A job whose result cannot be saved is tried again when its lease ends.
       void process(llm, job)
-        .catch((error) => console.error("Run could not be processed", job.runId, error))
+        .catch((error) => {
+          console.error("Run could not be processed", job.runId, error);
+          onError?.(error);
+        })
         .finally(() => {
           active--;
           wake();
@@ -262,7 +265,12 @@ ${resultText.slice(0, 800)}${resultText.length > 800 ? "…" : ""}`,
   }
 
   function wake() {
-    if (!stopped) fill().catch((error) => console.error("Run queue could not be read", error));
+    if (!stopped) {
+      fill().catch((error) => {
+        console.error("Run queue could not be read", error);
+        onError?.(error);
+      });
+    }
   }
 
   async function sweep(now = new Date()) {
@@ -286,7 +294,10 @@ ${resultText.slice(0, 800)}${resultText.length > 800 ? "…" : ""}`,
         wake();
         if (Date.now() - lastSweep >= SWEEP_EVERY_MS) {
           lastSweep = Date.now();
-          sweep().catch((error) => console.error("Approvals could not be checked", error));
+          sweep().catch((error) => {
+            console.error("Approvals could not be checked", error);
+            onError?.(error);
+          });
         }
       }, pollMs);
       wake();

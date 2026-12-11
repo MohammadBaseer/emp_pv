@@ -80,6 +80,17 @@ const server = app.listen(port, (error?: Error) => {
   console.log(`API listening on http://localhost:${port}`);
 });
 
+// A crash is reported before the process ends; Coolify then starts it again.
+process.on("uncaughtException", (error) => {
+  console.error("Crash", error);
+  const end = () => process.exit(1);
+  void (app.locals.reporter?.send(error, { where: "process" }) ?? Promise.resolve()).then(end, end);
+});
+process.on("unhandledRejection", (error) => {
+  console.error("Unhandled rejection", error);
+  app.locals.reporter?.report(error, { where: "process" });
+});
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => server.close(() => void pool.end()));
 }

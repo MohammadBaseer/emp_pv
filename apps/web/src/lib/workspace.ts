@@ -1,5 +1,6 @@
 // Real workspaces: the organization, project and employees come from the API.
 // The "northstar" project stays the local demo. Everything without an API yet is empty and in memory only.
+import { refineText } from "./markdown";
 import { api, ApiError, apiStream } from "./api";
 import { createSeed, jdMarkdown } from "./seed";
 import { actions, appStore, DEMO_PROJECT_ID, showDemo } from "./store";
@@ -277,6 +278,11 @@ export const jobs = {
       const jd = await createJobDescription(employee.title, jdMarkdown(employee.title, employee.focus || "Describe the mission.", ["Describe the responsibilities."]));
       await api(`${base}/${employee.id}`, "PATCH", { jobDescriptionId: jd.id });
     });
+  },
+  /** A suggested rewrite of some text. Nothing is saved. The demo only removes filler words. */
+  async refine(text: string, style: "clearer" | "shorter" | "formal"): Promise<string> {
+    if (!current) return refineText(text);
+    return (await api<{ text: string }>(`/orgs/${current.orgId}/projects/${current.projectId}/job-descriptions/refine`, "POST", { text, style })).text;
   },
   async saveDraft(jdId: ID, content: string) {
     if (!current) return actions.saveJobDescriptionDraft(jdId, content);

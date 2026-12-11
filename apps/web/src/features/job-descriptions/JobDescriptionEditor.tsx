@@ -1,13 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { LuBold, LuCheck, LuCode, LuEye, LuHeading2, LuItalic, LuList, LuSparkles } from "react-icons/lu";
+import { useCallback, useRef, useState } from "react";
+import { LuBold, LuCheck, LuCode, LuEye, LuHeading2, LuItalic, LuList, LuPencil, LuSparkles } from "react-icons/lu";
 import { Markdown, toast } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
-import { prefixLines, refineText, wrapSelection } from "@/lib/markdown";
+import { prefixLines, wrapSelection } from "@/lib/markdown";
 import { useAppState } from "@/lib/store";
 import { isDemo, jobs } from "@/lib/workspace";
 import type { Employee, JDStatus } from "@/lib/types";
+import { RichEditor, type Selection } from "./RichEditor";
+
+/** The rich editor cannot hold tables, so text with one is edited as Markdown and nothing is lost. */
+const hasTable = (markdown: string) => /^\s*\|.*\|\s*$/m.test(markdown);
+type Style = "clearer" | "shorter" | "formal";
 
 const STATUS_BADGE: Record<JDStatus, { label: string; cls: string }> = {
   draft: { label: "Draft", cls: "badge" },
@@ -24,6 +29,12 @@ export function JobDescriptionEditor({ jdId, usedBy, writeFor }: { jdId: string;
   const [draft, setDraft] = useState(latest?.content ?? "");
   const [viewing, setViewing] = useState<number | undefined>(undefined);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const [plain, setPlain] = useState(false);
+  const [style, setStyle] = useState<Style>("clearer");
+  const [refining, setRefining] = useState(false);
+  const [suggestion, setSuggestion] = useState<{ text: string; use: () => void }>();
+  const richSelection = useRef<() => Selection | undefined>(() => undefined);
+  const ready = useCallback((selection: () => Selection | undefined) => { richSelection.current = selection; }, []);
 
   /** Runs a change and reports the result; returns false if it failed. */
   const run = async (change: Promise<unknown>, done?: string) => {
@@ -59,15 +70,32 @@ export function JobDescriptionEditor({ jdId, usedBy, writeFor }: { jdId: string;
     setDraft(r.value);
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(r.selectionStart, r.selectionEnd); });
   };
-  const refine = () => {
+  const asMarkdown = plain || hasTable(draft);
+  /** The text a suggestion would replace: what is selected, in whichever editor is open. */
+  const selected = (): Selection | undefined => {
+    if (!asMarkdown) return richSelection.current();
     const el = ref.current;
-    if (!el || el.selectionStart === el.selectionEnd) { toast("Select some text to refine first", "error"); return; }
-    apply((v, s, e) => {
-      const out = refineText(v.slice(s, e));
-      return { value: v.slice(0, s) + out + v.slice(e), selectionStart: s, selectionEnd: s + out.length };
-    });
-    toast("Refined selection (demo: removes filler words)");
+    if (!el || el.selectionStart === el.selectionEnd) return undefined;
+    const [from, to] = [el.selectionStart, el.selectionEnd];
+    const before = draft.slice(0, from);
+    const after = draft.slice(to);
+    return { text: draft.slice(from, to), replace: (text) => setDraft(before + text + after) };
   };
+  // The suggestion is shown first; the person decides whether it replaces their text.
+  const refine = async () => {
+    const target = selected();
+    if (!target) { toast("Select some text to refine first", "error"); return; }
+    setRefining(true);
+    setSuggestion(undefined);
+    try {
+      const text = await jobs.refine(target.text, style);
+      setSuggestion({ text, use: () => { target.replace(text); setSuggestion(undefined); } });
+    } catch (error) {
+      toast((error as Error).message, "error");
+    }
+    setRefining(false);
+  };
+  const close = () => { setSuggestion(undefined); setMode("preview"); };
 
   return (
     <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1fr) 280px", alignItems: "start" }}>
@@ -77,8 +105,8 @@ export function JobDescriptionEditor({ jdId, usedBy, writeFor }: { jdId: string;
           {usedBy && usedBy.length > 1 && <span className="small muted">Changes apply to {usedBy.length} employees</span>}
           <div className="spacer" />
           {!viewing && !locked && (
-            <button className="btn btn-ghost btn-sm" onClick={() => { if (mode === "preview") setDraft(latest.content); setMode(mode === "preview" ? "write" : "preview"); }}>
-              {mode === "preview" ? <><LuCode /> Edit Markdown</> : <><LuEye /> Preview</>}
+            <button className="btn btn-ghost btn-sm" onClick={() => { if (mode === "preview") setDraft(latest.content); setSuggestion(undefined); setMode(mode === "preview" ? "write" : "preview"); }}>
+              {mode === "preview" ? <><LuPencil /> Edit</> : <><LuEye /> Preview</>}
             </button>
           )}
         </div>
@@ -92,18 +120,44 @@ export function JobDescriptionEditor({ jdId, usedBy, writeFor }: { jdId: string;
           </>
         ) : mode === "write" ? (
           <>
-            <div className="editor-toolbar">
-              <button className="tb" aria-label="Bold" onClick={() => apply((v, s, e) => wrapSelection(v, s, e, "**"))}><LuBold /></button>
-              <button className="tb" aria-label="Italic" onClick={() => apply((v, s, e) => wrapSelection(v, s, e, "*"))}><LuItalic /></button>
-              <button className="tb" aria-label="Heading" onClick={() => apply((v, s, e) => prefixLines(v, s, e, "## "))}><LuHeading2 /></button>
-              <button className="tb" aria-label="Bulleted list" onClick={() => apply((v, s, e) => prefixLines(v, s, e, "- "))}><LuList /></button>
-              <span className="small muted" style={{ marginLeft: 8 }}>Write directly · select text to refine with AI</span>
-              <button className="btn btn-soft btn-sm" style={{ marginLeft: "auto" }} onClick={refine}><LuSparkles /> Refine selection</button>
+            <div className="row" style={{ marginBottom: 10, flexWrap: "wrap" }}>
+              <div className="row" role="group" aria-label="Editor" style={{ gap: 4 }}>
+                <button type="button" className={asMarkdown ? "btn btn-ghost btn-sm" : "btn btn-soft btn-sm"} aria-pressed={!asMarkdown} disabled={hasTable(draft)}
+                  title={hasTable(draft) ? "This text has a table. It is edited as Markdown so the table is kept." : undefined} onClick={() => { setSuggestion(undefined); setPlain(false); }}>Rich text</button>
+                <button type="button" className={asMarkdown ? "btn btn-soft btn-sm" : "btn btn-ghost btn-sm"} aria-pressed={asMarkdown} onClick={() => { setSuggestion(undefined); setPlain(true); }}><LuCode /> Markdown</button>
+              </div>
+              <div className="spacer" />
+              <select className="select" style={{ width: "auto" }} aria-label="How to refine" value={style} onChange={(e) => setStyle(e.target.value as Style)}>
+                <option value="clearer">Clearer</option>
+                <option value="shorter">Shorter</option>
+                <option value="formal">More formal</option>
+              </select>
+              <button type="button" className="btn btn-soft btn-sm" disabled={refining} onMouseDown={(ev) => ev.preventDefault()} onClick={() => void refine()}><LuSparkles /> {refining ? "Writing…" : "Refine with AI"}</button>
             </div>
-            <textarea ref={ref} aria-label="Job description markdown" className="textarea editor-area" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            {suggestion && (
+              <div className="suggestion" role="region" aria-label="AI suggestion">
+                <div className="small muted">Suggested instead of your selection</div>
+                <Markdown source={suggestion.text} />
+                <div className="row" style={{ justifyContent: "flex-end" }}>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSuggestion(undefined)}>Keep mine</button>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={suggestion.use}>Use suggestion</button>
+                </div>
+              </div>
+            )}
+            {asMarkdown ? (
+              <>
+                <div className="editor-toolbar">
+                  <button className="tb" aria-label="Bold" onClick={() => apply((v, s, e) => wrapSelection(v, s, e, "**"))}><LuBold /></button>
+                  <button className="tb" aria-label="Italic" onClick={() => apply((v, s, e) => wrapSelection(v, s, e, "*"))}><LuItalic /></button>
+                  <button className="tb" aria-label="Heading" onClick={() => apply((v, s, e) => prefixLines(v, s, e, "## "))}><LuHeading2 /></button>
+                  <button className="tb" aria-label="Bulleted list" onClick={() => apply((v, s, e) => prefixLines(v, s, e, "- "))}><LuList /></button>
+                </div>
+                <textarea ref={ref} aria-label="Job description markdown" className="textarea editor-area" value={draft} onChange={(e) => setDraft(e.target.value)} />
+              </>
+            ) : <RichEditor value={draft} onChange={setDraft} onReady={ready} />}
             <div className="row" style={{ marginTop: 14, justifyContent: "flex-end" }}>
-              <button className="btn btn-ghost" onClick={() => { setDraft(latest.content); setMode("preview"); }}>Discard</button>
-              <button className="btn btn-primary" disabled={!dirty} onClick={async () => { if (await run(jobs.saveDraft(jdId, draft), "Draft saved")) setMode("preview"); }}>Save draft</button>
+              <button className="btn btn-ghost" onClick={() => { setDraft(latest.content); close(); }}>Discard</button>
+              <button className="btn btn-primary" disabled={!dirty} onClick={async () => { if (await run(jobs.saveDraft(jdId, draft), "Draft saved")) close(); }}>Save draft</button>
             </div>
           </>
         ) : (

@@ -41,7 +41,7 @@ function routesOf(stack: Layer[], prefix = ""): string[] {
 const api = app.locals.api as { stack: Layer[] };
 const actual = [...new Set(routesOf(api.stack))].sort();
 // Routes the API serves without a session (invitation links and the like are mounted outside `api`, so the list is small).
-const mount = /^\/(me|orgs|admin|github|google|slack|linear|notion)(\/|$)/;
+const mount = /^\/(me|orgs|admin|client-errors|github|google|slack|linear|notion)(\/|$)/;
 
 describe("route inventory", () => {
   it("lists every route in routes.manifest.json", () => {

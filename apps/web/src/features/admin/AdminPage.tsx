@@ -18,6 +18,7 @@ import { Settings } from "./Settings";
 import { usePage } from "./usePage";
 import { Invitations } from "./Invitations";
 import { PlatformAdmins } from "./PlatformAdmins";
+import { ErrorReporting } from "./ErrorReporting";
 import { Users } from "./Users";
 
 const TABS = {
@@ -30,6 +31,7 @@ const TABS = {
   log: { label: "Audit log", subtitle: "What platform admins did. Entries cannot be edited or deleted." },
   evals: { label: "Evals", subtitle: "Small tests of how the AI model behaves. Run them after changing the model or the instructions." },
   signin: { label: "Sign-in apps", subtitle: "The server's apps with Google, Slack, Linear and Notion, so that customers can sign in with a window." },
+  errors: { label: "Error reporting", subtitle: "Hear about it when something breaks." },
   settings: { label: "Settings", subtitle: "How this server is set up. These are read-only here." },
 };
 type Tab = keyof typeof TABS;
@@ -120,6 +122,7 @@ export function AdminPage() {
       {tab === "projects" && <Projects />}
       {tab === "invitations" && <><Invitations /><OrganizationInvitations /></>}
       {tab === "settings" && <Settings />}
+      {tab === "errors" && <ErrorReporting me={me} />}
       {tab === "signin" && <SignInApps me={me} />}
       {tab === "users" && <Users me={me} />}
       {tab === "admins" && <PlatformAdmins me={me} />}

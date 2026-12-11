@@ -29,6 +29,10 @@ import { createLinear, linearRoutes } from "./linear.js";
 import { createGitLab, gitlabRoutes } from "./gitlab.js";
 import { gitlabTool } from "./tools/gitlab.js";
 import { createMeta, metaRoutes } from "./meta.js";
+import { securityHeaders } from "./security-headers.js";
+import { createErrorReporter } from "./error-reporter.js";
+import { errorReportingRoutes } from "./error-reporting.js";
+import { refineRoutes } from "./refine.js";
 import { facebookTool, instagramTool } from "./tools/meta.js";
 import { notionTool } from "./tools/notion.js";
 import { createNotion, notionRoutes } from "./notion.js";
@@ -85,6 +89,8 @@ export interface AppOptions {
   gitlabFetch?: typeof fetch;
   /** Replaces fetch for Facebook and Instagram, for the same reason. */
   metaFetch?: typeof fetch;
+  /** Replaces fetch for Sentry, for the same reason. */
+  sentryFetch?: typeof fetch;
   /** Replaces fetch for Notion, for the same reason. */
   notionFetch?: typeof fetch;
   /** Replaces fetch for Google, for the same reason. */
@@ -126,13 +132,14 @@ export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
 export function createApp({
-  auth, db, rateLimits, trustProxy, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, gitlabFetch, metaFetch, notionFetch, oauthApps, googleFetch, onGoogleAppChanged, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
+  auth, db, rateLimits, trustProxy, llm, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, gitlabFetch, metaFetch, sentryFetch, notionFetch, oauthApps, googleFetch, onGoogleAppChanged, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
 }: AppOptions = {}) {
   const adminEmails = platformAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
   const app = express();
   app.disable("x-powered-by");
   if (trustProxy) app.set("trust proxy", trustProxy);
 
+  app.use(securityHeaders);
   app.use((_req, res, next) => {
     res.locals.requestId = randomUUID();
     res.setHeader("X-Request-Id", res.locals.requestId);
@@ -183,6 +190,7 @@ export function createApp({
     api.use(memoryRoutes(db));
     api.use(knowledgeRoutes(db, pageFetcher));
     api.use(jobDescriptionRoutes(db));
+    api.use(refineRoutes(db, llm));
     api.use(taskRoutes(db));
     api.use(recurringRoutes(db));
     const github = createGitHub(githubFetch);
@@ -205,7 +213,7 @@ export function createApp({
     const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), gitlabTool({ db, gitlab, vault }), facebookTool({ db, meta, vault }), instagramTool({ db, meta, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault }), sheetsTool({ db, google, sheets, vault })]);
     // The server calls start() on this; without that it only works when woken by a new run.
     const startRun = llm && createRunStarter({ registry: tools, llm, dailyRunLimit, embedder });
-    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin }, schedule: createRecurringSweep(db, startRun, () => app.locals.worker?.wake()) });
+    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin }, schedule: createRecurringSweep(db, startRun, () => app.locals.worker?.wake()), onError: (error) => app.locals.reporter?.report(error, { where: "worker" }) });
     app.locals.worker = worker;
     api.use(runRoutes(db, tools, llm, dailyRunLimit, worker, embedder));
     api.use(chatRoutes(db, llm, dailyRunLimit, embedder));
@@ -218,6 +226,9 @@ export function createApp({
     api.use(integrationRoutes(db, vault, google, drive, state, { callback: `${webOrigin}/api/v1/google/callback`, web: webOrigin }, sheets));
     api.use(githubAppRoutes(db, provider, state, { callback: `${webOrigin}/api/v1/github/callback`, web: webOrigin }));
     api.use(oauthAppRoutes(db, vault, platform, apps, webOrigin, onGoogleAppChanged));
+    const reporter = createErrorReporter(db, vault, sentryFetch);
+    app.locals.reporter = reporter;
+    api.use(errorReportingRoutes(db, vault, platform, reporter));
     api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));
     api.use(approvalRoutes(db, tools, approvalTiming));
     api.use(usageRoutes(db, dailyRunLimit));
@@ -231,7 +242,7 @@ export function createApp({
     }));
     app.locals.api = api; // read by tests/route-inventory.test.ts
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
-    app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin|github|google|slack|linear|notion)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
+    app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin|client-errors|github|google|slack|linear|notion)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
   }
   app.use((_req, res) => {
     res.status(404).json({ error: { code: "not_found", message: "Route not found", requestId: res.locals.requestId } });
@@ -241,7 +252,10 @@ export function createApp({
   const onError: ErrorRequestHandler = (err, _req, res, next) => {
     if (res.headersSent) return next(err);
     const status = typeof err?.status === "number" && err.status >= 400 && err.status < 500 ? err.status : 500;
-    if (status === 500) console.error(res.locals.requestId, err);
+    if (status === 500) {
+      console.error(res.locals.requestId, err);
+      app.locals.reporter?.report(err, { where: "api", requestId: res.locals.requestId });
+    }
     res.status(status).json({
       error: {
         code: status === 500 ? "internal_error" : "bad_request",

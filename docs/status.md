@@ -72,6 +72,14 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 - "Refine selection" in the editor is a demo.
 
 
+## Launch preparation (11 December 2026, not merged)
+- Security headers on the web app and the API (framing, type guessing, forms, HSTS). No script policy with a nonce yet.
+- Error reporting to Sentry: a super admin enters the DSN on the admin page (tab Error reporting). Server, worker, crashes and errors in people's pages are sent, with tokens, passwords and email addresses removed. Not tried with a real Sentry project.
+- Tests for a worker that stops mid-run or answers late, and for thirty runs shared by two workers (`tests/worker-crash.test.ts`). `scripts/load-test.mjs` loads a running server; tried on a local server with an in-memory database only.
+- Job descriptions are edited as rich text (Tiptap) or as Markdown. "Refine with AI" suggests a rewrite of the selected text, which the person accepts or not. Checked with a fake model; not tried with the real one.
+- Drafts of the terms, privacy policy and data processing agreement (`docs/legal/`), and a brief for an outside security test.
+- What remains is listed in `docs/18-remaining-work.md`.
+
 ## Integration Tools hub (started 9 December 2026; merged and deployed 10 December 2026)
 Plan: `docs/architecture/integration-hub.md`. Built so far:
 - Tables `integrations` and `integration_grants` (migration 0068, row-level security), the service catalog with capability classes, and routes to see the catalog and set or remove each employee's access.
