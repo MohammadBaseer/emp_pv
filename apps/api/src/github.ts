@@ -13,7 +13,8 @@ import { ActionError, type Tx } from "./tools/types.js";
 
 const { aiEmployees, projects } = schema;
 
-export type GitHubAccount = (typeof schema.githubConnections.$inferSelect)["accounts"][number];
+/** An installation the connecting admin can reach, with the repository ids they can reach in it. */
+export type GitHubAccount = { installationId: number; login: string; avatarUrl: string; repositoryIds: number[] };
 export interface GitHubRepository {
   repositoryId: number; installationId: number; fullName: string; private: boolean; description: string | null; defaultBranch: string; branch: string;
 }
@@ -233,11 +234,7 @@ export function githubRoutes(db: Db, appProvider: AppProvider) {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     if (!(await hasProject(orgId, projectId))) return sendError(res, 404, "not_found", "Project not found");
     // Repositories and employee access go with it.
-    await withOrg(db, orgId, async (tx) => {
-      await githubStore.remove(tx, orgId, projectId);
-      // And what is left from before Integration Tools.
-      await tx.delete(schema.githubConnections).where(and(eq(schema.githubConnections.projectId, projectId), eq(schema.githubConnections.organizationId, orgId)));
-    });
+    await withOrg(db, orgId, (tx) => githubStore.remove(tx, orgId, projectId));
     res.status(204).end();
   });
 

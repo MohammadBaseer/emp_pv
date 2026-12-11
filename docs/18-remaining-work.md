@@ -141,7 +141,7 @@ The design in `docs/10` describes a loop of plan, act, check and report that the
 - ❌ Sentry, Figma, Vercel, custom MCP servers (P2).
 - ❌ Monitoring: new email, new commit, failed build (needs a separate decision, P2).
 - ❌ Gmail replies, forwarding, labels, attachments; calendar invitations and free-time search; GitLab merge requests and pipelines; replying to Facebook and Instagram comments; scheduling posts (P2).
-- ❌ The old tables from before the hub are still in the database and hold old copies of tokens (P1, one careful migration).
+- ✅ The old tables from before the hub, with their copies of tokens, are removed by migration 0075 (11 December 2026).
 
 ## 8. Later versions (`docs/16`)
 

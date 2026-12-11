@@ -127,6 +127,10 @@ describe("moving connections into the hub", () => {
     ]);
   });
 
+  it("then removes the old tables, so no second copy of a token is left", async () => {
+    expect(await rows("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename ~ '^(github|slack|linear|notion|gmail|google)_(connections|access|channels|teams|items|repositories)$'")).toEqual([]);
+  });
+
   it("forces row-level security again on every table it copied between", async () => {
     expect(await rows("SELECT relname FROM pg_class WHERE relrowsecurity AND NOT relforcerowsecurity")).toEqual([]);
   });

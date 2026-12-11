@@ -245,14 +245,7 @@ describe("Slack for employees", () => {
     // Taking the access away, then disconnecting, removes everything.
     expect((await give("none")).body).toEqual({ employeeId: employee.id, level: "none" });
     expect(names((await run("No access again")).last)).not.toContain("propose_slack_message");
-    // A token left in the table used before Integration Tools is forgotten too.
-    await client.exec("RESET ROLE");
-    await client.query("insert into slack_connections (project_id, organization_id, team_id, team_name, bot_user_id, token_encrypted) values ($1, $2, 'T1', 'Acme', 'UBOT', 'old')", [project, orgId]);
-    await client.exec("SET ROLE uswah_app");
     expect((await alice.delete(url)).status).toBe(204);
     expect((await alice.get(url)).body).toMatchObject({ connected: false, channels: [], access: [] });
-    await client.exec("RESET ROLE");
-    expect((await client.query("select 1 from slack_connections where project_id = $1", [project])).rows).toEqual([]);
-    await client.exec("SET ROLE uswah_app");
   });
 });
