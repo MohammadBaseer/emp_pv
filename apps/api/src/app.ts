@@ -76,7 +76,7 @@ import { platformRoutes } from "./routes/platform.routes.js";
 import { invitationRoutes, publicInvitationRoutes } from "./invitations.js";
 import { orgDashboardRoutes } from "./routes/org-dashboard.routes.js";
 import { platformDashboardRoutes } from "./platform-dashboard.js";
-import { suspensionRoutes } from "./suspension.js";
+import { suspensionRoutes } from "./routes/suspension.routes.js";
 import { memberRoutes } from "./routes/members.routes.js";
 import { notificationRoutes } from "./routes/notifications.routes.js";
 import { listMemberships } from "./models/organizations.model.js";
