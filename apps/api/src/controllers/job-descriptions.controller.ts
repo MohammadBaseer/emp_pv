@@ -34,7 +34,7 @@ export function jobDescriptionController(db: Db) {
       if (!(await hasProject(tx, orgId, projectId))) return null;
       const items = await selectDescriptions(tx, orgId, projectId);
       const rows = items.length
-        ? await selectVersionsOf(tx, items.map((i) => i.id))
+        ? await selectVersionsOf(tx, orgId, items.map((i) => i.id))
         : [];
       return items.map((item) => summary(item, rows.filter((v) => v.jobDescriptionId === item.id)));
     });
@@ -62,7 +62,7 @@ export function jobDescriptionController(db: Db) {
     const found = isId(id)
       ? await withOrg(db, orgId, async (tx) => {
           const [description] = await find(tx, orgId, id);
-          return description ? summary(description, await history(tx, id)) : null;
+          return description ? summary(description, await history(tx, orgId, id)) : null;
         })
       : null;
     if (!found) return notFound(res, "Job description");
@@ -72,7 +72,7 @@ export function jobDescriptionController(db: Db) {
   const listVersions = async (req: Request, res: Response) => {
     const { orgId, id } = req.params as { orgId: string; id: string };
     const data = isId(id)
-      ? await withOrg(db, orgId, async (tx) => ((await find(tx, orgId, id)).length ? history(tx, id) : null))
+      ? await withOrg(db, orgId, async (tx) => ((await find(tx, orgId, id)).length ? history(tx, orgId, id) : null))
       : null;
     if (!data) return notFound(res, "Job description");
     res.json({ data });
@@ -86,13 +86,13 @@ export function jobDescriptionController(db: Db) {
     await withOrg(db, orgId, async (tx) => {
       // The row lock makes concurrent saves take turns.
       if (!(await find(tx, orgId, id).for("update")).length) return () => notFound(res, "Job description");
-      const [latest] = await history(tx, id);
+      const [latest] = await history(tx, orgId, id);
       if (latest?.status === "pending_approval") {
         return () => sendError(res, 409, "conflict", "A version is waiting for approval");
       }
       const authoredBy = res.locals.user.id as string;
       if (latest?.status === "draft") {
-        const [saved] = await saveDraft(tx, latest.id, input.contentMd, authoredBy);
+        const [saved] = await saveDraft(tx, orgId, latest.id, input.contentMd, authoredBy);
         return () => res.json(saved);
       }
       const [created] = await insertNextVersion(tx, orgId, id, (latest?.version ?? 0) + 1, input.contentMd, authoredBy);
@@ -113,13 +113,13 @@ export function jobDescriptionController(db: Db) {
         return () => sendError(res, 409, "conflict", `Cannot ${action} a version that is ${current.status}`);
       }
       if (to === "approved") {
-        await supersedeApproved(tx, current.jobDescriptionId);
+        await supersedeApproved(tx, orgId, current.jobDescriptionId);
       }
       const approval = to === "approved" ? { approvedBy: res.locals.user.id as string, approvedAt: new Date() } : {};
       const [updated] = await updateVersion(tx, own, to, approval);
       // The library title follows the approved document's first heading.
       const heading = to === "approved" ? current.contentMd.match(/^#\s+(.+)$/m)?.[1]?.trim().slice(0, 120) : undefined;
-      if (heading) await retitle(tx, current.jobDescriptionId, heading);
+      if (heading) await retitle(tx, orgId, current.jobDescriptionId, heading);
       return () => res.json(updated);
     }).then((respond) => respond());
   };

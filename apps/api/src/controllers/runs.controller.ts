@@ -81,7 +81,7 @@ export function runController(db: Db, registry: ToolRegistry, llm: Llm | undefin
       if (!run) return () => sendError(res, 404, "not_found", "Run not found");
       if (run.status !== "running") return conflict(res, "The run has already ended");
       const [cancelled] = await markRunCancelled(tx, own);
-      await deleteRunJob(tx, runId);
+      await deleteRunJob(tx, orgId, runId);
       await returnTaskToTodo(tx, orgId, run.taskId);
       return () => res.json(visible(cancelled));
     }).then((respond) => respond());

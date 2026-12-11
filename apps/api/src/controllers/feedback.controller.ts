@@ -74,7 +74,7 @@ export function feedbackController(db: Db) {
       }
       // Updating the counter also locks the project row until commit.
       const [{ next }] = await takeTaskNumber(tx, orgId, item.projectId);
-      const [last] = await lastBacklogPosition(tx, item.projectId);
+      const [last] = await lastBacklogPosition(tx, orgId, item.projectId);
       const oneLine = item.body.replace(/\s+/g, " ");
       const [task] = await insertTaskFromFeedback(tx, orgId, item, oneLine, next - 1, input.assigneeEmployeeId, res.locals.user.id, (last?.sortOrder ?? 0) + 1);
       const [updated] = await markConverted(tx, orgId, feedbackId, task.id);

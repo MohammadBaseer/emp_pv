@@ -34,24 +34,24 @@ export function insertEmployee(tx: Tx, orgId: string, projectId: string, input: 
   return tx.insert(aiEmployees).values({ ...input, organizationId: orgId, projectId }).returning();
 }
 
-export function updateEmployeeById(tx: Tx, id: string, input: Partial<typeof aiEmployees.$inferInsert>) {
-  return tx.update(aiEmployees).set(input).where(eq(aiEmployees.id, id)).returning();
+export function updateEmployeeById(tx: Tx, orgId: string, id: string, input: Partial<typeof aiEmployees.$inferInsert>) {
+  return tx.update(aiEmployees).set(input).where(and(eq(aiEmployees.id, id), eq(aiEmployees.organizationId, orgId))).returning();
 }
 
-export function moveStatus(tx: Tx, id: string, values: Partial<typeof aiEmployees.$inferInsert>, from: Status[]) {
-  return tx.update(aiEmployees).set(values).where(and(eq(aiEmployees.id, id), inArray(aiEmployees.status, from))).returning();
+export function moveStatus(tx: Tx, orgId: string, id: string, values: Partial<typeof aiEmployees.$inferInsert>, from: Status[]) {
+  return tx.update(aiEmployees).set(values).where(and(eq(aiEmployees.id, id), eq(aiEmployees.organizationId, orgId), inArray(aiEmployees.status, from))).returning();
 }
 
-export function clearManager(tx: Tx, id: string) {
-  return tx.update(aiEmployees).set({ managerId: null }).where(eq(aiEmployees.managerId, id));
+export function clearManager(tx: Tx, orgId: string, id: string) {
+  return tx.update(aiEmployees).set({ managerId: null }).where(and(eq(aiEmployees.managerId, id), eq(aiEmployees.organizationId, orgId)));
 }
 
-export function fireSubagents(tx: Tx, id: string) {
-  return tx.update(aiEmployees).set({ status: "fired", firedAt: new Date(), pausedAt: null }).where(eq(aiEmployees.parentId, id));
+export function fireSubagents(tx: Tx, orgId: string, id: string) {
+  return tx.update(aiEmployees).set({ status: "fired", firedAt: new Date(), pausedAt: null }).where(and(eq(aiEmployees.parentId, id), eq(aiEmployees.organizationId, orgId)));
 }
 
-export function selectLeaving(tx: Tx, id: string) {
-  return tx.select({ id: aiEmployees.id }).from(aiEmployees).where(or(eq(aiEmployees.id, id), eq(aiEmployees.parentId, id)));
+export function selectLeaving(tx: Tx, orgId: string, id: string) {
+  return tx.select({ id: aiEmployees.id }).from(aiEmployees).where(and(eq(aiEmployees.organizationId, orgId), or(eq(aiEmployees.id, id), eq(aiEmployees.parentId, id))));
 }
 
 export function cancelRunsOf(tx: Tx, orgId: string, gone: ReturnType<typeof selectLeaving>) {
@@ -59,14 +59,14 @@ export function cancelRunsOf(tx: Tx, orgId: string, gone: ReturnType<typeof sele
     .where(and(eq(taskRuns.organizationId, orgId), inArray(taskRuns.employeeId, gone), eq(taskRuns.status, "running"))).returning({ id: taskRuns.id, taskId: taskRuns.taskId });
 }
 
-export function deleteRunJobs(tx: Tx, runIds: string[]) {
-  return tx.delete(runJobs).where(inArray(runJobs.runId, runIds));
+export function deleteRunJobs(tx: Tx, orgId: string, runIds: string[]) {
+  return tx.delete(runJobs).where(and(inArray(runJobs.runId, runIds), eq(runJobs.organizationId, orgId)));
 }
 
-export function reassignOpenTasks(tx: Tx, gone: ReturnType<typeof selectLeaving>, heirId: string | null) {
-  return tx.update(tasks).set({ assigneeEmployeeId: heirId }).where(and(inArray(tasks.assigneeEmployeeId, gone), ne(tasks.status, "done")));
+export function reassignOpenTasks(tx: Tx, orgId: string, gone: ReturnType<typeof selectLeaving>, heirId: string | null) {
+  return tx.update(tasks).set({ assigneeEmployeeId: heirId }).where(and(eq(tasks.organizationId, orgId), inArray(tasks.assigneeEmployeeId, gone), ne(tasks.status, "done")));
 }
 
-export function returnTasksToTodo(tx: Tx, taskIds: string[]) {
-  return tx.update(tasks).set({ status: "todo" }).where(and(inArray(tasks.id, taskIds), eq(tasks.status, "in_progress")));
+export function returnTasksToTodo(tx: Tx, orgId: string, taskIds: string[]) {
+  return tx.update(tasks).set({ status: "todo" }).where(and(inArray(tasks.id, taskIds), eq(tasks.organizationId, orgId), eq(tasks.status, "in_progress")));
 }

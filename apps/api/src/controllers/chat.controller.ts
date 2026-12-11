@@ -66,7 +66,7 @@ export function chatController(db: Db, llm: Llm | undefined, dailyRunLimit: numb
         if (project?.stoppedAt) return { refuse: () => conflict(res, "The kill switch is on: no AI employee works in this project until an owner or admin turns it off") };
         if (found.status !== "active") return { refuse: () => conflict(res, `${found.name} is not active`) };
         const [job] = found.jobDescriptionId
-          ? await findApprovedJob(tx, found.jobDescriptionId)
+          ? await findApprovedJob(tx, orgId, found.jobDescriptionId)
           : [];
         if (!job) return { refuse: () => conflict(res, `${found.name} needs an approved job description first`) };
         if ((await runsToday(tx, orgId)) >= dailyRunLimit) {

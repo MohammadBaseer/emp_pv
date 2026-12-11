@@ -42,9 +42,9 @@ export function takeTaskNumber(tx: Tx, orgId: string, projectId: string) {
     .where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId))).returning({ next: projects.nextTaskNumber });
 }
 
-export function lastBacklogPosition(tx: Tx, projectId: string) {
+export function lastBacklogPosition(tx: Tx, orgId: string, projectId: string) {
   return tx.select({ sortOrder: tasks.sortOrder }).from(tasks)
-    .where(and(eq(tasks.projectId, projectId), eq(tasks.status, "backlog"))).orderBy(desc(tasks.sortOrder)).limit(1);
+    .where(and(eq(tasks.organizationId, orgId), eq(tasks.projectId, projectId), eq(tasks.status, "backlog"))).orderBy(desc(tasks.sortOrder)).limit(1);
 }
 
 export function insertTaskFromFeedback(tx: Tx, orgId: string, item: { projectId: string; author: string; source: string; body: string }, oneLine: string, number: number, assigneeEmployeeId: string | undefined, userId: string, sortOrder: number) {

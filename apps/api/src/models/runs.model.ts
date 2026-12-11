@@ -33,8 +33,8 @@ export function markRunCancelled(tx: Tx, own: SQL | undefined) {
   return tx.update(taskRuns).set({ status: "cancelled", error: null, finishedAt: new Date() }).where(own).returning();
 }
 
-export function deleteRunJob(tx: Tx, runId: string) {
-  return tx.delete(runJobs).where(eq(runJobs.runId, runId));
+export function deleteRunJob(tx: Tx, orgId: string, runId: string) {
+  return tx.delete(runJobs).where(and(eq(runJobs.runId, runId), eq(runJobs.organizationId, orgId)));
 }
 
 export function returnTaskToTodo(tx: Tx, orgId: string, taskId: string) {
@@ -58,8 +58,8 @@ export function lockOrganizationStarts(tx: Tx, orgId: string) {
   return tx.execute(sql`select pg_advisory_xact_lock(hashtext(${orgId}))`);
 }
 
-export function findProjectForRun(tx: Tx, projectId: string) {
-  return tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt, brief: projects.briefMd }).from(projects).where(eq(projects.id, projectId));
+export function findProjectForRun(tx: Tx, orgId: string, projectId: string) {
+  return tx.select({ model: projects.llmModel, archivedAt: projects.archivedAt, stoppedAt: projects.stoppedAt, brief: projects.briefMd }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
 }
 
 export function findLatestRun(tx: Tx, orgId: string, taskId: string) {
@@ -75,16 +75,16 @@ export function findAssignee(tx: Tx, orgId: string, employeeId: string) {
   return tx.select().from(aiEmployees).where(and(eq(aiEmployees.id, employeeId), eq(aiEmployees.organizationId, orgId)));
 }
 
-export function findApprovedJob(tx: Tx, jobDescriptionId: string) {
-  return tx.select().from(versions).where(and(eq(versions.jobDescriptionId, jobDescriptionId), eq(versions.status, "approved")));
+export function findApprovedJob(tx: Tx, orgId: string, jobDescriptionId: string) {
+  return tx.select().from(versions).where(and(eq(versions.jobDescriptionId, jobDescriptionId), eq(versions.organizationId, orgId), eq(versions.status, "approved")));
 }
 
-export function findRunningRun(tx: Tx, taskId: string) {
-  return tx.select({ id: taskRuns.id }).from(taskRuns).where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.status, "running")));
+export function findRunningRun(tx: Tx, orgId: string, taskId: string) {
+  return tx.select({ id: taskRuns.id }).from(taskRuns).where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.organizationId, orgId), eq(taskRuns.status, "running")));
 }
 
-export function findPendingApproval(tx: Tx, taskId: string) {
-  return tx.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.taskId, taskId), eq(approvals.status, "pending")));
+export function findPendingApproval(tx: Tx, orgId: string, taskId: string) {
+  return tx.select({ id: approvals.id }).from(approvals).where(and(eq(approvals.taskId, taskId), eq(approvals.organizationId, orgId), eq(approvals.status, "pending")));
 }
 
 export function findEmployeeRunningRun(tx: Tx, orgId: string, employeeId: string) {
@@ -92,17 +92,17 @@ export function findEmployeeRunningRun(tx: Tx, orgId: string, employeeId: string
     .where(and(eq(taskRuns.organizationId, orgId), eq(taskRuns.employeeId, employeeId), eq(taskRuns.status, "running")));
 }
 
-export function findPreviousAnswer(tx: Tx, taskId: string) {
+export function findPreviousAnswer(tx: Tx, orgId: string, taskId: string) {
   return tx.select().from(taskRuns)
-    .where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.status, "succeeded"))).orderBy(desc(taskRuns.startedAt)).limit(1);
+    .where(and(eq(taskRuns.taskId, taskId), eq(taskRuns.organizationId, orgId), eq(taskRuns.status, "succeeded"))).orderBy(desc(taskRuns.startedAt)).limit(1);
 }
 
-export function selectComments(tx: Tx, taskId: string) {
-  return tx.select().from(taskComments).where(eq(taskComments.taskId, taskId)).orderBy(asc(taskComments.createdAt));
+export function selectComments(tx: Tx, orgId: string, taskId: string) {
+  return tx.select().from(taskComments).where(and(eq(taskComments.taskId, taskId), eq(taskComments.organizationId, orgId))).orderBy(asc(taskComments.createdAt));
 }
 
-export function selectSubtaskTitles(tx: Tx, taskId: string) {
-  return tx.select({ title: tasks.title }).from(tasks).where(eq(tasks.parentTaskId, taskId)).orderBy(asc(tasks.number));
+export function selectSubtaskTitles(tx: Tx, orgId: string, taskId: string) {
+  return tx.select({ title: tasks.title }).from(tasks).where(and(eq(tasks.parentTaskId, taskId), eq(tasks.organizationId, orgId))).orderBy(asc(tasks.number));
 }
 
 export function selectDecidedRequests(tx: Tx, orgId: string, taskId: string) {

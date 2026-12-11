@@ -34,8 +34,8 @@ export function findProject(tx: Tx, orgId: string, projectId: string) {
     .where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
 }
 
-export function findApprovedJob(tx: Tx, jobDescriptionId: string) {
-  return tx.select().from(versions).where(and(eq(versions.jobDescriptionId, jobDescriptionId), eq(versions.status, "approved")));
+export function findApprovedJob(tx: Tx, orgId: string, jobDescriptionId: string) {
+  return tx.select().from(versions).where(and(eq(versions.jobDescriptionId, jobDescriptionId), eq(versions.organizationId, orgId), eq(versions.status, "approved")));
 }
 
 export function selectNotes(tx: Tx, orgId: string, id: string) {

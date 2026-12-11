@@ -121,7 +121,7 @@ export function recurringController(db: Db) {
       }
       // A changed schedule, or turning a rule back on, counts from now, so that it never fires for a time already past.
       const reschedule = ["frequency", "hour", "minute", "weekday", "dayOfMonth", "timezone"].some((k) => k in input) || (input.enabled === true && !current.enabled);
-      const [updated] = await updateRuleById(tx, ruleId, input, (reschedule ? { nextRunAt: nextRun(next, new Date()) } : {}));
+      const [updated] = await updateRuleById(tx, orgId, ruleId, input, (reschedule ? { nextRunAt: nextRun(next, new Date()) } : {}));
       return () => res.json(shown(updated));
     }).then((respond) => respond());
   };
