@@ -2,7 +2,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
-import { isHeavy } from "../src/rate-limit.js";
+import { isHeavy } from "../src/middleware/rate-limit.js";
 
 describe("rate limits", () => {
   it("knows which calls are heavy", () => {

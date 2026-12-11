@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cappedText } from "../src/capped-text.js";
+import { cappedText } from "../src/utils/capped-text.js";
 
 describe("reading a download", () => {
   it("stops at the limit, even when the file never ends", async () => {

@@ -2,9 +2,10 @@
 // with "post" it may also draft a message, which is posted only after an admin or owner approves it.
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
-import type { Vault } from "../github.js";
-import type { Db } from "../organizations.js";
-import { employeeSlack, slackToken, SlackError, type Slack } from "../slack.js";
+import type { Vault } from "../utils/vault.js";
+import type { Db } from "../utils/db.js";
+import { employeeSlack, slackToken } from "../models/slack.model.js";
+import { SlackError, type Slack } from "../integrations/slack.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 
 const NAME = "propose_slack_message";

@@ -1,7 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
-import { API_SECURITY_HEADERS } from "../src/security-headers.js";
+import { API_SECURITY_HEADERS } from "../src/middleware/security-headers.js";
 
 describe("security headers", () => {
   const app = createApp({});

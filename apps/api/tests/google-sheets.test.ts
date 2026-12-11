@@ -9,10 +9,10 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
-import { createAuth } from "../src/auth.js";
-import { GOOGLE_SCOPES } from "../src/integrations.js";
-import type { Llm } from "../src/llm.js";
-import { blockFrom, rangeOf, spreadsheetIdFrom } from "../src/sheets.js";
+import { createAuth } from "../src/config/auth.js";
+import { GOOGLE_SCOPES } from "../src/models/google-connections.model.js";
+import type { Llm } from "../src/config/llm.js";
+import { blockFrom, rangeOf, spreadsheetIdFrom } from "../src/integrations/sheets.js";
 
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);

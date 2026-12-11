@@ -1,6 +1,6 @@
 // Which of an employee's notes a run or a chat reply is given.
 import { describe, expect, it } from "vitest";
-import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "../src/memory-search.js";
+import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "../src/services/memory-search.service.js";
 
 const note = (content: string, pinned = false) => ({ content, pinned });
 const pad = " padding".repeat(40);

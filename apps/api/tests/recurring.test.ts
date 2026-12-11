@@ -9,10 +9,11 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
-import { createAuth } from "../src/auth.js";
-import type { Llm } from "../src/llm.js";
-import { createRecurringSweep, nextRun } from "../src/recurring.js";
-import { createRunStarter } from "../src/runs.js";
+import { createAuth } from "../src/config/auth.js";
+import type { Llm } from "../src/config/llm.js";
+import { createRecurringSweep } from "../src/jobs/recurring-tasks.js";
+import { nextRun } from "../src/services/recurring.service.js";
+import { createRunStarter } from "../src/services/runs.service.js";
 import { createToolRegistry } from "../src/tools/registry.js";
 import { subtasksTool } from "../src/tools/subtasks.js";
 

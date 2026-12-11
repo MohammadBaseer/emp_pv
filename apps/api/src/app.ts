@@ -1,78 +1,99 @@
 import { randomUUID } from "node:crypto";
 import { toNodeHandler } from "better-auth/node";
-import express, { type ErrorRequestHandler } from "express";
-import { activityRoutes } from "./activity.js";
-import type { Auth } from "./auth.js";
-import { approvalRoutes } from "./approvals.js";
-import { chatRoutes } from "./chat.js";
-import { knowledgeRoutes } from "./knowledge.js";
-import { fetchPage, type PageFetcher } from "./web-page.js";
-import { createGitHub, createVault, githubRoutes } from "./github.js";
-import { createState, githubAppRoutes, type GitHubAppConfig } from "./github-app.js";
-import { appProvider, githubSetupRoutes } from "./github-setup.js";
-import { taskRoutes } from "./tasks.js";
-import { evalRoutes } from "./eval-routes.js";
+import express from "express";
+import { activityRoutes } from "./routes/activity.routes.js";
+import type { Auth } from "./config/auth.js";
+import { approvalRoutes } from "./routes/approvals.routes.js";
+import { chatRoutes } from "./routes/chat.routes.js";
+import { knowledgeRoutes } from "./routes/knowledge.routes.js";
+import { fetchPage, type PageFetcher } from "./integrations/web-page.js";
+import { createGitHub } from "./integrations/github.js";
+import { githubRoutes } from "./routes/github.routes.js";
+import { createVault } from "./utils/vault.js";
+import { createState } from "./utils/state.js";
+import { githubAppRoutes } from "./routes/github-app.routes.js";
+import { type GitHubAppConfig } from "./integrations/github-app.js";
+import { appProvider } from "./services/github-setup.service.js";
+import { githubSetupRoutes } from "./routes/github-setup.routes.js";
+import { taskRoutes } from "./routes/tasks.routes.js";
+import { evalRoutes } from "./routes/evals.routes.js";
 import type { EvalRunner } from "./evals/harness.js";
-import type { Llm } from "./llm.js";
-import { createRunStarter, runRoutes } from "./runs.js";
-import type { Embedder } from "./embeddings.js";
-import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "./approval-timing.js";
-import { createWorker, type Worker } from "./worker.js";
+import type { Llm } from "./config/llm.js";
+import { createRunStarter } from "./services/runs.service.js";
+import { runRoutes } from "./routes/runs.routes.js";
+import type { Embedder } from "./config/embeddings.js";
+import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "./config/approval-timing.js";
+import { createWorker, type Worker } from "./jobs/worker.js";
 import { githubCodeTool } from "./tools/github-code.js";
 import { githubIssueTool } from "./tools/github-issue.js";
 import { slackTool } from "./tools/slack.js";
-import { createSlack, slackRoutes } from "./slack.js";
-import { integrationRoutes } from "./integrations.js";
-import type { OAuthApp } from "./oauth.js";
+import { createSlack } from "./integrations/slack.js";
+import { slackRoutes } from "./routes/slack.routes.js";
+import { integrationRoutes } from "./routes/integrations.routes.js";
+import type { OAuthApp } from "./config/oauth.js";
 import { linearTool } from "./tools/linear.js";
-import { createLinear, linearRoutes } from "./linear.js";
-import { createGitLab, gitlabRoutes } from "./gitlab.js";
+import { createLinear } from "./integrations/linear.js";
+import { linearRoutes } from "./routes/linear.routes.js";
+import { createGitLab } from "./integrations/gitlab.js";
+import { gitlabRoutes } from "./routes/gitlab.routes.js";
 import { gitlabTool } from "./tools/gitlab.js";
-import { createMeta, metaRoutes } from "./meta.js";
-import { securityHeaders } from "./security-headers.js";
-import { createErrorReporter } from "./error-reporter.js";
-import { errorReportingRoutes } from "./error-reporting.js";
-import { refineRoutes } from "./refine.js";
-import { feedbackRoutes } from "./feedback.js";
-import { teamCalendarRoutes } from "./team-calendar.js";
-import { sprintRoutes } from "./sprints.js";
-import { attachmentRoutes } from "./attachments.js";
+import { createMeta } from "./integrations/meta.js";
+import { metaRoutes } from "./routes/meta.routes.js";
+import { securityHeaders } from "./middleware/security-headers.js";
+import { createErrorReporter } from "./services/error-reporter.service.js";
+import { errorReportingRoutes } from "./routes/error-reporting.routes.js";
+import { refineRoutes } from "./routes/refine.routes.js";
+import { feedbackRoutes } from "./routes/feedback.routes.js";
+import { teamCalendarRoutes } from "./routes/team-calendar.routes.js";
+import { sprintRoutes } from "./routes/sprints.routes.js";
+import { attachmentRoutes } from "./routes/attachments.routes.js";
 import { facebookTool, instagramTool } from "./tools/meta.js";
 import { notionTool } from "./tools/notion.js";
-import { createNotion, notionRoutes } from "./notion.js";
+import { createNotion } from "./integrations/notion.js";
+import { notionRoutes } from "./routes/notion.routes.js";
 import { gmailTool } from "./tools/gmail.js";
 import { calendarTool } from "./tools/calendar.js";
 import { driveTool } from "./tools/drive.js";
 import { sheetsTool } from "./tools/sheets.js";
-import { createSheets } from "./sheets.js";
-import { createGoogle } from "./google-api.js";
-import { createCalendar } from "./calendar.js";
-import { createDrive } from "./drive.js";
-import { createGmail } from "./gmail.js";
-import { createOAuthApps, oauthAppRoutes, type OAuthService } from "./oauth-apps.js";
+import { createSheets } from "./integrations/sheets.js";
+import { createGoogle } from "./integrations/google-api.js";
+import { createCalendar } from "./integrations/calendar.js";
+import { createDrive } from "./integrations/drive.js";
+import { createGmail } from "./integrations/gmail.js";
+import { createOAuthApps, type OAuthService } from "./config/oauth-apps.js";
+import { oauthAppRoutes } from "./routes/oauth-apps.routes.js";
 import { webPagesTool } from "./tools/web-pages.js";
 import { memoryTool } from "./tools/memory.js";
 import { createToolRegistry } from "./tools/registry.js";
 import { subtasksTool } from "./tools/subtasks.js";
-import { DEFAULT_DAILY_RUN_LIMIT, usageRoutes } from "./usage.js";
-import { modelRoutes } from "./models.js";
-import { employeeRoutes } from "./employees.js";
-import { memoryRoutes } from "./memories.js";
-import { checkOrigin, requireUser, sendError } from "./http.js";
-import { jobDescriptionRoutes } from "./job-descriptions.js";
-import type { Mailer } from "./mailer.js";
-import { inboxRoutes } from "./inbox.js";
+import { DEFAULT_DAILY_RUN_LIMIT } from "./services/usage.service.js";
+import { usageRoutes } from "./routes/usage.routes.js";
+import { modelRoutes } from "./routes/models.routes.js";
+import { employeeRoutes } from "./routes/employees.routes.js";
+import { memoryRoutes } from "./routes/memories.routes.js";
+import { checkOrigin, requireUser } from "./middleware/auth.js";
+import { sendError } from "./utils/http.js";
+import { jobDescriptionRoutes } from "./routes/job-descriptions.routes.js";
+import type { Mailer } from "./config/mailer.js";
+import { inboxRoutes } from "./routes/inbox.routes.js";
 import { questionTool } from "./tools/question.js";
-import { createRecurringSweep, recurringRoutes } from "./recurring.js";
-import { createRateLimits, type RateLimitOptions } from "./rate-limit.js";
-import { createPlatform, platformRoutes } from "./platform.js";
-import { invitationRoutes, publicInvitationRoutes } from "./invitations.js";
-import { orgDashboardRoutes } from "./org-dashboard.js";
-import { platformDashboardRoutes } from "./platform-dashboard.js";
-import { suspensionRoutes } from "./suspension.js";
-import { memberRoutes } from "./members.js";
-import { notificationRoutes } from "./notifications.js";
-import { listMemberships, organizationRoutes, type Db } from "./organizations.js";
+import { createRecurringSweep } from "./jobs/recurring-tasks.js";
+import { recurringRoutes } from "./routes/recurring.routes.js";
+import { createRateLimits, type RateLimitOptions } from "./middleware/rate-limit.js";
+import { createPlatform } from "./services/platform.service.js";
+import { platformRoutes } from "./routes/platform.routes.js";
+import { invitationRoutes } from "./routes/invitations.routes.js";
+import { publicInvitationRoutes } from "./routes/public-invitations.routes.js";
+import { orgDashboardRoutes } from "./routes/org-dashboard.routes.js";
+import { platformDashboardRoutes } from "./routes/platform-dashboard.routes.js";
+import { suspensionRoutes } from "./routes/suspension.routes.js";
+import { memberRoutes } from "./routes/members.routes.js";
+import { notificationRoutes } from "./routes/notifications.routes.js";
+import { systemRoutes } from "./routes/system.routes.js";
+import { meRoutes } from "./routes/me.routes.js";
+import { errorHandler, notFound } from "./middleware/error-handler.js";
+import { organizationRoutes } from "./routes/organizations.routes.js";
+import { type Db } from "./utils/db.js";
 
 export interface AppOptions {
   auth?: Auth;
@@ -163,18 +184,7 @@ export function createApp({
   // Everything below is the JSON API (the auth routes above have their own limits).
   if (rateLimits) app.use("/api/v1", ...createRateLimits(rateLimits));
 
-  // Liveness only: does not check Postgres or Redis yet.
-  app.get("/api/v1/health", (_req, res) => {
-    res.json({ status: "ok" });
-  });
-
-  // Public: lets the web app show or hide its sign-up page.
-  app.get("/api/v1/auth-config", (_req, res) => {
-    // `email`: whether password reset and confirmation emails can be sent.
-    // `google`: whether "Sign in with Google" is offered (a super admin entered the Google app).
-    const google = !!(auth?.options as { socialProviders?: { google?: unknown } } | undefined)?.socialProviders?.google;
-    res.json({ signupMode, email: !!auth?.options.emailAndPassword && "sendResetPassword" in auth.options.emailAndPassword, google });
-  });
+  app.use("/api/v1", systemRoutes(auth, signupMode));
 
   if (auth && db) {
     app.use("/api/v1", checkOrigin(allowedOrigins), publicInvitationRoutes(db, { auth }));
@@ -182,11 +192,7 @@ export function createApp({
     const platform = createPlatform(db, adminEmails);
     const api = express.Router();
     api.use(checkOrigin(allowedOrigins), requireUser(auth));
-    api.get("/me", async (_req, res) => {
-      const { id, email, name, emailVerified, twoFactorEnabled } = res.locals.user;
-      const platformRole = await platform.roleOf({ id, email });
-      res.json({ id, email, name, emailVerified, twoFactorEnabled: !!twoFactorEnabled, isPlatformAdmin: !!platformRole, platformRole: platformRole ?? null, organizations: await listMemberships(db, id) });
-    });
+    api.use(meRoutes(db, platform));
     api.use(organizationRoutes(db));
     api.use(memberRoutes(db));
     api.use(notificationRoutes(db, !!mailer));
@@ -255,27 +261,8 @@ export function createApp({
     // Unknown paths skip this router (and its sign-in check) so they still return 404.
     app.use("/api/v1", (req, res, next) => (/^\/(me|orgs|admin|client-errors|github|google|slack|linear|notion)(\/|$)/.test(req.path) ? api(req, res, next) : next()));
   }
-  app.use((_req, res) => {
-    res.status(404).json({ error: { code: "not_found", message: "Route not found", requestId: res.locals.requestId } });
-  });
-
-  // Error shape from docs/11-api-endpoints.md.
-  const onError: ErrorRequestHandler = (err, _req, res, next) => {
-    if (res.headersSent) return next(err);
-    const status = typeof err?.status === "number" && err.status >= 400 && err.status < 500 ? err.status : 500;
-    if (status === 500) {
-      console.error(res.locals.requestId, err);
-      app.locals.reporter?.report(err, { where: "api", requestId: res.locals.requestId });
-    }
-    res.status(status).json({
-      error: {
-        code: status === 500 ? "internal_error" : "bad_request",
-        message: status === 500 ? "Something went wrong" : "Invalid request",
-        requestId: res.locals.requestId,
-      },
-    });
-  };
-  app.use(onError);
+  app.use(notFound);
+  app.use(errorHandler(app));
 
   return app;
 }

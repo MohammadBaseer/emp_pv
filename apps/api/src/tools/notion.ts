@@ -2,9 +2,10 @@
 // with "write" it may also draft a new page, which is created only after an admin or owner approves it.
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
-import type { Vault } from "../github.js";
-import { employeeNotion, notionToken, NotionError, type Notion } from "../notion.js";
-import type { Db } from "../organizations.js";
+import type { Vault } from "../utils/vault.js";
+import { employeeNotion, notionToken } from "../models/notion.model.js";
+import { NotionError, type Notion } from "../integrations/notion.js";
+import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 
 const NAME = "propose_notion_page";

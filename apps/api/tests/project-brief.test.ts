@@ -8,10 +8,10 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { describeBrief, BRIEF_PROMPT_CHARS } from "../src/brief.js";
+import { describeBrief, BRIEF_PROMPT_CHARS } from "../src/services/brief.service.js";
 import { createApp } from "../src/app.js";
-import { createAuth } from "../src/auth.js";
-import type { Llm } from "../src/llm.js";
+import { createAuth } from "../src/config/auth.js";
+import type { Llm } from "../src/config/llm.js";
 
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);

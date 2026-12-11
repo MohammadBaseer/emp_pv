@@ -6,6 +6,8 @@ How to keep it: add an entry when work lands, say what was tried with the real s
 
 ## Done and merged to `main`
 
+- The API is split by layer (11 December 2026): `apps/api/src/` has `routes/`, `controllers/`, `services/`, `models/`, `middleware/`, `integrations/`, `tools/`, `jobs/`, `config/` and `utils/`. Code was moved, not rewritten: addresses, permissions and the database are unchanged. Entries below name the files as they were before this; for example `apps/api/src/tasks.ts` is now `routes/tasks.routes.ts`, `controllers/tasks.controller.ts` and `models/tasks.model.ts`. Not tried with any real outside service.
+
 - The app is named Uswah (PR #25). Packages are `@uswah/*`. The API's database account is `uswah_app`. Browser storage keys and encryption labels keep `crew`: do not rename the labels, or saved GitHub keys cannot be read. A GitHub App created earlier keeps its old name.
 - Frontend with a local demo project (`/p/northstar`, simulated agents)
 - Email and password login, invite-only onboarding, invitations, Members page, platform admin

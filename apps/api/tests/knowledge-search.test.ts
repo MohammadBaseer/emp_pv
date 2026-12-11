@@ -1,6 +1,6 @@
 // Which passages of the project's documents a run or chat reply is given.
 import { describe, expect, it } from "vitest";
-import { chooseKnowledge, describeKnowledge, passages, PROMPT_BUDGET_CHARS } from "../src/knowledge-search.js";
+import { chooseKnowledge, describeKnowledge, passages, PROMPT_BUDGET_CHARS } from "../src/services/knowledge-search.service.js";
 
 const filler = (word: string, count: number) => `${word} `.repeat(count).trim();
 const para = (text: string) => `${text}\n\n`;

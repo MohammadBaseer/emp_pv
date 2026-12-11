@@ -2,9 +2,10 @@
 // draft one, which is created only after an admin or owner approves.
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
-import { employeeRepo, type GitHub } from "../github.js";
-import type { AppProvider } from "../github-setup.js";
-import type { Db } from "../organizations.js";
+import { employeeRepo } from "../models/github.model.js";
+import { type GitHub } from "../integrations/github.js";
+import type { AppProvider } from "../services/github-setup.service.js";
+import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 const NAME = "propose_github_issue";
 

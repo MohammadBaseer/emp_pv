@@ -10,10 +10,10 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
-import { createAuth } from "../src/auth.js";
-import { createAuthHolder } from "../src/auth-holder.js";
-import { createVault } from "../src/github.js";
-import { createOAuthApps } from "../src/oauth-apps.js";
+import { createAuth } from "../src/config/auth.js";
+import { createAuthHolder } from "../src/config/auth-holder.js";
+import { createVault } from "../src/utils/vault.js";
+import { createOAuthApps } from "../src/config/oauth-apps.js";
 
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);

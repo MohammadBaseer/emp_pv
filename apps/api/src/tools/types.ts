@@ -3,7 +3,7 @@
 import { schema, withOrg } from "@uswah/db";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { z } from "zod";
-import type { Tool, ToolCall } from "../llm.js";
+import type { Tool, ToolCall } from "../config/llm.js";
 
 export type Tx = Parameters<Parameters<typeof withOrg<PgQueryResultHKT, Record<string, unknown>, void>>[2]>[0];
 export type Approval = typeof schema.approvals.$inferSelect;

@@ -2,9 +2,10 @@
 // with "write" it may also draft one, which is published only after an admin or owner approves it.
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
-import type { Vault } from "../github.js";
-import { employeeMeta, META_NAMES, metaToken, MetaError, type Meta, type MetaService } from "../meta.js";
-import type { Db } from "../organizations.js";
+import type { Vault } from "../utils/vault.js";
+import { employeeMeta, metaToken } from "../models/meta.model.js";
+import { META_NAMES, MetaError, type Meta, type MetaService } from "../integrations/meta.js";
+import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal, type Tx } from "./types.js";
 
 const MAX_MESSAGE = 5_000;

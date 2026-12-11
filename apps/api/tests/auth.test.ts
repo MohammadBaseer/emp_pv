@@ -8,7 +8,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
-import { createAuth } from "../src/auth.js";
+import { createAuth } from "../src/config/auth.js";
 
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);
