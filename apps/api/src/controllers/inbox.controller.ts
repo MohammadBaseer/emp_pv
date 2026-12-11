@@ -1,5 +1,5 @@
 // The bell in the app: what needs a person or what just happened, kept per person and organization. Email is a separate
-// choice (approval-email.ts); these appear in the app whether or not email is set up.
+// choice (approval-email.service.ts); these appear in the app whether or not email is set up.
 import { withOrg } from "@uswah/db";
 import { type Request, type Response } from "express";
 import { z } from "zod";

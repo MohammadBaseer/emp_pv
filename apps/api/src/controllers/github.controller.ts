@@ -1,4 +1,4 @@
-// A project's GitHub: an admin connects it once through the GitHub App (github-app.ts), picks repositories,
+// A project's GitHub: an admin connects it once through the GitHub App (integrations/github-app.ts), picks repositories,
 // and decides which employees may read issues or also draft them. Nothing long-lived from GitHub is stored.
 import { withOrg } from "@uswah/db";
 import { type Request, type Response } from "express";

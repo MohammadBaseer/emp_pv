@@ -1,5 +1,5 @@
 // Google Drive for an employee, read only: the files in one folder an admin chose (and one level of subfolders).
-// The employee's own refresh token is used (see integrations/google.ts); nothing here keeps a secret.
+// The employee's own refresh token is used (see models/google-connections.model.ts); nothing here keeps a secret.
 import { DOCX_MIME, DocumentError, docxText, MAX_DOWNLOAD_BYTES, PDF_MIME, pdfText } from "../utils/document-text.js";
 import { GoogleError, type Google } from "./google-api.js";
 

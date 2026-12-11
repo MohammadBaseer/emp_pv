@@ -1,7 +1,7 @@
 import { type Tx } from "../tools/types.js";
 import { selectSizes } from "../models/knowledge.model.js";
 
-/** A run is given at most `PROMPT_BUDGET_CHARS` of them (knowledge-search.ts): all, while they fit, else the best matches. */
+/** A run is given at most `PROMPT_BUDGET_CHARS` of them (knowledge-search.service.ts): all, while they fit, else the best matches. */
 export const MAX_DOCUMENTS = 50;
 
 export const MAX_DOCUMENT_CHARS = 20_000;

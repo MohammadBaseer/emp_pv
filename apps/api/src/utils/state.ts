@@ -5,7 +5,7 @@ import { z } from "zod";
 export function createState(secret: string) {
   const key = Buffer.from(hkdfSync("sha256", secret, "", "crew:github-state", 32));
   const sign = (body: string) => createHmac("sha256", key).update(body).digest();
-  // With a project: connecting it. Without: a platform admin creating the app (github-setup.ts).
+  // With a project: connecting it. Without: a platform admin creating the app (github-setup.controller.ts).
   const shape = z.object({ userId: z.string(), orgId: z.uuid().optional(), projectId: z.uuid().optional(), employeeId: z.uuid().optional(), service: z.enum(["gmail", "calendar", "drive", "sheets"]).optional(), expires: z.number() });
   return {
     make(data: { userId: string; orgId?: string; projectId?: string; employeeId?: string; service?: "gmail" | "calendar" | "drive" | "sheets" }) {

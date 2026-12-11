@@ -1,4 +1,4 @@
-// The Gmail client: talks to Google with a refresh token that the hub keeps for the project (integrations/google.ts).
+// The Gmail client: talks to Google with a refresh token that the hub keeps for the project (models/google-connections.model.ts).
 // Short-lived access tokens are made when needed. A drafted email is sent only after an admin or owner approves it
 // (tools/gmail.ts). The app with Google is entered by a super admin.
 import type { AppLookup } from "../config/oauth-apps.js";

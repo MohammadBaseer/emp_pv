@@ -66,7 +66,7 @@ Before real use, create the restricted database account with [`packages/db/sql/a
 
 Employees: `GET`/`POST /api/v1/orgs/:orgId/projects/:projectId/employees`, `GET`/`PATCH /api/v1/orgs/:orgId/employees/:id`, and `POST .../:id/{submit-for-approval,hire,pause,resume,fire,rehire}`. These are nested under the organization, unlike the shorter paths in docs/11.
 
-Agent runs use Google Gemini (`GEMINI_API_KEY`). `GEMINI_MODEL` sets the server default, and each project can choose its own model on the **AI model** page (`GET`/`PUT projects/:projectId/model`). Prices and free tiers are listed in `apps/api/src/models.ts` and need updating when Google changes them.
+Agent runs use Google Gemini (`GEMINI_API_KEY`). `GEMINI_MODEL` sets the server default, and each project can choose its own model on the **AI model** page (`GET`/`PUT projects/:projectId/model`). Prices and free tiers are listed in `apps/api/src/config/models.ts` and need updating when Google changes them.
 
 Job descriptions, also under `/api/v1/orgs/:orgId`: `GET`/`POST projects/:projectId/job-descriptions`, `GET job-descriptions/:id`, `GET`/`POST job-descriptions/:id/versions`, and `POST job-description-versions/:versionId/{submit,approve,reject}`. Approving and rejecting need an admin.
 

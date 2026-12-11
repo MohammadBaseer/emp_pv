@@ -1,4 +1,4 @@
-// How long a request may wait for a person (see approval-sweep.ts).
+// How long a request may wait for a person (see jobs/approval-sweep.ts).
 export const DAY_MS = 24 * 60 * 60_000;
 
 /** 0 turns a step off. */

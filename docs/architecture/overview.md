@@ -3,7 +3,7 @@
 Uswah is a platform where a company hires AI employees that work on tasks, and people approve every action that leaves the platform.
 
 - `apps/web`: Next.js. Talks to the API only; polls for changes.
-- `apps/api`: Express and Better Auth. One file per area in `apps/api/src/`, all mounted in `apps/api/src/app.ts` under `/api/v1`. A background worker (`worker.ts`) runs the employees' tasks.
+- `apps/api`: Express and Better Auth. Split by layer in `apps/api/src/`: `routes/` (addresses and role checks), `controllers/` (input and responses), `services/` (business logic), `models/` (database queries), plus `middleware/`, `integrations/`, `tools/`, `jobs/`, `config/` and `utils/`. Everything is mounted in `apps/api/src/app.ts` under `/api/v1`. A background worker (`jobs/worker.ts`) runs the employees' tasks.
 - `packages/db`: Drizzle schema, migrations, row-level security (RLS) and the restricted `uswah_app` role.
 - PostgreSQL holds everything, including the job queue. There is no Redis, BullMQ or Socket.IO (see `docs/decisions/`..
 

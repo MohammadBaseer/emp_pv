@@ -1,4 +1,4 @@
-// A project's documents: text people add, given to every run in the project (runs.ts).
+// A project's documents: text people add, given to every run in the project (runs.service.ts).
 import { withOrg } from "@uswah/db";
 import { type Response, type Request } from "express";
 import { z } from "zod";

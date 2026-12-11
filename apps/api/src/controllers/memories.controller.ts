@@ -1,4 +1,4 @@
-// What an employee remembers: notes people write, added to every run of that employee (runs.ts).
+// What an employee remembers: notes people write, added to every run of that employee (runs.service.ts).
 import { schema, withOrg } from "@uswah/db";
 import { type Response, type Request } from "express";
 import { z } from "zod";

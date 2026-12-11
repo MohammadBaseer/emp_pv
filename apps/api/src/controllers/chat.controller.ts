@@ -1,5 +1,5 @@
 // A private text chat between a person and an employee. The employee only answers. Its one tool, suggest_task, changes
-// nothing: the suggestion is shown on the reply and the person decides whether to create the task. A reply counts like a run (usage.ts).
+// nothing: the suggestion is shown on the reply and the person decides whether to create the task. A reply counts like a run (usage.service.ts).
 import { randomUUID } from "node:crypto";
 import { schema, withOrg } from "@uswah/db";
 import { type Response, type Request } from "express";

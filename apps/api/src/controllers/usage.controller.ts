@@ -1,4 +1,4 @@
-// Spending controls for agent runs. Costs are estimates from the list prices in models.ts.
+// Spending controls for agent runs. Costs are estimates from the list prices in config/models.ts.
 import { withOrg } from "@uswah/db";
 import { type Request, type Response } from "express";
 import { z } from "zod";

@@ -22,7 +22,7 @@ What stays: the `AgentTool` contract, the approval flow, `ActionError(unsure)`, 
 - `integration_grants`: `employee_id` + `provider` (primary key), `organization_id`, `project_id`, `level` (`read`, `write`; no row means off), `scope` (JSON, provider-specific limits: Gmail search, Drive folder, calendar, repositories, channels, teams), `created_at`.
 - Both tables: `organization_id`, forced RLS, policy, and are covered by `tenant-guard.test.ts`.
 - Google was not copied: on 9 December 2026 the owner confirmed there was nothing worth keeping. GitHub, Slack, Linear and Notion are copied by their migrations (0069 to 0072), so nothing is connected again. The old tables were removed afterwards by their own migration (0075, 11 December 2026).
-- Code reads and writes these tables for a service through `apps/api/src/integrations/store.ts`.
+- Code reads and writes these tables for a service through `apps/api/src/models/hub-store.model.ts`.
 
 ## Provider interface
 Each service is one module in `apps/api/src/integrations/<provider>/` that declares:

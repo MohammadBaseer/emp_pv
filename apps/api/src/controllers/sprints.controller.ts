@@ -1,4 +1,4 @@
-// Sprints: a name, a first and a last day. Tasks are planned into one (tasks.ts).
+// Sprints: a name, a first and a last day. Tasks are planned into one (tasks.controller.ts).
 import { schema, withOrg } from "@uswah/db";
 import { type Response, type Request } from "express";
 import { z } from "zod";

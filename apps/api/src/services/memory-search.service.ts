@@ -1,6 +1,6 @@
 // Chooses which of an employee's notes a run or a chat reply is given. While all of them fit in the
 // budget, all are given. Beyond that, pinned notes are always given, and of the others the ones that
-// best match the request, ranked as the documents are (knowledge-search.ts): by words, and by meaning too
+// best match the request, ranked as the documents are (knowledge-search.service.ts): by words, and by meaning too
 // when vectors are available.
 import { bm25, closest, fuse, words } from "./knowledge-search.service.js";
 

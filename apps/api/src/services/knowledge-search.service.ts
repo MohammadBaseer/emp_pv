@@ -1,7 +1,7 @@
 // Chooses what a run or a chat reply is given from the project's documents. While everything fits in
 // the budget, every document is given whole. Beyond that, the documents are cut into passages and
 // the ones that best match the request are given. Passages are ranked by words (BM25, here) and, when
-// vectors are available, by meaning too (semantic-index.ts); the two rankings are merged.
+// vectors are available, by meaning too (semantic-index.service.ts); the two rankings are merged.
 import { cosine } from "../config/embeddings.js";
 
 /** About 3,000 tokens: what documents may add to one prompt. */
@@ -66,7 +66,7 @@ export function passages(content: string): string[] {
 }
 
 /**
- * What search by meaning adds (see semantic-index.ts): the vector of the question, and one vector per
+ * What search by meaning adds (see semantic-index.service.ts): the vector of the question, and one vector per
  * passage of each document, in the order of `passages()`. A document without vectors is ranked by words only.
  */
 export interface Meaning { query: number[]; docs: (number[][] | undefined)[] }

@@ -1,5 +1,5 @@
 // Google Calendar for an employee: read the next events of the primary calendar, and create one event after a person
-// approves it. The employee's own refresh token is used (see integrations/google.ts); nothing here keeps a secret.
+// approves it. The employee's own refresh token is used (see models/google-connections.model.ts); nothing here keeps a secret.
 import type { Google } from "./google-api.js";
 
 /** One permission covers reading and creating events. */
