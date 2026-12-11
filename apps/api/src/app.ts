@@ -71,7 +71,7 @@ import { createRecurringSweep, recurringRoutes } from "./recurring.js";
 import { createRateLimits, type RateLimitOptions } from "./middleware/rate-limit.js";
 import { createPlatform, platformRoutes } from "./platform.js";
 import { invitationRoutes, publicInvitationRoutes } from "./invitations.js";
-import { orgDashboardRoutes } from "./org-dashboard.js";
+import { orgDashboardRoutes } from "./routes/org-dashboard.routes.js";
 import { platformDashboardRoutes } from "./platform-dashboard.js";
 import { suspensionRoutes } from "./suspension.js";
 import { memberRoutes } from "./routes/members.routes.js";
