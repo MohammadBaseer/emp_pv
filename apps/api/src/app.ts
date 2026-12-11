@@ -34,7 +34,7 @@ import { gitlabTool } from "./tools/gitlab.js";
 import { createMeta, metaRoutes } from "./meta.js";
 import { securityHeaders } from "./middleware/security-headers.js";
 import { createErrorReporter } from "./services/error-reporter.service.js";
-import { errorReportingRoutes } from "./error-reporting.js";
+import { errorReportingRoutes } from "./routes/error-reporting.routes.js";
 import { refineRoutes } from "./routes/refine.routes.js";
 import { feedbackRoutes } from "./routes/feedback.routes.js";
 import { teamCalendarRoutes } from "./routes/team-calendar.routes.js";
