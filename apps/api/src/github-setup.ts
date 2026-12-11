@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { schema } from "@uswah/db";
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { createGitHubApp, type GitHubApp, type GitHubAppConfig } from "./github-app.js";
+import { createGitHubApp, type GitHubApp, type GitHubAppConfig } from "./integrations/github-app.js";
 import { type createState } from "./utils/state.js";
 import type { GitHub } from "./integrations/github.js";
 import type { Vault } from "./utils/vault.js";

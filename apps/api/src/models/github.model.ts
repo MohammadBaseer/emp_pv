@@ -1,7 +1,7 @@
 // Database queries for github. Each runs inside the caller's tenant transaction.
 import { schema } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
-import { hubStore } from "../models/hub-store.model.js";
+import { hubStore } from "./hub-store.model.js";
 import { type Tx } from "../tools/types.js";
 
 const { aiEmployees, projects } = schema;
