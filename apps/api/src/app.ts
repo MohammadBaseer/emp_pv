@@ -74,7 +74,7 @@ import { orgDashboardRoutes } from "./org-dashboard.js";
 import { platformDashboardRoutes } from "./platform-dashboard.js";
 import { suspensionRoutes } from "./suspension.js";
 import { memberRoutes } from "./members.js";
-import { notificationRoutes } from "./notifications.js";
+import { notificationRoutes } from "./routes/notifications.routes.js";
 import { listMemberships } from "./models/organizations.model.js";
 import { organizationRoutes } from "./organizations.js";
 import { type Db } from "./utils/db.js";
