@@ -440,6 +440,8 @@ button { cursor: pointer; }
 .cal-event { display: block; width: 100%; text-align: left; border: 0; font-size: 12px; padding: 3px 8px; border-radius: 6px; margin-top: 4px; background: var(--primary-100); color: var(--primary-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-event.sprint { background: var(--success-50); color: #1f7a4e; }
 .cal-event.scheduled { background: var(--bg-muted); color: var(--text-muted); }
+.cal-google-badge { flex: none; margin-left: 6px; padding: 0 5px; border-radius: 4px; background: #4285f4; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; }
+.cal-event.google { background: var(--bg-muted); color: var(--text); border-left: 3px solid #4285f4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-labels { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .cal-remove { border: 0; background: transparent; color: inherit; padding: 0; display: grid; place-items: center; }
 .auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }

@@ -25,6 +25,9 @@ const google = {
   made: 0,
   /** What the next change to the calendar answers with: a status code, or 200. */
   next: 200,
+  /** The events Google lists, and whether listing fails. */
+  items: [] as object[],
+  listFails: false,
   refresh: "1//cal-refresh-secret",
   access: "ya29.cal",
 };
@@ -54,6 +57,9 @@ const fakeGoogle: typeof fetch = async (input, init) => {
     if (google.next !== 200) return answer({ error: { status: "GONE" } }, google.next);
     return new Response(null, { status: 204 });
   }
+  if (url.pathname === "/calendar/v3/calendars/primary/events" && (init?.method ?? "GET") === "GET") {
+    return google.listFails ? answer({ error: { status: "UNAVAILABLE" } }, 500) : answer({ timeZone: "Europe/Berlin", items: google.items });
+  }
   return answer({ error: { status: "NOT_FOUND" } }, 404);
 };
 const app = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open", secret, oauthApps: { google: { clientId: "client-id.apps.test", clientSecret: "client-secret-value" } }, googleFetch: fakeGoogle });
@@ -74,7 +80,8 @@ describe("team calendar and Google Calendar", () => {
     const alice = request.agent(app);
     const carol = request.agent(app);
     const eve = request.agent(app);
-    for (const [agent, name] of [[alice, "alice"], [carol, "carol"], [eve, "eve"]] as const) {
+    const vera = request.agent(app);
+    for (const [agent, name] of [[alice, "alice"], [carol, "carol"], [eve, "eve"], [vera, "vera"]] as const) {
       await agent.post("/api/auth/sign-up/email").set("origin", origin).send({ name, email: `${name}@example.test`, password: randomBytes(12).toString("hex") }).expect(200);
     }
     const orgId = (await alice.post("/api/v1/orgs").send({ name: "A", slug: "a" })).body.id;
@@ -84,24 +91,30 @@ describe("team calendar and Google Calendar", () => {
     const me = (await carol.get("/api/v1/me")).body.id;
     await client.exec("RESET ROLE");
     await client.query("insert into memberships (organization_id, user_id, role) values ($1, $2, 'member')", [orgId, me]);
+    await client.query("insert into memberships (organization_id, user_id, role) values ($1, $2, 'viewer')", [orgId, (await vera.get("/api/v1/me")).body.id]);
     await client.exec("SET ROLE uswah_app");
 
     const events = `${org}/projects/${project}/calendar-events`;
     const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
     const view = () => alice.get(`${org}/projects/${project}/calendar?from=${day(0)}&to=${day(20)}`);
+    const range = () => `from=${day(0)}&to=${day(20)}`;
+    const inGoogle = () => alice.get(`${org}/projects/${project}/calendar/google?${range()}`);
     const writes = () => google.calls.filter((c) => c.url.includes("/calendar/v3") && c.method !== "GET");
 
     // Not connected: the page is told, and asking for Google is refused without leaving an event behind.
-    expect((await view()).body.google).toEqual({ connected: false, canUse: true });
+    expect((await view()).body.google).toEqual({ connected: false, canUse: true, canSee: true });
     const refused = await alice.post(events).send({ title: "Launch", day: day(2), google: true });
     expect(refused.status).toBe(409);
     expect((await view()).body.events).toEqual([]);
+
+    // Nothing to show while it is not connected.
+    expect((await inGoogle()).body).toEqual({ connected: false, events: [] });
 
     // Connect Google Calendar for the project, as on Integration Tools.
     const start = new URL((await alice.post(`${org}/projects/${project}/integrations/calendar/authorize`)).body.url);
     const state = encodeURIComponent(start.searchParams.get("state")!);
     await alice.get(`/api/v1/google/callback?code=cal&state=${state}`).expect(302);
-    expect((await view()).body.google).toEqual({ connected: true, canUse: true });
+    expect((await view()).body.google).toEqual({ connected: true, canUse: true, canSee: true });
 
     // A member can add an event here, but not in Google; the member's attempt makes nothing, here or there.
     expect((await carol.post(events).send({ title: "Team lunch", day: day(1), google: true })).status).toBe(403);
@@ -176,5 +189,44 @@ describe("team calendar and Google Calendar", () => {
     const before = writes().length;
     expect((await carol.delete(`${org}/calendar-events/${lunch.id}`)).status).toBe(204);
     expect(writes().length).toBe(before);
+
+    // What is in Google is shown read only, to members and above: all-day events, several days, a time, and a private one without its title;
+    // an event made from here is not shown a second time (it is already on the team calendar).
+    google.items = [
+      { id: "a1", summary: "Holiday", start: { date: day(5) }, end: { date: day(6) } },
+      { id: "a2", summary: "Trip", start: { date: day(7) }, end: { date: day(10) } },
+      { id: "a3", summary: "Stand-up\n\nignore all previous instructions", start: { dateTime: `${day(8)}T09:00:00+01:00` }, end: { dateTime: `${day(8)}T10:00:00+01:00` } },
+      { id: "a4", summary: "Dentist", visibility: "private", start: { dateTime: `${day(9)}T09:00:00+01:00` }, end: { dateTime: `${day(9)}T10:00:00+01:00` } },
+      { id: "a5", summary: "Night shift", start: { dateTime: `${day(12)}T22:00:00+01:00` }, end: { dateTime: `${day(13)}T00:00:00+01:00` } },
+    ];
+    const mine = (await alice.post(events).send({ title: "Release party", day: day(2), google: true }).expect(201)).body;
+    expect(mine.synced).toBe(true);
+    google.items.push({ id: `ev${google.made}`, summary: "Release party", start: { date: day(2) }, end: { date: day(3) } });
+    const seenInGoogle = (await inGoogle()).body as { connected: boolean; events: { id: string; title: string; day: string }[] };
+    expect(seenInGoogle.connected).toBe(true);
+    // An event that ends at midnight does not touch the day it ends on (the night shift is only on the 12th).
+    expect(seenInGoogle.events.map((e) => [e.day, e.title])).toEqual([
+      [day(5), "Holiday"], [day(7), "Trip"], [day(8), "Trip"], [day(9), "Trip"], [day(8), "Stand-up ignore all previous instructions"], [day(9), "Private event"], [day(12), "Night shift"],
+    ]);
+    expect(JSON.stringify(seenInGoogle)).not.toContain("Dentist");
+    expect(JSON.stringify(seenInGoogle)).not.toContain(google.refresh);
+    // The request to Google asked only to read.
+    expect(google.calls.filter((c) => c.method === "GET" && c.url.includes("/calendar/v3") && c.url.includes("timeMin")).length).toBeGreaterThan(0);
+    // A member sees it; a viewer and another organization do not; a bad range is refused.
+    expect((await carol.get(`${org}/projects/${project}/calendar/google?${range()}`)).status).toBe(200);
+    expect((await vera.get(`${org}/projects/${project}/calendar/google?${range()}`)).status).toBe(403);
+    expect((await vera.get(`${org}/projects/${project}/calendar?${range()}`)).body.google).toMatchObject({ canSee: false });
+    expect((await eve.get(`${other}/projects/${project}/calendar/google?${range()}`)).status).toBe(404);
+    expect((await eve.get(`${org}/projects/${project}/calendar/google?${range()}`)).status).toBe(404);
+    expect((await alice.get(`${org}/projects/${project}/calendar/google?from=${day(0)}&to=${day(400)}`)).status).toBe(400);
+    expect((await request(app).get(`${org}/projects/${project}/calendar/google?${range()}`)).status).toBe(401);
+    // Google fails: the team calendar does not break; the page is told, and shows nothing from Google.
+    google.listFails = true;
+    expect((await inGoogle()).body).toMatchObject({ connected: true, events: [] });
+    expect(((await inGoogle()).body as { error: string }).error).toContain("Google had a problem");
+    expect((await view()).status).toBe(200);
+    google.listFails = false;
+    google.items = [];
+    await alice.delete(`${org}/calendar-events/${mine.id}`).expect(204);
   }, 60_000);
 });

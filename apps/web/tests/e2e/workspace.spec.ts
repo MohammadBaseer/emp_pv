@@ -723,6 +723,9 @@ test("a real workspace is created and its employees are saved in the database", 
   await page.goto(`${base}/calendar`);
   const calendarToday = new Date();
   const localDay = `${calendarToday.getFullYear()}-${String(calendarToday.getMonth() + 1).padStart(2, "0")}-${String(calendarToday.getDate()).padStart(2, "0")}`;
+  // What is only in Google Calendar is shown too, read only (the pretend Google lists one all-day event for today).
+  await expect(page.getByTitle("In Google Calendar: Planning day")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete event Planning day" })).toHaveCount(0);
   await page.getByLabel("Event title").fill("Launch day");
   await page.getByLabel("Event day").fill(localDay);
   await page.getByLabel("Also add to Google Calendar").check();
