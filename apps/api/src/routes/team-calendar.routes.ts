@@ -2,11 +2,11 @@
 import { Router } from "express";
 import { requireRole } from "../middleware/require-role.js";
 import { type Db } from "../utils/db.js";
-import { teamCalendarController } from "../controllers/team-calendar.controller.js";
+import { teamCalendarController, type CalendarGoogle } from "../controllers/team-calendar.controller.js";
 
-export function teamCalendarRoutes(db: Db, now: () => Date = () => new Date()) {
+export function teamCalendarRoutes(db: Db, googleCalendar: CalendarGoogle, now: () => Date = () => new Date()) {
   const router = Router();
-  const controller = teamCalendarController(db, now);
+  const controller = teamCalendarController(db, googleCalendar, now);
 
   const base = "/orgs/:orgId/projects/:projectId";
   router.get(`${base}/calendar`, requireRole(db, "viewer"), controller.getCalendar);

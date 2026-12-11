@@ -1,0 +1,158 @@
+// The team calendar and Google Calendar: an admin may also make an event in the project's Google Calendar,
+// and nobody else may; deleting such an event removes it from Google too.
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { PGlite } from "@electric-sql/pglite";
+import { citext } from "@electric-sql/pglite/contrib/citext";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { createAuth } from "../src/config/auth.js";
+import { GOOGLE_SCOPES } from "../src/models/google-connections.model.js";
+
+const client = new PGlite({ extensions: { citext } });
+const db = drizzle(client);
+const origin = "http://localhost:4000";
+const secret = randomBytes(32).toString("hex");
+const auth = createAuth({ db, secret, baseUrl: origin });
+
+// A pretend Google: one calendar account, and a list of what was asked of it.
+const google = {
+  calls: [] as { url: string; method: string; auth: string; body: string }[],
+  made: 0,
+  /** What the next change to the calendar answers with: a status code, or 200. */
+  next: 200,
+  refresh: "1//cal-refresh-secret",
+  access: "ya29.cal",
+};
+const fakeGoogle: typeof fetch = async (input, init) => {
+  const url = new URL(String(input));
+  const body = typeof init?.body === "string" ? init.body : "";
+  const header = new Headers(init?.headers).get("authorization") ?? "";
+  google.calls.push({ url: `${url.host}${url.pathname}${url.search}`, method: init?.method ?? "GET", auth: header, body });
+  const answer = (data: object, status = 200) => new Response(JSON.stringify(data), { status });
+  if (url.host === "oauth2.googleapis.com" && url.pathname === "/token") {
+    const form = new URLSearchParams(body);
+    if (form.get("grant_type") === "authorization_code") {
+      return form.get("code") === "cal"
+        ? answer({ refresh_token: google.refresh, access_token: google.access, scope: `openid email ${GOOGLE_SCOPES.calendar.join(" ")}` })
+        : answer({ error: "invalid_grant" }, 400);
+    }
+    return form.get("refresh_token") === google.refresh ? answer({ access_token: google.access }) : answer({ error: "invalid_grant" }, 400);
+  }
+  if (url.pathname === "/revoke") return answer({});
+  if (header !== `Bearer ${google.access}`) return answer({ error: { status: "UNAUTHENTICATED" } }, 401);
+  if (url.host === "openidconnect.googleapis.com") return answer({ email: "team@acme.test" });
+  if (url.pathname === "/calendar/v3/calendars/primary/events" && init?.method === "POST") {
+    if (google.next !== 200) return answer({ error: { status: "INVALID_ARGUMENT" } }, google.next);
+    return answer({ id: `ev${++google.made}` });
+  }
+  if (url.pathname.startsWith("/calendar/v3/calendars/primary/events/") && init?.method === "DELETE") {
+    if (google.next !== 200) return answer({ error: { status: "GONE" } }, google.next);
+    return new Response(null, { status: 204 });
+  }
+  return answer({ error: { status: "NOT_FOUND" } }, 404);
+};
+const app = createApp({ auth, db, allowedOrigins: [origin], signupMode: "open", secret, oauthApps: { google: { clientId: "client-id.apps.test", clientSecret: "client-secret-value" } }, googleFetch: fakeGoogle });
+const path = (relative: string) => fileURLToPath(new URL(`../../../packages/db/${relative}`, import.meta.url));
+
+beforeAll(async () => {
+  await migrate(db, { migrationsFolder: path("migrations") });
+  await client.exec(readFileSync(path("sql/app-role.sql"), "utf8"));
+  await client.exec("SET ROLE uswah_app");
+});
+afterAll(async () => {
+  app.locals.worker?.stop();
+  await client.close();
+});
+
+describe("team calendar and Google Calendar", () => {
+  it("makes and removes events in Google Calendar only for an admin, and only when Calendar is connected", async () => {
+    const alice = request.agent(app);
+    const carol = request.agent(app);
+    const eve = request.agent(app);
+    for (const [agent, name] of [[alice, "alice"], [carol, "carol"], [eve, "eve"]] as const) {
+      await agent.post("/api/auth/sign-up/email").set("origin", origin).send({ name, email: `${name}@example.test`, password: randomBytes(12).toString("hex") }).expect(200);
+    }
+    const orgId = (await alice.post("/api/v1/orgs").send({ name: "A", slug: "a" })).body.id;
+    const org = `/api/v1/orgs/${orgId}`;
+    const other = `/api/v1/orgs/${(await eve.post("/api/v1/orgs").send({ name: "E", slug: "e" })).body.id}`;
+    const project = (await alice.post(`${org}/projects`).send({ name: "P", key: "PP" })).body.id;
+    const me = (await carol.get("/api/v1/me")).body.id;
+    await client.exec("RESET ROLE");
+    await client.query("insert into memberships (organization_id, user_id, role) values ($1, $2, 'member')", [orgId, me]);
+    await client.exec("SET ROLE uswah_app");
+
+    const events = `${org}/projects/${project}/calendar-events`;
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const view = () => alice.get(`${org}/projects/${project}/calendar?from=${day(0)}&to=${day(20)}`);
+    const writes = () => google.calls.filter((c) => c.url.includes("/calendar/v3") && c.method !== "GET");
+
+    // Not connected: the page is told, and asking for Google is refused without leaving an event behind.
+    expect((await view()).body.google).toEqual({ connected: false, canUse: true });
+    const refused = await alice.post(events).send({ title: "Launch", day: day(2), google: true });
+    expect(refused.status).toBe(409);
+    expect((await view()).body.events).toEqual([]);
+
+    // Connect Google Calendar for the project, as on Integration Tools.
+    const start = new URL((await alice.post(`${org}/projects/${project}/integrations/calendar/authorize`)).body.url);
+    const state = encodeURIComponent(start.searchParams.get("state")!);
+    await alice.get(`/api/v1/google/callback?code=cal&state=${state}`).expect(302);
+    expect((await view()).body.google).toEqual({ connected: true, canUse: true });
+
+    // A member can add an event here, but not in Google; the member's attempt makes nothing, here or there.
+    expect((await carol.post(events).send({ title: "Team lunch", day: day(1), google: true })).status).toBe(403);
+    const lunch = (await carol.post(events).send({ title: "Team lunch", day: day(1) }).expect(201)).body;
+    expect(lunch).toMatchObject({ title: "Team lunch", synced: false });
+    expect(writes()).toEqual([]);
+
+    // An admin asks for it: an all-day event, nobody invited, made with the project's account.
+    const launch = (await alice.post(events).send({ title: "Launch", day: day(2), google: true }).expect(201)).body;
+    expect(launch).toMatchObject({ title: "Launch", day: day(2), synced: true });
+    const [made] = writes();
+    expect(made).toMatchObject({ method: "POST", auth: `Bearer ${google.access}` });
+    expect(made.url).toContain("sendUpdates=none");
+    const sent = JSON.parse(made.body);
+    expect(sent).toEqual({ summary: "Launch", start: { date: day(2) }, end: { date: day(3) } });
+    const listed = (await view()).body.events as { id: string; synced: boolean }[];
+    expect(listed.find((e) => e.id === launch.id)?.synced).toBe(true);
+    expect(listed.find((e) => e.id === lunch.id)?.synced).toBe(false);
+    // Neither the token nor the Google id reaches the page.
+    expect(JSON.stringify((await view()).body)).not.toContain(google.refresh);
+    expect(JSON.stringify((await view()).body)).not.toContain("ev1");
+
+    // Google says no: the event stays here and the person is told why.
+    google.next = 400;
+    const failed = (await alice.post(events).send({ title: "Offsite", day: day(4), google: true }).expect(201)).body;
+    expect(failed).toMatchObject({ title: "Offsite", synced: false });
+    expect(failed.googleError).toContain("Google refused");
+    google.next = 200;
+
+    // Deleting: a member cannot remove an event that is in Google; another organization cannot see it.
+    expect((await carol.delete(`${org}/calendar-events/${launch.id}`)).status).toBe(403);
+    expect((await eve.delete(`${other}/calendar-events/${launch.id}`)).status).toBe(404);
+    expect((await eve.delete(`${org}/calendar-events/${launch.id}`)).status).toBe(404);
+    // Google fails: the event is kept, so that it is not left behind in Google.
+    google.next = 500;
+    expect((await alice.delete(`${org}/calendar-events/${launch.id}`)).status).toBe(502);
+    expect(((await view()).body.events as { id: string }[]).some((e) => e.id === launch.id)).toBe(true);
+    google.next = 200;
+    // It goes from Google first, then here.
+    expect((await alice.delete(`${org}/calendar-events/${launch.id}`)).status).toBe(204);
+    expect(writes().at(-1)).toMatchObject({ method: "DELETE" });
+    expect(writes().at(-1)!.url).toContain("/events/ev1");
+    expect(((await view()).body.events as { id: string }[]).some((e) => e.id === launch.id)).toBe(false);
+
+    // An event that is already gone from Google (the answer is 410) is removed here too; an event never sent to Google makes no call.
+    const gone = (await alice.post(events).send({ title: "Moved away", day: day(5), google: true }).expect(201)).body;
+    google.next = 410;
+    expect((await alice.delete(`${org}/calendar-events/${gone.id}`)).status).toBe(204);
+    google.next = 200;
+    const before = writes().length;
+    expect((await carol.delete(`${org}/calendar-events/${lunch.id}`)).status).toBe(204);
+    expect(writes().length).toBe(before);
+  }, 60_000);
+});

@@ -34,7 +34,7 @@ export function createGoogle(getApp: AppLookup | undefined, fetcher: typeof fetc
           ? `This Google service is not switched on in your Google Cloud project. Open APIs & Services, Library, enable the Gmail, Calendar, Drive and Sheets APIs, wait a minute and try again.${why ? ` Google says: ${why}` : ""}`
           : `Google did not allow that. Connect it again and allow every permission it asks for.${why ? ` Google says: ${why}` : ""}`, false, "forbidden");
       }
-      if (res.status === 404) throw new GoogleError("Google cannot find that. Check the address or the folder", false, "not_found");
+      if (res.status === 404 || res.status === 410) throw new GoogleError("Google cannot find that. Check the address or the folder", false, "not_found");
       if (res.status === 429) throw new GoogleError("Google asked us to slow down. Try again in a minute", false, "rate_limited");
       throw new GoogleError(`Google refused the request (${code})`, false, code);
     }

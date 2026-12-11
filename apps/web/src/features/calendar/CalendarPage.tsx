@@ -30,6 +30,7 @@ export function CalendarPage({ projectId }: { projectId: string }) {
   const [data, setData] = useState<CalendarData>();
   const [title, setTitle] = useState("");
   const [day, setDay] = useState("");
+  const [toGoogle, setToGoogle] = useState(false);
   const [from, to] = [isoDay(days[0]), isoDay(days[41])];
   const load = useCallback(() => {
     if (real) teamCalendar.load(from, to).then(setData, (e: Error) => toast(e.message, "error"));
@@ -58,9 +59,23 @@ export function CalendarPage({ projectId }: { projectId: string }) {
         } />
       {real && (
         <form className="row" aria-label="New event" style={{ marginBottom: 14, flexWrap: "wrap" }}
-          onSubmit={(e) => { e.preventDefault(); void change(async () => { await teamCalendar.add(title.trim(), day); setTitle(""); }, "Event added"); }}>
+          onSubmit={(e) => {
+            e.preventDefault();
+            void change(async () => {
+              const made = await teamCalendar.add(title.trim(), day, toGoogle);
+              setTitle("");
+              // The event is kept here even when Google says no, so say so instead of calling it done.
+              if (made.googleError) throw new Error(`Added here, but not to Google Calendar: ${made.googleError}`);
+            }, toGoogle ? "Event added, and made in Google Calendar" : "Event added");
+          }}>
           <input className="input" style={{ flex: "1 1 220px", maxWidth: 360 }} aria-label="Event title" placeholder="Release, meeting, holiday…" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
           <input className="input" type="date" style={{ width: "auto" }} aria-label="Event day" value={day} onChange={(e) => setDay(e.target.value)} />
+          {data?.google?.connected && data.google.canUse && (
+            <label className="row small" style={{ gap: 6 }}>
+              <input type="checkbox" checked={toGoogle} onChange={(e) => setToGoogle(e.target.checked)} />
+              Also add to Google Calendar
+            </label>
+          )}
           <button className="btn btn-secondary" type="submit" disabled={!title.trim() || !day}>Add event</button>
         </form>
       )}
@@ -80,6 +95,7 @@ export function CalendarPage({ projectId }: { projectId: string }) {
                 {planned.map((e) => (
                   <span key={e.id} className="cal-event sprint row" title={e.title} style={{ gap: 4 }}>
                     <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{e.title}</span>
+                    {e.synced && <span className="small" title="Also in Google Calendar" aria-label="Also in Google Calendar">G</span>}
                     <button type="button" className="cal-remove" aria-label={`Delete event ${e.title}`} onClick={() => void change(() => teamCalendar.remove(e.id), "Event deleted")}><LuX aria-hidden /></button>
                   </span>
                 ))}

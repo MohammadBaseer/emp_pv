@@ -750,6 +750,8 @@ export const calendarEvents = pgTable(
     title: text("title").notNull(),
     /** The day, as YYYY-MM-DD: the same day for everyone, whatever their time zone. */
     day: date("day", { mode: "string" }).notNull(),
+    /** The event made in the project's Google Calendar when an admin asked for it; empty when the event lives only here. */
+    googleEventId: text("google_event_id"),
     createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },

@@ -540,6 +540,13 @@
       "when": 1796998987533,
       "tag": "0076_sprints_and_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797022689854,
+      "tag": "0077_calendar_google_event",
+      "breakpoints": true
     }
   ]
 }

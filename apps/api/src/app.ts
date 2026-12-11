@@ -205,7 +205,6 @@ export function createApp({
     api.use(jobDescriptionRoutes(db));
     api.use(refineRoutes(db, llm));
     api.use(feedbackRoutes(db));
-    api.use(teamCalendarRoutes(db));
     api.use(sprintRoutes(db));
     api.use(attachmentRoutes(db));
     api.use(taskRoutes(db));
@@ -226,6 +225,7 @@ export function createApp({
     const calendar = createCalendar(google);
     const drive = createDrive(google);
     const sheets = createSheets(google);
+    api.use(teamCalendarRoutes(db, { vault, google, calendar }));
     // Every tool an employee can use. A new one is added here; the order is the order the model sees.
     const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), gitlabTool({ db, gitlab, vault }), facebookTool({ db, meta, vault }), instagramTool({ db, meta, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault }), sheetsTool({ db, google, sheets, vault }), questionTool]);
     // The server calls start() on this; without that it only works when woken by a new run.

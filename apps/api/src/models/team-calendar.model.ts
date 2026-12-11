@@ -10,7 +10,7 @@ export function findProject(tx: Tx, orgId: string, projectId: string) {
 }
 
 export function selectEvents(tx: Tx, orgId: string, projectId: string, from: string, to: string) {
-  return tx.select({ id: events.id, title: events.title, day: events.day }).from(events)
+  return tx.select({ id: events.id, title: events.title, day: events.day, googleEventId: events.googleEventId }).from(events)
     .where(and(eq(events.projectId, projectId), eq(events.organizationId, orgId), gte(events.day, from), lte(events.day, to)))
     .orderBy(asc(events.day), asc(events.createdAt));
 }
@@ -30,6 +30,15 @@ export function countEvents(tx: Tx, orgId: string, projectId: string) {
 export function insertEvent(tx: Tx, orgId: string, projectId: string, input: { title: string; day: string }, userId: string) {
   return tx.insert(events).values({ ...input, organizationId: orgId, projectId, createdByUserId: userId })
     .returning({ id: events.id, title: events.title, day: events.day });
+}
+
+export function findEvent(tx: Tx, orgId: string, eventId: string) {
+  return tx.select({ id: events.id, projectId: events.projectId, googleEventId: events.googleEventId }).from(events)
+    .where(and(eq(events.id, eventId), eq(events.organizationId, orgId)));
+}
+
+export function setGoogleEvent(tx: Tx, orgId: string, eventId: string, googleEventId: string) {
+  return tx.update(events).set({ googleEventId }).where(and(eq(events.id, eventId), eq(events.organizationId, orgId)));
 }
 
 export function deleteEventById(tx: Tx, orgId: string, eventId: string) {

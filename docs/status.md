@@ -6,6 +6,8 @@ How to keep it: add an entry when work lands, say what was tried with the real s
 
 ## Done and merged to `main`
 
+- Team calendar and Google Calendar (11 December 2026, migration 0077 adds `calendar_events.google_event_id`): an admin or owner may tick "Also add to Google Calendar" when adding an event on the team calendar page. The server then makes an all-day event (nobody invited) in the project's own connected Google Calendar (Integration Tools), and keeps Google's event id. The tick is the person's approval; a member cannot do it (403). If Google says no, the event stays on the team calendar and the person is told why. Deleting such an event removes it from Google first (admin or owner only; if Google fails the event is kept; a revoked connection or an event already gone does not block it). No new route; the calendar answer now has `synced` per event and `google: { connected, canUse }`. Only events people add are sent: the coming times of recurring tasks are not (a recurring task still makes a task, and an employee with Calendar write access drafts an event for approval, as before). Tests: `tests/calendar-google.test.ts` (a pretend Google) and the browser test. Not tried with real Google.
+
 - Organization filter on every by-id query (11 December 2026): the queries for tasks, employees, approvals, job descriptions, runs, recurring tasks, chat and feedback that relied on row-level security alone now also filter by `organization_id` (the model functions take `orgId`). Found by the security review of the layer split; no behaviour change, no migration. Tested by the existing suite (178 tests) and the browser tests; not tried with any real outside service.
 
 - The API is split by layer (11 December 2026): `apps/api/src/` has `routes/`, `controllers/`, `services/`, `models/`, `middleware/`, `integrations/`, `tools/`, `jobs/`, `config/` and `utils/`. Code was moved, not rewritten: addresses, permissions and the database are unchanged. Entries below name the files as they were before this; for example `apps/api/src/tasks.ts` is now `routes/tasks.routes.ts`, `controllers/tasks.controller.ts` and `models/tasks.model.ts`. Not tried with any real outside service.
@@ -84,7 +86,7 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 ## Team calendar and feedback inbox (11 December 2026)
 - Feedback is added by hand on the Feedback page (who, how it came in, mood, text), saved per project, and turned into a backlog task once, or dismissed. The task quotes the words, so an employee reads them as what someone said.
 - The team calendar shows task due dates, events people add (a title and a day) and the coming times of recurring tasks. The demo keeps its made-up "Sprint review".
-- Migration 0074 adds `feedback_items` and `calendar_events` with row-level security. No sync with Google Calendar.
+- Migration 0074 adds `feedback_items` and `calendar_events` with row-level security. Google Calendar sync: see the entry on the team calendar and Google Calendar below.
 
 ## Launch preparation (11 December 2026, merged in PR #77)
 - Security headers on the web app and the API (framing, type guessing, forms, HSTS). No script policy with a nonce yet.
