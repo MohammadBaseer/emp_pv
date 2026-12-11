@@ -63,7 +63,7 @@ import { employeeRoutes } from "./routes/employees.routes.js";
 import { memoryRoutes } from "./routes/memories.routes.js";
 import { checkOrigin, requireUser } from "./middleware/auth.js";
 import { sendError } from "./utils/http.js";
-import { jobDescriptionRoutes } from "./job-descriptions.js";
+import { jobDescriptionRoutes } from "./routes/job-descriptions.routes.js";
 import type { Mailer } from "./config/mailer.js";
 import { inboxRoutes } from "./inbox.js";
 import { questionTool } from "./tools/question.js";
