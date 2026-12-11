@@ -1,6 +1,6 @@
 // The server's apps with Google, Slack, Linear and Notion, as the rest of the server reads them.
 import { type Vault } from "../utils/vault.js";
-import { type OAuthApp } from "../config/oauth.js";
+import { type OAuthApp } from "./oauth.js";
 import { type Db } from "../utils/db.js";
 import { findApp } from "../models/oauth-apps.model.js";
 

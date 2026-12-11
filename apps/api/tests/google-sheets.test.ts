@@ -10,7 +10,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/config/auth.js";
-import { GOOGLE_SCOPES } from "../src/integrations.js";
+import { GOOGLE_SCOPES } from "../src/models/google-connections.model.js";
 import type { Llm } from "../src/config/llm.js";
 import { blockFrom, rangeOf, spreadsheetIdFrom } from "../src/integrations/sheets.js";
 
