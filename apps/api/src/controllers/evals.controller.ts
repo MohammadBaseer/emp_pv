@@ -1,37 +1,29 @@
 // Evals from /admin: any platform admin reads the results; only a super admin starts a run, because it
 // uses the server's model quota. The cases use made-up data on their own in-memory database.
 import { schema, withPlatformAdmin } from "@uswah/db";
-import { and, desc, eq, notInArray } from "drizzle-orm";
-import { Router, type RequestHandler } from "express";
+import { type Request, type Response } from "express";
 import { z } from "zod";
-import { cases } from "./evals/cases.js";
-import type { EvalRunner, Result } from "./evals/harness.js";
-import { sendError } from "./utils/http.js";
-import type { Llm } from "./config/llm.js";
-import { parse } from "./utils/validate.js";
-import { type Db } from "./utils/db.js";
-import { record, type Platform, type PlatformRole } from "./services/platform.service.js";
-
-const { evalRuns } = schema;
+import { cases } from "../evals/cases.js";
+import { type EvalRunner, type Result } from "../evals/harness.js";
+import { sendError } from "../utils/http.js";
+import { type Llm } from "../config/llm.js";
+import { parse } from "../utils/validate.js";
+import { type Db } from "../utils/db.js";
+import { record } from "../services/platform.service.js";
+import { updateEvalRun, failInterruptedRuns, selectRecentRuns, insertEvalRun } from "../models/evals.model.js";
 
 const names = cases.map((c) => c.name);
+
 const start = z.strictObject({ cases: z.array(z.enum(names as [string, ...string[]])).min(1).max(names.length) });
 
-export function evalRoutes(db: Db, platform: Platform, llm: Llm | undefined, runner: EvalRunner | undefined) {
-  const router = Router();
+export function evalController(db: Db, llm: Llm | undefined, runner: EvalRunner | undefined) {
   /** The run this server is working on. One at a time, since they share the quota. */
   let active: string | undefined;
+
   let starting = false;
 
-  const only = (needed: PlatformRole): RequestHandler => async (_req, res, next) => {
-    const role = await platform.roleOf(res.locals.user);
-    if (!role) return sendError(res, 404, "not_found", "Route not found");
-    if (needed === "super_admin" && role !== "super_admin") return sendError(res, 403, "forbidden", "Only a super admin can do this");
-    next();
-  };
-
-  const save = (id: string, values: Partial<typeof evalRuns.$inferInsert>) =>
-    withPlatformAdmin(db, (tx) => tx.update(evalRuns).set(values).where(eq(evalRuns.id, id)));
+  const save = (id: string, values: Partial<typeof schema.evalRuns.$inferInsert>) =>
+    withPlatformAdmin(db, (tx) => updateEvalRun(tx, id, values));
 
   async function work(id: string, model: Llm, run: EvalRunner, chosen: typeof cases) {
     const results: Result[] = [];
@@ -53,17 +45,16 @@ export function evalRoutes(db: Db, platform: Platform, llm: Llm | undefined, run
     }
   }
 
-  router.get("/admin/evals", only("admin"), async (_req, res) => {
+  const listEvalRuns = async (_req: Request, res: Response) => {
     const runs = await withPlatformAdmin(db, async (tx) => {
       // A run this server is not working on was cut off by a restart.
-      await tx.update(evalRuns).set({ status: "failed", error: "The server stopped before the run ended", finishedAt: new Date() })
-        .where(and(eq(evalRuns.status, "running"), active ? notInArray(evalRuns.id, [active]) : undefined));
-      return tx.select().from(evalRuns).orderBy(desc(evalRuns.createdAt)).limit(20);
+      await failInterruptedRuns(tx, active);
+      return selectRecentRuns(tx);
     });
     res.json({ available: !!(llm && runner), model: llm?.model ?? null, cases: cases.map(({ name, expects }) => ({ name, expects })), runs });
-  });
+  };
 
-  router.post("/admin/evals", only("super_admin"), async (req, res) => {
+  const startEvalRun = async (req: Request, res: Response) => {
     const input = parse(res, start, req.body);
     if (!input) return;
     if (!llm || !runner) return sendError(res, 503, "llm_not_configured", "No AI model is configured. Set GEMINI_API_KEY for the API.");
@@ -72,7 +63,7 @@ export function evalRoutes(db: Db, platform: Platform, llm: Llm | undefined, run
     try {
       const chosen = cases.filter((c) => input.cases.includes(c.name));
       const run = await withPlatformAdmin(db, async (tx) => {
-        const [row] = await tx.insert(evalRuns).values({ startedBy: res.locals.user.id, model: llm.model, cases: chosen.map((c) => c.name) }).returning();
+        const [row] = await insertEvalRun(tx, res.locals.user.id, llm.model, chosen.map((c) => c.name));
         await record(tx, res.locals.user, { action: "evals.started", targetType: "eval_run", targetId: row!.id, details: { model: llm.model, cases: String(chosen.length) } });
         return row!;
       });
@@ -84,7 +75,7 @@ export function evalRoutes(db: Db, platform: Platform, llm: Llm | undefined, run
     } finally {
       starting = false;
     }
-  });
+  };
 
-  return router;
+  return { listEvalRuns, startEvalRun };
 }
