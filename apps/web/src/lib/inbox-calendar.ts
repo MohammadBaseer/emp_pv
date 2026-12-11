@@ -1,0 +1,54 @@
+// The feedback inbox and the team calendar. In a real project they are on the server; the demo keeps its own.
+import { api } from "./api";
+import { appStore, actions } from "./store";
+import type { FeedbackItem, ID } from "./types";
+import { currentProject, reloadTasks } from "./workspace";
+
+interface ApiFeedback { id: string; source: FeedbackItem["source"]; author: string; body: string; sentiment: FeedbackItem["sentiment"]; status: FeedbackItem["status"]; taskId: string | null; createdAt: string }
+const toItem = (f: ApiFeedback): FeedbackItem => ({ id: f.id, source: f.source, author: f.author, body: f.body, sentiment: f.sentiment, status: f.status, taskId: f.taskId ?? undefined, at: Date.parse(f.createdAt) });
+export type NewFeedback = Pick<FeedbackItem, "source" | "author" | "body" | "sentiment">;
+
+export const feedbackInbox = {
+  async load() {
+    const project = currentProject();
+    if (!project) return;
+    const { data } = await api<{ data: ApiFeedback[] }>(`/orgs/${project.orgId}/projects/${project.projectId}/feedback`);
+    // The person may have switched projects meanwhile.
+    if (currentProject()?.projectId === project.projectId) appStore.mutate((s) => { s.feedback = data.map(toItem); });
+  },
+  async add(item: NewFeedback) {
+    const { orgId, projectId } = currentProject()!;
+    await api(`/orgs/${orgId}/projects/${projectId}/feedback`, "POST", item);
+    await feedbackInbox.load();
+  },
+  async convert(id: ID, assigneeId?: ID) {
+    const project = currentProject();
+    if (!project) { actions.convertFeedback(id, assigneeId); return; }
+    await api(`/orgs/${project.orgId}/feedback/${id}/convert`, "POST", { assigneeEmployeeId: assigneeId });
+    await Promise.all([feedbackInbox.load(), reloadTasks()]);
+  },
+  async dismiss(id: ID) {
+    const project = currentProject();
+    if (!project) { actions.dismissFeedback(id); return; }
+    await api(`/orgs/${project.orgId}/feedback/${id}/dismiss`, "POST");
+    await feedbackInbox.load();
+  },
+};
+
+export interface CalendarData {
+  events: { id: string; title: string; day: string }[];
+  scheduled: { ruleId: string; title: string; at: string; assigneeEmployeeId: string | null }[];
+}
+export const teamCalendar = {
+  async load(from: string, to: string): Promise<CalendarData | undefined> {
+    const project = currentProject();
+    return project && api<CalendarData>(`/orgs/${project.orgId}/projects/${project.projectId}/calendar?from=${from}&to=${to}`);
+  },
+  async add(title: string, day: string) {
+    const { orgId, projectId } = currentProject()!;
+    await api(`/orgs/${orgId}/projects/${projectId}/calendar-events`, "POST", { title, day });
+  },
+  async remove(id: string) {
+    await api(`/orgs/${currentProject()!.orgId}/calendar-events/${id}`, "DELETE");
+  },
+};

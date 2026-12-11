@@ -65,14 +65,18 @@ Roadmap position: phases 4 (backend) and 5 (frontend) in progress; 6 to 8 and 10
 - Approvals expire after a fixed number of days for the whole server, not per organization or tool.
 - A repository's selected branch is read only by code access; issues have no branch. A pull request replaces whole files and cannot delete or rename them.
 - GitHub webhooks are not received, so removed access is noticed at the next check or approval.
-- Tasks created from feedback in a real project are not saved.
 - No drag reordering within a Kanban column (the API supports it).
 - The API allows hiring without an approved job description.
 - A hire that fails partway can leave a draft job description or employee behind.
 - "Refine selection" in the editor is a demo.
 
 
-## Launch preparation (11 December 2026, not merged)
+## Team calendar and feedback inbox (11 December 2026, not merged)
+- Feedback is added by hand on the Feedback page (who, how it came in, mood, text), saved per project, and turned into a backlog task once, or dismissed. The task quotes the words, so an employee reads them as what someone said.
+- The team calendar shows task due dates, events people add (a title and a day) and the coming times of recurring tasks. The demo keeps its made-up "Sprint review".
+- Migration 0074 adds `feedback_items` and `calendar_events` with row-level security. No sync with Google Calendar.
+
+## Launch preparation (11 December 2026, merged in PR #77)
 - Security headers on the web app and the API (framing, type guessing, forms, HSTS). No script policy with a nonce yet.
 - Error reporting to Sentry: a super admin enters the DSN on the admin page (tab Error reporting). Server, worker, crashes and errors in people's pages are sent, with tokens, passwords and email addresses removed. Not tried with a real Sentry project.
 - Tests for a worker that stops mid-run or answers late, and for thirty runs shared by two workers (`tests/worker-crash.test.ts`). `scripts/load-test.mjs` loads a running server; tried on a local server with an in-memory database only.

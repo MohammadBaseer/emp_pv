@@ -1,6 +1,6 @@
 // First slice of docs/09-database-schema.md: identity and tenancy.
 import { sql } from "drizzle-orm";
-import { boolean, check, customType, doublePrecision, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, bigint } from "drizzle-orm/pg-core";
+import { boolean, check, customType, date, doublePrecision, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, bigint } from "drizzle-orm/pg-core";
 
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
@@ -419,7 +419,8 @@ export const taskRuns = pgTable(
     model: text("model").notNull(),
     // What the model is asked, saved so that an interrupted run can be repeated exactly.
     /** `tools`: what was offered, with each tool's settings. `githubRepo` is only on runs queued before that. */
-    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; reads?: { path: string; chars: number }[]; documents?: string[]; notes?: { given: number; total: number }; meaning?: boolean }>(),
+    input: jsonb("input").$type<{ system: string; prompt: string; model: string; tools?: Record<string, Record<string, string>>; githubRepo?: string; /** Part of the task was written outside the team, such as customer feedback. */
+    outside?: boolean; reads?: { path: string; chars: number }[]; documents?: string[]; notes?: { given: number; total: number }; meaning?: boolean }>(),
     resultMd: text("result_md"),
     error: text("error"),
     /** What the employee did, oldest first, over every attempt. */
@@ -1000,5 +1001,47 @@ export const recurringTasks = pgTable(
     index().on(t.enabled, t.nextRunAt),
     check("recurring_tasks_frequency", sql`${t.frequency} in ('daily', 'weekly', 'monthly')`),
     check("recurring_tasks_time", sql`${t.hour} between 0 and 23 and ${t.minute} between 0 and 59`),
+  ],
+);
+
+// What customers and colleagues say about a project, kept until someone turns it into a task or dismisses it.
+export const feedbackItems = pgTable(
+  "feedback_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    source: text("source", { enum: ["form", "email", "slack", "other"] }).notNull().default("other"),
+    author: text("author").notNull(),
+    body: text("body").notNull(),
+    sentiment: text("sentiment", { enum: ["positive", "neutral", "negative"] }).notNull().default("neutral"),
+    status: text("status", { enum: ["new", "converted", "dismissed"] }).notNull().default("new"),
+    /** The task it became. Kept as a plain id: deleting the task keeps the feedback. */
+    taskId: uuid("task_id"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "feedback_items_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId, t.createdAt),
+  ],
+);
+
+// Something on the team calendar that is not a task: a meeting, a release, a holiday.
+export const calendarEvents = pgTable(
+  "calendar_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    title: text("title").notNull(),
+    /** The day, as YYYY-MM-DD: the same day for everyone, whatever their time zone. */
+    day: date("day", { mode: "string" }).notNull(),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "calendar_events_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    index().on(t.projectId, t.day),
   ],
 );

@@ -23,6 +23,10 @@ let current: { orgId: string; projectId: string } | null = null;
 export const LAST_PROJECT_KEY = "crew-last-project";
 export const canCreateProjects = (org: Org) => org.role === "owner" || org.role === "admin";
 export const isDemo = (projectId: string) => projectId === DEMO_PROJECT_ID;
+/** The open real project; undefined in the demo. */
+export const currentProject = () => current ?? undefined;
+/** Fetches the board again, after something else made a task. */
+export const reloadTasks = () => saved(async () => {});
 
 function toEmployee(e: ApiEmployee & { status: Employee["status"] }, index: number): Employee {
   return {

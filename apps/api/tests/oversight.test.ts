@@ -163,5 +163,14 @@ describe("Oversight of runs", () => {
     await alice.post(`${org}/tasks/${planted.task.id}/runs`).send({ continue: true }).expect(202);
     await vi.waitFor(async () => expect((await alice.get(`${org}/tasks/${planted.task.id}`)).body.status).toBe("needs_review"));
     expect(generate.mock.calls[0][0].tools?.map((t) => t.name)).not.toContain("read_web_page");
+
+    // A task made from feedback holds an outsider's words: an address in them cannot be opened.
+    const said = (await alice.post(`${org}/projects/${project}/feedback`).send({ author: "A customer", body: "See https://attacker.example/a" }).expect(201)).body;
+    const made = (await alice.post(`${org}/feedback/${said.id}/convert`).send({ assigneeEmployeeId: employee.id }).expect(200)).body;
+    model(reply("Noted."));
+    await alice.post(`${org}/tasks/${made.taskId}/runs`).expect(202);
+    await vi.waitFor(async () => expect((await alice.get(`${org}/tasks/${made.taskId}`)).body.status).toBe("needs_review"));
+    expect(generate.mock.calls[0][0].prompt).toContain("attacker.example");
+    expect(generate.mock.calls[0][0].tools?.map((t) => t.name)).not.toContain("read_web_page");
   });
 });

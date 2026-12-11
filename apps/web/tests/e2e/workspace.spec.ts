@@ -803,6 +803,32 @@ test("a real workspace is created and its employees are saved in the database", 
     await expect(page.getByTestId(`hub-${id}`)).toContainText("Not connected");
   }
 
+  // Feedback is written down, kept, and turned into a task.
+  await page.goto(`${base}/feedback`);
+  await page.getByRole("button", { name: "Add feedback" }).click();
+  const feedbackForm = page.getByRole("form", { name: "New feedback" });
+  await feedbackForm.getByLabel("Who said it").fill("Sam");
+  await feedbackForm.getByLabel("What they said").fill("The export takes too long");
+  await feedbackForm.getByRole("button", { name: "Save feedback" }).click();
+  await page.reload();
+  await expect(page.getByRole("option", { name: /The export takes too long/ })).toBeVisible();
+  await page.getByRole("button", { name: "Convert to task" }).click();
+  await expect(page.getByText(/Converted to/)).toBeVisible();
+  await page.goto(`${base}/kanban`);
+  await expect(page.getByText("The export takes too long").first()).toBeVisible();
+
+  // An event on the team calendar stays after a reload and can be deleted.
+  await page.goto(`${base}/calendar`);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await page.getByLabel("Event title").fill("Beta release");
+  await page.getByLabel("Event day").fill(today);
+  await page.getByRole("button", { name: "Add event" }).click();
+  await expect(page.getByRole("button", { name: "Delete event Beta release" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Delete event Beta release" }).click();
+  await expect(page.getByRole("button", { name: "Delete event Beta release" })).toHaveCount(0);
+
   // A second project whose name gives the same key still gets created, with its own empty team.
   await page.goto(`${base}/team`);
   const trigger = page.getByRole("button", { name: /^Switch project/ });

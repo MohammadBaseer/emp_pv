@@ -16,7 +16,7 @@ import type { ToolRegistry } from "./tools/registry.js";
 import { MICRO_PER_CENT, runsToday, spentThisMonth } from "./usage.js";
 import type { Worker } from "./worker.js";
 
-const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJobs, taskComments, taskRuns, tasks, usageRecords, memories, knowledgeDocuments } = schema;
+const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJobs, taskComments, taskRuns, tasks, usageRecords, memories, knowledgeDocuments, feedbackItems } = schema;
 
 const review = z.strictObject({ decision: z.enum(["accept", "changes"]), note: z.string().trim().max(10_000).optional() });
 
@@ -122,7 +122,10 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
       const notes = chooseNotes(allNotes, asked, NOTES_BUDGET_CHARS, await search.notes(allNotes));
       // What people wrote for this run. A tool may rely on it; it never includes what a model or a web page produced,
       // so comments written by employees are left out.
-      const byPeople = [task.title, task.descriptionMd, ...comments.filter((c) => !c.authorEmployeeId).map((c) => c.bodyMd)].join("\n");
+      // A task made from feedback has an outsider's words as its title and description, so those do not count either.
+      const [fromFeedback] = await tx.select({ id: feedbackItems.id }).from(feedbackItems)
+        .where(and(eq(feedbackItems.taskId, taskId), eq(feedbackItems.organizationId, orgId))).limit(1);
+      const byPeople = [...(fromFeedback ? [] : [task.title, task.descriptionMd]), ...comments.filter((c) => !c.authorEmployeeId).map((c) => c.bodyMd)].join("\n");
       const trusted = [byPeople, job.contentMd, ...notes.given.map((n) => n.content), ...picked.map((d) => d.text)].join("\n");
       const offers: { name: string; settings: Record<string, string>; instruction: string }[] = [];
       for (const tool of registry.all) {
@@ -134,6 +137,7 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
         ...(given.titles.length ? { documents: given.titles } : {}),
         ...(notes.left ? { notes: { given: notes.given.length, total: allNotes.length } } : {}),
         ...(search.used ? { meaning: true } : {}),
+        ...(fromFeedback ? { outside: true } : {}),
         model: project?.model ?? llm.model,
         system: [
           `You are ${employee.name}, ${employee.title}. Follow your job description.`,

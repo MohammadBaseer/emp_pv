@@ -2,15 +2,19 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useState } from "react";
-import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
-import { PageHeader, useMounted } from "@/components/ui";
+import { useCallback, useEffect, useState } from "react";
+import { LuChevronLeft, LuChevronRight, LuX } from "react-icons/lu";
+import { PageHeader, toast, useMounted } from "@/components/ui";
+import { teamCalendar, type CalendarData } from "@/lib/inbox-calendar";
+import { isDemo } from "@/lib/workspace";
 import { routes } from "@/lib/routes";
 import { byId, taskKey } from "@/lib/selectors";
 import { useAppState } from "@/lib/store";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+/** A day as YYYY-MM-DD in the viewer's own calendar. */
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 export function CalendarPage({ projectId }: { projectId: string }) {
   const state = useAppState();
@@ -22,10 +26,28 @@ export function CalendarPage({ projectId }: { projectId: string }) {
   start.setDate(1 - ((month.getDay() + 6) % 7)); // back to Monday
   const days = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
   const due = state.tasks.filter((t) => t.dueAt && t.status !== "done");
+  const real = !isDemo(projectId);
+  const [data, setData] = useState<CalendarData>();
+  const [title, setTitle] = useState("");
+  const [day, setDay] = useState("");
+  const [from, to] = [isoDay(days[0]), isoDay(days[41])];
+  const load = useCallback(() => {
+    if (real) teamCalendar.load(from, to).then(setData, (e: Error) => toast(e.message, "error"));
+  }, [real, from, to]);
+  useEffect(load, [load, projectId]);
+  const change = async (work: () => Promise<unknown>, done: string) => {
+    try {
+      await work();
+      toast(done);
+      load();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
 
   return (
     <>
-      <PageHeader crumb={`${state.project.name} / Team calendar`} title="Team calendar" subtitle="Due dates, sprint boundaries and scheduled work for the whole team."
+      <PageHeader crumb={`${state.project.name} / Team calendar`} title="Team calendar" subtitle="Due dates, events and scheduled work for the whole team."
         actions={
           <div className="row">
             <button className="btn btn-secondary btn-sm" aria-label="Previous month" onClick={() => setOffset(offset - 1)}><LuChevronLeft /></button>
@@ -34,16 +56,38 @@ export function CalendarPage({ projectId }: { projectId: string }) {
             {offset !== 0 && <button className="btn btn-ghost btn-sm" onClick={() => setOffset(0)}>Today</button>}
           </div>
         } />
+      {real && (
+        <form className="row" aria-label="New event" style={{ marginBottom: 14, flexWrap: "wrap" }}
+          onSubmit={(e) => { e.preventDefault(); void change(async () => { await teamCalendar.add(title.trim(), day); setTitle(""); }, "Event added"); }}>
+          <input className="input" style={{ flex: "1 1 220px", maxWidth: 360 }} aria-label="Event title" placeholder="Release, meeting, holiday…" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="input" type="date" style={{ width: "auto" }} aria-label="Event day" value={day} onChange={(e) => setDay(e.target.value)} />
+          <button className="btn btn-secondary" type="submit" disabled={!title.trim() || !day}>Add event</button>
+        </form>
+      )}
       <div className="card" style={{ overflow: "hidden" }}>
         <div className="calendar" role="grid" aria-label="Month view">
           {WEEKDAYS.map((d) => <div key={d} className="cal-head" role="columnheader">{d}</div>)}
           {mounted && days.map((d) => {
             const events = due.filter((t) => sameDay(new Date(t.dueAt!), d));
-            const sprintEnd = d.getDay() === 5 && d.getDate() % 14 < 7;
+            // The demo shows a made-up sprint rhythm.
+            const sprintEnd = !real && d.getDay() === 5 && d.getDate() % 14 < 7;
+            const planned = data?.events.filter((e) => e.day === isoDay(d)) ?? [];
+            const coming = data?.scheduled.filter((s) => sameDay(new Date(s.at), d)) ?? [];
             return (
               <div key={d.toISOString()} role="gridcell" className={clsx("cal-cell", d.getMonth() !== month.getMonth() && "other", sameDay(d, today) && "today")}>
                 <span className="cal-day">{d.getDate()}</span>
                 {sprintEnd && <span className="cal-event sprint">Sprint review</span>}
+                {planned.map((e) => (
+                  <span key={e.id} className="cal-event sprint row" title={e.title} style={{ gap: 4 }}>
+                    <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>{e.title}</span>
+                    <button type="button" className="cal-remove" aria-label={`Delete event ${e.title}`} onClick={() => void change(() => teamCalendar.remove(e.id), "Event deleted")}><LuX aria-hidden /></button>
+                  </span>
+                ))}
+                {coming.map((s) => (
+                  <Link key={`${s.ruleId}-${s.at}`} className="cal-event scheduled" href={routes.recurring(projectId)} title={`Recurring: ${s.title}`}>
+                    ↻ {s.title}
+                  </Link>
+                ))}
                 {events.map((t) => (
                   <Link key={t.id} className="cal-event" href={`${routes.kanban(projectId)}?task=${t.id}`} title={t.title}>
                     {taskKey(state, t)} · {byId(state, t.assigneeId)?.name ?? "Unassigned"}
