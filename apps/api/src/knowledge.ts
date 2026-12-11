@@ -4,10 +4,10 @@ import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
-import { searchDocuments } from "./knowledge-search.js";
+import { searchDocuments } from "./services/knowledge-search.service.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import type { Tx } from "./tools/types.js";
-import { PageError, type PageFetcher } from "./web-page.js";
+import { PageError, type PageFetcher } from "./integrations/web-page.js";
 
 const { knowledgeDocuments: documents, projects } = schema;
 

@@ -1,6 +1,6 @@
 // Streaming answers from Gemini: pieces arrive as they are written, the whole answer and its cost are the same as without streaming.
 import { describe, expect, it } from "vitest";
-import { createGemini, LlmError } from "../src/llm.js";
+import { createGemini, LlmError } from "../src/config/llm.js";
 
 const encoder = new TextEncoder();
 /** A fake Gemini that sends `events` as server-sent events, cut into `size`-byte chunks so events can be split in the middle. */

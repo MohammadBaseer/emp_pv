@@ -3,8 +3,8 @@
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
 import type { Vault } from "../github.js";
-import { GmailError, type Gmail } from "../gmail.js";
-import { employeeGmail, googleRefreshToken } from "../integrations/google.js";
+import { GmailError, type Gmail } from "../integrations/gmail.js";
+import { employeeGmail, googleRefreshToken } from "../models/google-connections.model.js";
 import type { Db } from "../organizations.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 

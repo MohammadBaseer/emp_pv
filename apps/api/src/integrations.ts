@@ -5,16 +5,16 @@ import { schema, withOrg } from "@uswah/db";
 import { and, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
-import { folderIdFrom, type Drive } from "./drive.js";
-import { spreadsheetIdFrom, type Sheets } from "./sheets.js";
-import { GoogleError, type Google } from "./google-api.js";
+import { folderIdFrom, type Drive } from "./integrations/drive.js";
+import { spreadsheetIdFrom, type Sheets } from "./integrations/sheets.js";
+import { GoogleError, type Google } from "./integrations/google-api.js";
 import type { Vault } from "./github.js";
 import type { createState } from "./github-app.js";
 import { sendError } from "./http.js";
-import { GOOGLE_NAMES, GOOGLE_SCOPES, GOOGLE_SERVICES, isGoogleService, sealedFor, type GoogleService } from "./integrations/google.js";
+import { GOOGLE_NAMES, GOOGLE_SCOPES, GOOGLE_SERVICES, isGoogleService, sealedFor, type GoogleService } from "./models/google-connections.model.js";
 import { allowedCapabilities, catalog, providerInfo, type Provider } from "./integrations/catalog.js";
 import { parse, requireRole, type Db } from "./organizations.js";
-import { recordInOrg } from "./org-log.js";
+import { recordInOrg } from "./models/org-log.model.js";
 
 const { aiEmployees, integrationGrants: grants, integrations, memberships, organizations, projects } = schema;
 

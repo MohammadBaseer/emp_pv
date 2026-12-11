@@ -5,10 +5,10 @@
 import { createHash } from "node:crypto";
 import { schema } from "@uswah/db";
 import { and, eq, inArray } from "drizzle-orm";
-import type { Embedder } from "./embeddings.js";
-import { fitsWhole, passages, type Meaning } from "./knowledge-search.js";
-import { NOTES_BUDGET_CHARS, type NoteMeaning } from "./memory-search.js";
-import type { Tx } from "./tools/types.js";
+import type { Embedder } from "../config/embeddings.js";
+import { fitsWhole, passages, type Meaning } from "./knowledge-search.service.js";
+import { NOTES_BUDGET_CHARS, type NoteMeaning } from "./memory-search.service.js";
+import type { Tx } from "../tools/types.js";
 
 const { searchEmbeddings } = schema;
 

@@ -2,7 +2,7 @@
 // budget, all are given. Beyond that, pinned notes are always given, and of the others the ones that
 // best match the request, ranked as the documents are (knowledge-search.ts): by words, and by meaning too
 // when vectors are available.
-import { bm25, closest, fuse, words } from "./knowledge-search.js";
+import { bm25, closest, fuse, words } from "./knowledge-search.service.js";
 
 /** Notes are short, so this holds a few dozen of them. */
 export const NOTES_BUDGET_CHARS = 4_000;

@@ -5,8 +5,8 @@ import { citext } from "@electric-sql/pglite/contrib/citext";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createAuth } from "../src/auth.js";
-import { seedUser } from "../src/seed.js";
+import { createAuth } from "../src/config/auth.js";
+import { seedUser } from "../src/config/seed.js";
 
 const client = new PGlite({ extensions: { citext } });
 const db = drizzle(client);

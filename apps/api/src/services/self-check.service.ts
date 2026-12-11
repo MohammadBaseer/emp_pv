@@ -1,6 +1,6 @@
 // Before a run's answer reaches a person, the employee reads it once more against its job description and the task.
 // The check can only rewrite the answer: it is given no other tools, so it can never ask for an action.
-import type { Llm, Tool } from "./llm.js";
+import type { Llm, Tool } from "../config/llm.js";
 
 const REPORT = "report_self_check";
 const tool: Tool = {

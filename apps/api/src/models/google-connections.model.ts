@@ -7,10 +7,10 @@
 //          Sheets: { sheetId?, sheetTitle? } (nothing until a spreadsheet is chosen)
 import { schema } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
-import { CALENDAR_SCOPES } from "../calendar.js";
-import { DRIVE_SCOPES } from "../drive.js";
+import { CALENDAR_SCOPES } from "../integrations/calendar.js";
+import { DRIVE_SCOPES } from "../integrations/drive.js";
 import type { Vault } from "../github.js";
-import { SHEETS_SCOPES } from "../sheets.js";
+import { SHEETS_SCOPES } from "../integrations/sheets.js";
 import type { Tx } from "../tools/types.js";
 
 const { integrationGrants: grants, integrations } = schema;

@@ -2,12 +2,12 @@
 // the task goes on to review and the employee is told, so it can ask again if the work is still needed.
 import { schema, withOrg, withWorker } from "@uswah/db";
 import { and, eq, isNull, lte } from "drizzle-orm";
-import { releaseTask } from "./approvals.js";
-import { notifyApprovers } from "./inbox.js";
-import { emailApprovers, type ApprovalEmail } from "./approval-email.js";
-import type { ApprovalTiming } from "./approval-timing.js";
-import type { Db } from "./organizations.js";
-import type { ToolRegistry } from "./tools/registry.js";
+import { releaseTask } from "../approvals.js";
+import { notifyApprovers } from "../inbox.js";
+import { emailApprovers, type ApprovalEmail } from "../services/approval-email.service.js";
+import type { ApprovalTiming } from "../config/approval-timing.js";
+import type { Db } from "../organizations.js";
+import type { ToolRegistry } from "../tools/registry.js";
 
 const { approvals } = schema;
 

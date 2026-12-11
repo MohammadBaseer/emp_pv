@@ -2,18 +2,18 @@
 // restarts. (docs/08 plans Redis and BullMQ; this stands in until more than runs needs a queue.)
 import { schema, withOrg, withWorker } from "@uswah/db";
 import { and, asc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
-import { emailApprovers, type ApprovalEmail } from "./approval-email.js";
+import { emailApprovers, type ApprovalEmail } from "../services/approval-email.service.js";
 import { sweepApprovals } from "./approval-sweep.js";
-import { notifyApprovers, notifyBudget, notifyRunEnded } from "./inbox.js";
-import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "./approval-timing.js";
-import type { Llm } from "./llm.js";
-import { LlmError } from "./llm.js";
-import type { Db } from "./organizations.js";
-import { selfCheck } from "./self-check.js";
-import { QUESTION_TOOL } from "./tools/question.js";
-import type { ToolRegistry } from "./tools/registry.js";
-import type { AgentTool, Settings } from "./tools/types.js";
-import { runCost } from "./usage.js";
+import { notifyApprovers, notifyBudget, notifyRunEnded } from "../inbox.js";
+import { DEFAULT_APPROVAL_TIMING, type ApprovalTiming } from "../config/approval-timing.js";
+import type { Llm } from "../config/llm.js";
+import { LlmError } from "../config/llm.js";
+import type { Db } from "../organizations.js";
+import { selfCheck } from "../services/self-check.service.js";
+import { QUESTION_TOOL } from "../tools/question.js";
+import type { ToolRegistry } from "../tools/registry.js";
+import type { AgentTool, Settings } from "../tools/types.js";
+import { runCost } from "../usage.js";
 
 const { aiEmployees, approvals, organizations, runJobs, taskComments, taskRuns, tasks, usageRecords } = schema;
 

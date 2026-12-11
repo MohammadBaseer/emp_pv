@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
-import { DEFAULT_GEMINI_MODEL, type Llm } from "./llm.js";
+import { DEFAULT_GEMINI_MODEL, type Llm } from "./config/llm.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 
 const { projects } = schema;

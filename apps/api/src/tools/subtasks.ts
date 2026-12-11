@@ -2,7 +2,7 @@
 import { schema } from "@uswah/db";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { ToolCall } from "../llm.js";
+import type { ToolCall } from "../config/llm.js";
 import type { AgentTool } from "./types.js";
 
 const { aiEmployees, projects, taskComments, tasks } = schema;

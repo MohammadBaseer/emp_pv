@@ -3,7 +3,7 @@ import { schema, withOrg } from "@uswah/db";
 import { and, count, desc, eq, gte, lt, ne, sum } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
-import { recordInOrg } from "./org-log.js";
+import { recordInOrg } from "./models/org-log.model.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { MICRO_PER_CENT, runsToday, startOfMonth } from "./usage.js";
 

@@ -2,10 +2,10 @@
 // request expired. One email per person and run. What was proposed stays in the app.
 import { schema, withOrg } from "@uswah/db";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { expiresAt } from "./approval-timing.js";
-import type { Mailer } from "./mailer.js";
-import type { Db } from "./organizations.js";
-import type { ToolRegistry } from "./tools/registry.js";
+import { expiresAt } from "../config/approval-timing.js";
+import type { Mailer } from "../config/mailer.js";
+import type { Db } from "../organizations.js";
+import type { ToolRegistry } from "../tools/registry.js";
 
 const { aiEmployees, approvals, memberships, projects, tasks, users } = schema;
 

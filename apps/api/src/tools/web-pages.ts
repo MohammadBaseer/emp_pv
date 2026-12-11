@@ -5,7 +5,7 @@
 import { schema, withOrg } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "../organizations.js";
-import { PageError, type PageFetcher } from "../web-page.js";
+import { PageError, type PageFetcher } from "../integrations/web-page.js";
 import type { AgentTool, Refusal } from "./types.js";
 
 const NAME = "web_pages";

@@ -7,9 +7,9 @@ import { Router } from "express";
 import { z } from "zod";
 import type { Vault } from "./github.js";
 import { sendError } from "./http.js";
-import { hubStore } from "./integrations/store.js";
+import { hubStore } from "./models/hub-store.model.js";
 import { parse, requireRole, type Db } from "./organizations.js";
-import { recordInOrg } from "./org-log.js";
+import { recordInOrg } from "./models/org-log.model.js";
 import { ActionError, type Tx } from "./tools/types.js";
 
 const { aiEmployees, projects } = schema;

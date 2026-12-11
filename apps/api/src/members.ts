@@ -4,7 +4,7 @@ import { and, count, eq, isNull, or } from "drizzle-orm";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
-import { recordInOrg } from "./org-log.js";
+import { recordInOrg } from "./models/org-log.model.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 
 const { invitations, memberships, organizations, tasks, users } = schema;

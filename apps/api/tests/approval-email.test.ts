@@ -9,10 +9,10 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
-import { emailApprovers } from "../src/approval-email.js";
-import { createAuth } from "../src/auth.js";
-import type { Llm } from "../src/llm.js";
-import type { Mailer } from "../src/mailer.js";
+import { emailApprovers } from "../src/services/approval-email.service.js";
+import { createAuth } from "../src/config/auth.js";
+import type { Llm } from "../src/config/llm.js";
+import type { Mailer } from "../src/config/mailer.js";
 import { createToolRegistry } from "../src/tools/registry.js";
 import type { AgentTool } from "../src/tools/types.js";
 

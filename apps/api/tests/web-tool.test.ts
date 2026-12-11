@@ -9,10 +9,10 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
-import { createAuth } from "../src/auth.js";
-import type { Llm } from "../src/llm.js";
+import { createAuth } from "../src/config/auth.js";
+import type { Llm } from "../src/config/llm.js";
 import { addressesIn, normalAddress } from "../src/tools/web-pages.js";
-import { PageError } from "../src/web-page.js";
+import { PageError } from "../src/integrations/web-page.js";
 
 describe("web addresses", () => {
   it("are found in a text, without the punctuation around them", () => {

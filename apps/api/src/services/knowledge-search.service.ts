@@ -2,7 +2,7 @@
 // the budget, every document is given whole. Beyond that, the documents are cut into passages and
 // the ones that best match the request are given. Passages are ranked by words (BM25, here) and, when
 // vectors are available, by meaning too (semantic-index.ts); the two rankings are merged.
-import { cosine } from "./embeddings.js";
+import { cosine } from "../config/embeddings.js";
 
 /** About 3,000 tokens: what documents may add to one prompt. */
 export const PROMPT_BUDGET_CHARS = 12_000;

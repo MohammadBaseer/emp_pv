@@ -3,10 +3,10 @@
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
 import type { Vault } from "../github.js";
-import { GoogleError, type Google } from "../google-api.js";
-import { employeeSheet, googleRefreshToken } from "../integrations/google.js";
+import { GoogleError, type Google } from "../integrations/google-api.js";
+import { employeeSheet, googleRefreshToken } from "../models/google-connections.model.js";
 import type { Db } from "../organizations.js";
-import { blockFrom, rangeOf, type Sheets } from "../sheets.js";
+import { blockFrom, rangeOf, type Sheets } from "../integrations/sheets.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 
 const NAME = "propose_sheet_change";

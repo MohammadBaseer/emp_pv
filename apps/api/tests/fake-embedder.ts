@@ -1,6 +1,6 @@
 // A pretend embedding model for tests: each vector counts the words of a few ideas, so that "money back"
 // and "reimbursed" land in the same place without sharing a word.
-import type { Embedder } from "../src/embeddings.js";
+import type { Embedder } from "../src/config/embeddings.js";
 
 const IDEAS = [
   ["refund", "reimburs", "money back", "repay"],

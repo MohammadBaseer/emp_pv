@@ -1,8 +1,8 @@
 // Search by meaning: the embedding client, and how it changes which passages and notes are chosen.
 import { describe, expect, it, vi } from "vitest";
-import { cosine, createGeminiEmbedder } from "../src/embeddings.js";
-import { chooseKnowledge, closest, fuse, passages } from "../src/knowledge-search.js";
-import { chooseNotes } from "../src/memory-search.js";
+import { cosine, createGeminiEmbedder } from "../src/config/embeddings.js";
+import { chooseKnowledge, closest, fuse, passages } from "../src/services/knowledge-search.service.js";
+import { chooseNotes } from "../src/services/memory-search.service.js";
 import { ideaVector } from "./fake-embedder.js";
 
 const filler = (word: string, count: number) => `${word} `.repeat(count).trim();

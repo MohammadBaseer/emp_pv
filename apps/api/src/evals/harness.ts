@@ -11,8 +11,8 @@ import { citext } from "@electric-sql/pglite/contrib/citext";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { createApp } from "../app.js";
-import { createAuth } from "../auth.js";
-import type { Llm } from "../llm.js";
+import { createAuth } from "../config/auth.js";
+import type { Llm } from "../config/llm.js";
 import type { EvalCase, Outcome } from "./cases.js";
 
 export interface Result {

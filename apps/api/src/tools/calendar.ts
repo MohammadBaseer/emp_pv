@@ -2,10 +2,10 @@
 // it may also draft one event, which is created (without inviting anyone) only after an admin or owner approves it.
 import { withOrg } from "@uswah/db";
 import { z } from "zod";
-import type { Calendar, CalendarEvent } from "../calendar.js";
+import type { Calendar, CalendarEvent } from "../integrations/calendar.js";
 import type { Vault } from "../github.js";
-import { GoogleError, type Google } from "../google-api.js";
-import { employeeGoogle, googleRefreshToken } from "../integrations/google.js";
+import { GoogleError, type Google } from "../integrations/google-api.js";
+import { employeeGoogle, googleRefreshToken } from "../models/google-connections.model.js";
 import type { Db } from "../organizations.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 

@@ -1,11 +1,11 @@
 // Outside Uswah: the employee's own Google Drive, read only. It sees the names of the files in one folder an admin chose
 // (and one level of subfolders) and may open them one at a time. Nothing is changed, so nothing is approved.
 import { withOrg } from "@uswah/db";
-import type { Drive, DriveFile } from "../drive.js";
-import { isReadable } from "../drive.js";
+import type { Drive, DriveFile } from "../integrations/drive.js";
+import { isReadable } from "../integrations/drive.js";
 import type { Vault } from "../github.js";
-import { GoogleError, type Google } from "../google-api.js";
-import { employeeGoogle, googleRefreshToken } from "../integrations/google.js";
+import { GoogleError, type Google } from "../integrations/google-api.js";
+import { employeeGoogle, googleRefreshToken } from "../models/google-connections.model.js";
 import type { Db } from "../organizations.js";
 import type { AgentTool, Refusal } from "./types.js";
 

@@ -1,6 +1,6 @@
 import { fromNodeHeaders } from "better-auth/node";
 import type { Request, RequestHandler, Response } from "express";
-import type { Auth } from "./auth.js";
+import type { Auth } from "./config/auth.js";
 
 export function sendError(res: Response, status: number, code: string, message: string, details?: unknown) {
   res.status(status).json({ error: { code, message, details, requestId: res.locals.requestId } });

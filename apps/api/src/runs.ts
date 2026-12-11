@@ -6,16 +6,16 @@ import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
-import type { Llm } from "./llm.js";
+import type { Llm } from "./config/llm.js";
 import { parse, requireRole, type Db } from "./organizations.js";
-import type { Embedder } from "./embeddings.js";
-import { chooseKnowledge, describeKnowledge, PROMPT_BUDGET_CHARS } from "./knowledge-search.js";
-import { describeBrief } from "./brief.js";
-import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "./memory-search.js";
-import { createSearch } from "./semantic-index.js";
+import type { Embedder } from "./config/embeddings.js";
+import { chooseKnowledge, describeKnowledge, PROMPT_BUDGET_CHARS } from "./services/knowledge-search.service.js";
+import { describeBrief } from "./services/brief.service.js";
+import { chooseNotes, describeNotes, NOTES_BUDGET_CHARS } from "./services/memory-search.service.js";
+import { createSearch } from "./services/semantic-index.service.js";
 import type { ToolRegistry } from "./tools/registry.js";
 import { MICRO_PER_CENT, runsToday, spentThisMonth } from "./usage.js";
-import type { Worker } from "./worker.js";
+import type { Worker } from "./jobs/worker.js";
 
 const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJobs, taskComments, taskRuns, tasks, usageRecords, memories, knowledgeDocuments, feedbackItems } = schema;
 

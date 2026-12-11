@@ -2,7 +2,7 @@
 // time may have been planted in something the employee read, so the person approving is told.
 import { schema } from "@uswah/db";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import type { Approval, Tx } from "./tools/types.js";
+import type { Approval, Tx } from "../tools/types.js";
 
 const { approvals, memberships, users } = schema;
 

@@ -7,7 +7,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
 import type { AppProvider } from "./github-setup.js";
-import { hubStore } from "./integrations/store.js";
+import { hubStore } from "./models/hub-store.model.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import { ActionError, type Tx } from "./tools/types.js";
 

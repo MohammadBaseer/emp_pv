@@ -5,7 +5,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import { sendError } from "./http.js";
-import { recordInOrg } from "./org-log.js";
+import { recordInOrg } from "./models/org-log.model.js";
 
 export type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 

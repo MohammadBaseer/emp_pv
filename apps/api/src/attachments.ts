@@ -5,7 +5,7 @@ import { schema, withOrg } from "@uswah/db";
 import { and, asc, count, eq, isNotNull, sum } from "drizzle-orm";
 import express, { Router, type Response } from "express";
 import { z } from "zod";
-import { docxText, pdfText } from "./document-text.js";
+import { docxText, pdfText } from "./utils/document-text.js";
 import { sendError } from "./http.js";
 import { parse, requireRole, type Db } from "./organizations.js";
 import type { Tx } from "./tools/types.js";

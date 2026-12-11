@@ -1,8 +1,8 @@
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { createDrive } from "../src/drive.js";
-import { DOCX_MIME, docxText, pdfText, PDF_MIME } from "../src/document-text.js";
-import { GoogleError, type Google } from "../src/google-api.js";
+import { createDrive } from "../src/integrations/drive.js";
+import { DOCX_MIME, docxText, pdfText, PDF_MIME } from "../src/utils/document-text.js";
+import { GoogleError, type Google } from "../src/integrations/google-api.js";
 
 /** A zip file with these entries (name, text, whether to deflate). */
 function zip(entries: [string, string, boolean?][]): Buffer {

@@ -11,8 +11,8 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
-import { createAuth } from "../src/auth.js";
-import { fetchPage, isPublicAddress, PageError, textOfHtml, type PageFetcher } from "../src/web-page.js";
+import { createAuth } from "../src/config/auth.js";
+import { fetchPage, isPublicAddress, PageError, textOfHtml, type PageFetcher } from "../src/integrations/web-page.js";
 
 describe("address guard", () => {
   it("lets only public addresses through", () => {

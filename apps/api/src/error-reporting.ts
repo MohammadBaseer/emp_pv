@@ -3,7 +3,7 @@ import { schema } from "@uswah/db";
 import { eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
-import { parseDsn, sealedForSentry, type ErrorReporter } from "./error-reporter.js";
+import { parseDsn, sealedForSentry, type ErrorReporter } from "./services/error-reporter.service.js";
 import type { Vault } from "./github.js";
 import { sendError } from "./http.js";
 import { parse, type Db } from "./organizations.js";

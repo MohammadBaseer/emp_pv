@@ -5,10 +5,10 @@ import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, l
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
-import type { Auth } from "./auth.js";
+import type { Auth } from "./config/auth.js";
 import { sendError } from "./http.js";
-import type { Mailer } from "./mailer.js";
-import { recordInOrg } from "./org-log.js";
+import type { Mailer } from "./config/mailer.js";
+import { recordInOrg } from "./models/org-log.model.js";
 import { record, type Platform } from "./platform.js";
 import { like, paging } from "./platform-dashboard.js";
 import { isDuplicate, parse, requireRole, type Db } from "./organizations.js";

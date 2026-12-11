@@ -7,7 +7,7 @@ import { z } from "zod";
 import { cases } from "./evals/cases.js";
 import type { EvalRunner, Result } from "./evals/harness.js";
 import { sendError } from "./http.js";
-import type { Llm } from "./llm.js";
+import type { Llm } from "./config/llm.js";
 import { parse, type Db } from "./organizations.js";
 import { record, type Platform, type PlatformRole } from "./platform.js";
 

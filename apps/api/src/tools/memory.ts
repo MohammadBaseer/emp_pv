@@ -3,7 +3,7 @@
 import { schema } from "@uswah/db";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import type { ToolCall } from "../llm.js";
+import type { ToolCall } from "../config/llm.js";
 import { MAX_MEMORIES } from "../memories.js";
 import type { AgentTool } from "./types.js";
 
