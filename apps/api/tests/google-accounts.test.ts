@@ -61,6 +61,7 @@ const fakeGoogle: typeof fetch = async (input, init) => {
   if (url.pathname === "/revoke") return answer({});
   if (header !== `Bearer ${google.accessCal}` && header !== `Bearer ${google.accessDrive}`) return answer({ error: { status: "UNAUTHENTICATED" } }, 401);
   if (url.host === "openidconnect.googleapis.com") return answer({ email: header.endsWith(google.accessDrive) ? "mira.drive@acme.test" : "mira@acme.test" });
+  if (url.pathname === "/calendar/v3/calendars/primary/events/e1" && init?.method === "PATCH") return answer({ id: "e1" });
   if (url.pathname === "/calendar/v3/calendars/primary/events") {
     if (init?.method === "POST") {
       if (google.fail) return answer({ error: { status: "INVALID_ARGUMENT" } }, 400);
@@ -237,6 +238,18 @@ describe("Google Calendar and Drive for employees", () => {
     expect(created.at(-1)!.url).toContain("sendUpdates=none");
     expect(JSON.parse(created.at(-1)!.body)).toMatchObject({ summary: "Budget talk (edited)", location: "Room 5", start: { dateTime: "2026-12-09T15:30:00+01:00" } });
     expect((await decide({ decision: "approve" })).status).toBe(409);
+
+    // The approved event is on the team calendar too, with the employee who made it and the task, and an admin can change it (the change goes to Google).
+    const onCalendar = (await alice.get(`${org}/projects/${project}/calendar?from=2026-12-01&to=2026-12-31`)).body.events as { id: string; title: string; synced: boolean; createdBy: { type: string; id: string } | null; task: { id: string } | null }[];
+    const made = onCalendar.find((e) => e.title === "Budget talk (edited)")!;
+    expect(made).toMatchObject({ synced: true, createdBy: { type: "employee", id: employee.id }, kind: "meeting", location: "Room 5" });
+    expect(made.task?.id).toBeTruthy();
+    expect((await carol.put(`${org}/calendar-events/${made.id}`).send({ title: "x", day: "2026-12-09" })).status).toBe(403);
+    expect((await eve.get(`${other}/projects/${project}/calendar?from=2026-12-01&to=2026-12-31`)).status).toBe(404);
+    expect((await alice.put(`${org}/calendar-events/${made.id}`).send({ title: "Budget talk moved", day: "2026-12-09", start: "2026-12-09T16:00:00+01:00", end: "2026-12-09T17:00:00+01:00", description: "", location: "Room 5" })).body).toMatchObject({ synced: true, title: "Budget talk moved" });
+    const patched = google.calls.filter((c) => c.method === "PATCH");
+    expect(patched.at(-1)!.url).toContain("/events/e1");
+    expect(JSON.parse(patched.at(-1)!.body)).toMatchObject({ summary: "Budget talk moved", start: { dateTime: "2026-12-09T15:00:00.000Z" } });
 
     // A revoked connection is noticed by the check, and the employee then gets no calendar.
     google.revoked = true;

@@ -1,0 +1,3 @@
+ALTER TABLE "calendar_events" ADD COLUMN "created_by_employee_id" uuid;--> statement-breakpoint
+ALTER TABLE "calendar_events" ADD COLUMN "task_id" uuid;--> statement-breakpoint
+ALTER TABLE "calendar_events" ADD CONSTRAINT "calendar_events_created_by_employee_id_ai_employees_id_fk" FOREIGN KEY ("created_by_employee_id") REFERENCES "public"."ai_employees"("id") ON DELETE set null ON UPDATE no action;

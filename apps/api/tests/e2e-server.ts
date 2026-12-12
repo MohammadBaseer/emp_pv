@@ -230,7 +230,9 @@ const app = createApp({
       return { text: "", toolCalls: [{ name: "propose_email", args: { to: "sam@client.test", subject: "Your refund", body: "It is on its way." } }], inputTokens: 1, outputTokens: 1 };
     }
     if (prompt.startsWith("Task: Book a meeting")) {
-      return { text: "", toolCalls: [{ name: "propose_calendar_event", args: { title: "Budget talk", start: "2026-12-09T15:00:00+01:00", end: "2026-12-09T16:00:00+01:00", description: "Prepare the numbers", location: "Room 4" } }], inputTokens: 1, outputTokens: 1 };
+      // Tomorrow, so that the event is on the team calendar page whenever the test runs.
+      const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      return { text: "", toolCalls: [{ name: "propose_calendar_event", args: { title: "Budget talk", start: `${tomorrow}T15:00:00+01:00`, end: `${tomorrow}T16:00:00+01:00`, description: "Prepare the numbers", location: "Room 4" } }], inputTokens: 1, outputTokens: 1 };
     }
     if (prompt.startsWith("Task: Add the new stock")) {
       return { text: "", toolCalls: [{ name: "propose_sheet_change", args: { action: "append", tab: "Items", rows: [["Paper", "9"]] } }], inputTokens: 1, outputTokens: 1 };

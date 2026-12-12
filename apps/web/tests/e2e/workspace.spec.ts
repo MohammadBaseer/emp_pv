@@ -802,6 +802,17 @@ test("a real workspace is created and its employees are saved in the database", 
   await event.getByRole("button", { name: "Approve edited" }).click();
   await expect(event).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open in Calendar" })).toBeVisible();
+  // The approved event is on the team calendar too: it shows its time under the title, says which AI employee made it and for which task, and can be opened.
+  await page.goto(`${base}/calendar`);
+  const budget = page.getByRole("button", { name: /Budget talk/ });
+  await expect(budget).toContainText("–");
+  await expect(budget.getByLabel("Added by Robin")).toBeVisible();
+  await budget.click();
+  const budgetWindow = page.getByRole("dialog", { name: "Edit event" });
+  await expect(budgetWindow.getByTestId("event-added-by")).toContainText("Robin");
+  await expect(budgetWindow.getByTestId("event-added-by")).toContainText("Book a meeting");
+  await expect(budgetWindow.getByLabel("Place")).toHaveValue("Room 5");
+  await budgetWindow.getByRole("button", { name: "Cancel" }).click();
   // A drafted spreadsheet change is shown as cells, can be edited, and is written only after approval.
   await page.goto(`${base}/kanban`);
   await page.getByRole("button", { name: "New task" }).click();
