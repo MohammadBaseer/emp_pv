@@ -78,6 +78,8 @@ import type { Mailer } from "./config/mailer.js";
 import { inboxRoutes } from "./routes/inbox.routes.js";
 import { questionTool } from "./tools/question.js";
 import { createRecurringSweep } from "./jobs/recurring-tasks.js";
+import { createReportSweep } from "./jobs/reports.js";
+import { reportsRoutes } from "./routes/reports.routes.js";
 import { recurringRoutes } from "./routes/recurring.routes.js";
 import { createRateLimits, type RateLimitOptions } from "./middleware/rate-limit.js";
 import { createPlatform } from "./services/platform.service.js";
@@ -159,6 +161,11 @@ export interface AppOptions {
 export const SIGNUP_MODES = ["invite_only", "open"] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
 
+/** The worker calls one function now and then: run these one after the other, and let one that fails not stop the others. */
+const scheduled = (...jobs: ((now: Date) => Promise<void>)[]) => async (now: Date) => {
+  for (const job of jobs) await job(now).catch((error: unknown) => console.error("A scheduled job failed", error instanceof Error ? error.name : "error"));
+};
+
 export function createApp({
   auth, db, rateLimits, trustProxy, llm, selfCheck, evalRunner, dailyRunLimit = DEFAULT_DAILY_RUN_LIMIT, retryDelaysMs, embedder, approvalTiming = DEFAULT_APPROVAL_TIMING, secret, githubApp, githubFetch, slackFetch, linearFetch, gitlabFetch, metaFetch, sentryFetch, notionFetch, oauthApps, googleFetch, onGoogleAppChanged, allowedOrigins = [], signupMode = "invite_only", platformAdminEmails = [], webOrigin = "http://localhost:3000", mailer, pageFetcher = fetchPage,
 }: AppOptions = {}) {
@@ -209,6 +216,7 @@ export function createApp({
     api.use(attachmentRoutes(db));
     api.use(taskRoutes(db));
     api.use(recurringRoutes(db));
+    api.use(reportsRoutes(db));
     const github = createGitHub(githubFetch);
     const vault = secret ? createVault(secret) : undefined;
     const provider = appProvider(db, vault, github, githubFetch, secret ? githubApp : undefined);
@@ -230,7 +238,7 @@ export function createApp({
     const tools = createToolRegistry([subtasksTool, memoryTool, githubIssueTool({ db, github, appProvider: provider }), githubCodeTool({ db, github, appProvider: provider }), webPagesTool({ db, readPage: pageFetcher }), slackTool({ db, slack, vault }), linearTool({ db, linear, vault }), gitlabTool({ db, gitlab, vault }), facebookTool({ db, meta, vault }), instagramTool({ db, meta, vault }), notionTool({ db, notion, vault }), gmailTool({ db, gmail, vault }), calendarTool({ db, google, calendar, vault }), driveTool({ db, google, drive, vault }), sheetsTool({ db, google, sheets, vault }), questionTool]);
     // The server calls start() on this; without that it only works when woken by a new run.
     const startRun = llm && createRunStarter({ registry: tools, llm, dailyRunLimit, embedder });
-    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { selfCheck, retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin }, schedule: createRecurringSweep(db, startRun, () => app.locals.worker?.wake()), onError: (error) => app.locals.reporter?.report(error, { where: "worker" }) });
+    const worker: Worker | undefined = llm && createWorker(db, llm, tools, { selfCheck, retryDelaysMs, approvalTiming, email: mailer && { send: mailer, webOrigin }, schedule: scheduled(createRecurringSweep(db, startRun, () => app.locals.worker?.wake()), createReportSweep(db)), onError: (error) => app.locals.reporter?.report(error, { where: "worker" }) });
     app.locals.worker = worker;
     api.use(runRoutes(db, tools, llm, dailyRunLimit, worker, embedder));
     api.use(chatRoutes(db, llm, dailyRunLimit, embedder));

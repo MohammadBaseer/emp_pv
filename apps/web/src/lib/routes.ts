@@ -8,6 +8,7 @@ export const routes = {
   team: (p: string) => `/p/${p}/team`,
   kanban: (p: string) => `/p/${p}/kanban`,
   feedback: (p: string) => `/p/${p}/feedback`,
+  reports: (p: string) => `/p/${p}/reports`,
   calendar: (p: string) => `/p/${p}/calendar`,
   jobDescriptions: (p: string) => `/p/${p}/job-descriptions`,
   jobDescription: (p: string, id: string) => `/p/${p}/job-descriptions/${id}`,

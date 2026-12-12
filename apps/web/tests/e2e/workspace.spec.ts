@@ -889,6 +889,23 @@ test("a real workspace is created and its employees are saved in the database", 
   await expect(page.getByTitle("In Google Calendar: Planning day")).toHaveCount(0);
   await page.getByRole("button", { name: "All", exact: true }).click();
 
+  // Reports: today's report is counted from the tasks made so far, and can be read, listed and copied.
+  await page.goto(`${base}/reports`);
+  await expect(page.getByText("No daily report yet")).toBeVisible();
+  await page.getByRole("button", { name: "Make today's report" }).click();
+  const dailyReport = page.getByTestId("report");
+  await expect(dailyReport).toContainText("Daily report");
+  await expect(dailyReport).toContainText("The period is not over");
+  await expect(dailyReport).toContainText(/\d+ tasks? finished · \d+ tasks? added/);
+  await expect(dailyReport.getByText("Where all tasks are now")).toBeVisible();
+  await page.getByRole("tab", { name: "Weekly" }).click();
+  await page.getByRole("button", { name: "Make this week's report" }).click();
+  await expect(page.getByTestId("report")).toContainText("Weekly report");
+  await page.reload();
+  // After a reload the saved daily report is still there.
+  await expect(page.getByTestId("report")).toContainText("Daily report");
+  await expect(page.getByRole("button", { name: /So far/ })).toHaveCount(1);
+
   // A sprint is made; a task gets labels, the sprint and a file, and the board filters by them.
   await page.goto(`${base}/kanban`);
   await page.getByRole("button", { name: "Sprints", exact: true }).click();
