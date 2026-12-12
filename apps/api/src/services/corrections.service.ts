@@ -10,7 +10,7 @@ import { countPendingSuggestions, findDecidedApproval, insertSuggestion } from "
 const SKIP = new Set(["propose_memory", "ask_question"]);
 const MAX_PENDING = 20;
 const MAX_NOTE = 300;
-const clip = (value: unknown, max: number) => (typeof value === "string" ? value : JSON.stringify(value) ?? "").slice(0, max);
+const clip = (value: unknown, max: number) => (typeof value === "string" ? value : JSON.stringify(value) ?? "").replace(/<<<|>>>/g, "").slice(0, max);
 
 const SYSTEM = [
   "You help an AI employee learn from its team. You are shown something the employee drafted, and either the version a person approved after editing it, or the reason the person rejected it.",
