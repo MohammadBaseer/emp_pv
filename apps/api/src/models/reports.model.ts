@@ -1,6 +1,6 @@
 // Database queries for reports. Each runs inside the caller's tenant transaction, and filters by organization as well.
 import { schema } from "@uswah/db";
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, ne, notInArray, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, lt, ne, notInArray, sql, sum } from "drizzle-orm";
 import { type Tx } from "../tools/types.js";
 
 const { reports, projects, tasks, taskRuns, usageRecords, approvals, aiEmployees, calendarEvents } = schema;
@@ -10,9 +10,20 @@ export function findProject(tx: Tx, orgId: string, projectId: string) {
     .where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
 }
 
-/** The projects that may need a report, in any organization (the worker may read projects, nothing else of them). */
-export function selectLiveProjects(tx: Tx) {
-  return tx.select({ id: projects.id, organizationId: projects.organizationId }).from(projects).where(sql`${projects.archivedAt} is null`).limit(2_000);
+/** The projects that may need a report, in any organization (the worker may read projects, nothing else of them). One page at a time, after `afterId`. */
+export function selectLiveProjects(tx: Tx, afterId: string | undefined, limit: number) {
+  return tx.select({ id: projects.id, organizationId: projects.organizationId }).from(projects)
+    .where(and(sql`${projects.archivedAt} is null`, afterId ? gt(projects.id, afterId) : undefined)).orderBy(asc(projects.id)).limit(limit);
+}
+
+/** One cheap look: did anything happen in the period? (An idle project is not counted in full again and again.) */
+export async function hadAnything(tx: Tx, orgId: string, projectId: string, from: Date, to: Date) {
+  const [row] = await tx.select({ active: sql<boolean>`(
+    exists (select 1 from tasks where organization_id = ${orgId} and project_id = ${projectId} and ((created_at >= ${from} and created_at < ${to}) or (completed_at >= ${from} and completed_at < ${to})))
+    or exists (select 1 from task_runs r join tasks t on t.id = r.task_id and t.organization_id = ${orgId} where r.organization_id = ${orgId} and t.project_id = ${projectId} and r.started_at >= ${from} and r.started_at < ${to})
+    or exists (select 1 from approvals where organization_id = ${orgId} and project_id = ${projectId} and ((created_at >= ${from} and created_at < ${to}) or (decided_at >= ${from} and decided_at < ${to})))
+  )` }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
+  return row?.active === true;
 }
 
 export function listReports(tx: Tx, orgId: string, projectId: string, kind: string | undefined, limit: number) {

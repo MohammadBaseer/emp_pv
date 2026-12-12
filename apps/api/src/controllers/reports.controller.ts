@@ -6,7 +6,7 @@ import { sendError } from "../utils/http.js";
 import { parse } from "../utils/validate.js";
 import { type Db } from "../utils/db.js";
 import { buildReport, isOver, periodFor, REPORT_KINDS } from "../services/reports.service.js";
-import { findProject, findReport, listReports, saveReport } from "../models/reports.model.js";
+import { findFinalReport, findProject, findReport, listReports, saveReport } from "../models/reports.model.js";
 
 const listQuery = z.strictObject({ kind: z.enum(REPORT_KINDS).optional(), limit: z.coerce.number().int().min(1).max(100).default(30) });
 // `day`: any day of the period (today when left out). A period that is not over yet gives a report of what happened so far.
@@ -46,7 +46,12 @@ export function reportsController(db: Db, now: () => Date = () => new Date()) {
     const period = periodFor(body.kind, body.day ?? today);
     const made = await withOrg(db, orgId, async (tx) => {
       const [project] = await findProject(tx, orgId, projectId);
-      if (!project) return null;
+      if (!project || project.archivedAt) return null;
+      // A period that is over and already has its final report is not counted again (the report cannot change any more).
+      if (isOver(period, at)) {
+        const [existing] = await findFinalReport(tx, orgId, projectId, period.kind, period.start);
+        if (existing) return existing;
+      }
       const data = await buildReport(tx, orgId, projectId, project.key, period, at);
       const [saved] = await saveReport(tx, orgId, { projectId, kind: period.kind, periodStart: period.start, periodEnd: period.end, final: isOver(period, at), data: data as unknown as Record<string, unknown>, userId: res.locals.user.id });
       return saved;
