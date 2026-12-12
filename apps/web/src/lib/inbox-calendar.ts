@@ -41,6 +41,10 @@ export type EventKind = (typeof EVENT_KINDS)[number];
 export interface TeamEvent {
   id: string; title: string; day: string; kind: EventKind;
   startsAt: string | null; endsAt: string | null; description: string | null; location: string | null; synced?: boolean;
+  /** Who made it: an AI employee (a person approved it) or a person. */
+  createdBy?: { type: "employee"; id: string; name: string | null } | { type: "person"; name: string } | null;
+  /** The task an AI employee was working on when it made the event. */
+  task?: { id: string; title: string | null } | null;
 }
 /** What a person fills in for an event. `start` and `end` are ISO date-times, both or neither. */
 export interface EventInput {

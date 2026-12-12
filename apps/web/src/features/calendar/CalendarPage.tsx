@@ -4,7 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  LuBell, LuCalendarDays, LuCheck, LuChevronDown, LuChevronLeft, LuChevronRight, LuFlag, LuLock, LuPhone, LuPlus, LuRefreshCw, LuRepeat,
+  LuBell, LuBot, LuCalendarDays, LuCheck, LuChevronDown, LuChevronLeft, LuChevronRight, LuFlag, LuLock, LuPhone, LuPlus, LuRefreshCw, LuRepeat,
   LuSearch, LuSquareCheck, LuUsers,
 } from "react-icons/lu";
 import { Avatar, PageHeader, toast, useMounted } from "@/components/ui";
@@ -37,9 +37,12 @@ function Chip({ item, compact, onOpen }: { item: Item; compact?: boolean; onOpen
   const label = (
     <>
       <span className="tc-icon">{item.isPrivate ? <LuLock aria-hidden /> : item.source === "recurring" ? <LuRepeat aria-hidden /> : KIND_ICON[item.kind]}</span>
-      <span className="tc-chip-text">{item.title}</span>
-      {item.start && !compact && <span className="tc-chip-time">{clock(item.start)}</span>}
-      {!item.start && !compact && item.source === "team" && <span className="tc-chip-time">All day</span>}
+      <span className="tc-chip-body">
+        <span className="tc-chip-text">{item.title}</span>
+        {/* When it is, below the title in smaller text. */}
+        {!compact && (item.start || item.source === "team") && <span className="tc-chip-sub">{item.start ? `${clock(item.start)}${item.end ? ` – ${clock(item.end)}` : ""}` : "All day"}</span>}
+      </span>
+      {item.createdBy?.type === "employee" && <LuBot className="tc-ai" aria-label={`Added by ${item.createdBy.name ?? "an AI employee"}`} />}
       {item.synced && <span className="cal-google-badge" title="Also in Google Calendar" aria-label="Also in Google Calendar">G</span>}
     </>
   );
@@ -166,7 +169,7 @@ export function CalendarPage({ projectId }: { projectId: string }) {
   const all = useMemo<Item[]>(() => {
     const out: Item[] = [];
     for (const e of data?.events ?? []) {
-      out.push({ key: `t-${e.id}`, source: "team", title: e.title, day: e.day, kind: e.kind, start: e.startsAt ? new Date(e.startsAt) : null, end: e.endsAt ? new Date(e.endsAt) : null, location: e.location, description: e.description, eventId: e.id, synced: e.synced });
+      out.push({ key: `t-${e.id}`, source: "team", title: e.title, day: e.day, kind: e.kind, start: e.startsAt ? new Date(e.startsAt) : null, end: e.endsAt ? new Date(e.endsAt) : null, location: e.location, description: e.description, eventId: e.id, synced: e.synced, createdBy: e.createdBy, task: e.task });
     }
     for (const g of inGoogle?.events ?? []) {
       const timed = g.start && g.end;
@@ -190,7 +193,7 @@ export function CalendarPage({ projectId }: { projectId: string }) {
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return all.filter((i) => (filter === "all" || i.kind === filter) && (!q || `${i.title} ${i.location ?? ""}`.toLowerCase().includes(q))).sort(byTime);
+    return all.filter((i) => (filter === "all" || i.kind === filter) && (!q || `${i.title} ${i.location ?? ""} ${i.createdBy?.name ?? ""}`.toLowerCase().includes(q))).sort(byTime);
   }, [all, filter, search]);
   const onDay = (d: Date) => shown.filter((i) => i.day === isoDay(d));
 
@@ -413,7 +416,7 @@ export function CalendarPage({ projectId }: { projectId: string }) {
       </div>
 
       {modal && (
-        <EventModal event={modal.event} day={modal.day} kind={modal.kind} google={google} onSave={save}
+        <EventModal event={modal.event} projectId={projectId} day={modal.day} kind={modal.kind} google={google} onSave={save}
           onDelete={modal.event?.eventId ? () => removeEvent(modal.event!.eventId!) : undefined} onClose={() => setModal(null)} />
       )}
     </div>

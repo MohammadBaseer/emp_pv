@@ -1,5 +1,5 @@
 // What the team calendar shows: every source (team events, Google, due tasks, recurring work) as one kind of item, and the date helpers.
-import type { EventKind } from "@/lib/inbox-calendar";
+import type { EventKind, TeamEvent } from "@/lib/inbox-calendar";
 
 export type Source = "team" | "google" | "task" | "recurring" | "sprint";
 
@@ -18,6 +18,8 @@ export interface Item {
   /** The id of a team event, when it can be opened and changed. */
   eventId?: string;
   synced?: boolean;
+  createdBy?: TeamEvent["createdBy"];
+  task?: TeamEvent["task"];
   isPrivate?: boolean;
   href?: string;
 }

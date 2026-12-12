@@ -95,7 +95,13 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
         scheduled.push({ ruleId: rule.id, title: rule.title, at: at.toISOString(), assigneeEmployeeId: rule.assigneeEmployeeId });
       }
     }
-    res.json({ events: found.events.map(({ googleEventId, ...event }) => ({ ...event, synced: !!googleEventId })), google: { connected: found.googleConnected, canUse: mayUseGoogle(res.locals.role), canSee: mayUseGoogle(res.locals.role) }, scheduled: scheduled.sort((a, b) => a.at.localeCompare(b.at)) });
+    res.json({ events: found.events.map(({ googleEventId, employeeId, employeeName, personName, linkedTaskId, linkedTaskTitle, ...event }) => ({
+      ...event,
+      synced: !!googleEventId,
+      // Who made it: an AI employee (after a person approved) or a person, and the task the employee was working on.
+      createdBy: employeeId ? { type: "employee" as const, id: employeeId, name: employeeName } : personName ? { type: "person" as const, name: personName } : null,
+      task: linkedTaskId ? { id: linkedTaskId, title: linkedTaskTitle } : null,
+    })), google: { connected: found.googleConnected, canUse: mayUseGoogle(res.locals.role), canSee: mayUseGoogle(res.locals.role) }, scheduled: scheduled.sort((a, b) => a.at.localeCompare(b.at)) });
   };
 
   // Read only: what is in the project's Google Calendar for the days on screen. Nothing is copied here. A failure of Google must not

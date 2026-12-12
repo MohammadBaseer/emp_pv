@@ -3,7 +3,7 @@ import { schema } from "@uswah/db";
 import { and, asc, count, eq, gte, isNotNull, isNull, lte } from "drizzle-orm";
 import { type Tx } from "../tools/types.js";
 
-const { calendarEvents: events, projects, recurringTasks } = schema;
+const { calendarEvents: events, projects, recurringTasks, aiEmployees, users, tasks } = schema;
 
 export function findProject(tx: Tx, orgId: string, projectId: string) {
   return tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
@@ -23,8 +23,18 @@ export interface EventValues {
   location: string | null;
 }
 
+/** An event made by an AI employee, after a person approved it: who made it, and for which task. */
+export function insertEmployeeEvent(tx: Tx, orgId: string, input: { projectId: string; taskId: string; employeeId: string; googleEventId: string; values: EventValues }) {
+  const { values, employeeId, ...rest } = input;
+  return tx.insert(events).values({ ...values, ...rest, createdByEmployeeId: employeeId, organizationId: orgId }).returning({ id: events.id });
+}
+
+/** The events of the days on screen, with who made each one and the task it came from (when that still exists). */
 export function selectEvents(tx: Tx, orgId: string, projectId: string, from: string, to: string) {
-  return tx.select(shown).from(events)
+  return tx.select({ ...shown, employeeId: aiEmployees.id, employeeName: aiEmployees.name, personName: users.name, linkedTaskId: tasks.id, linkedTaskTitle: tasks.title }).from(events)
+    .leftJoin(aiEmployees, and(eq(aiEmployees.id, events.createdByEmployeeId), eq(aiEmployees.organizationId, orgId)))
+    .leftJoin(users, eq(users.id, events.createdByUserId))
+    .leftJoin(tasks, and(eq(tasks.id, events.taskId), eq(tasks.organizationId, orgId)))
     .where(and(eq(events.projectId, projectId), eq(events.organizationId, orgId), gte(events.day, from), lte(events.day, to)))
     .orderBy(asc(events.day), asc(events.createdAt));
 }

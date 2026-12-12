@@ -6,6 +6,7 @@ import type { Calendar, CalendarEvent } from "../integrations/calendar.js";
 import type { Vault } from "../utils/vault.js";
 import { GoogleError, type Google } from "../integrations/google-api.js";
 import { employeeGoogle, googleRefreshToken } from "../models/google-connections.model.js";
+import { insertEmployeeEvent } from "../models/team-calendar.model.js";
 import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 
@@ -107,11 +108,22 @@ export function calendarTool({ db, google, calendar, vault }: { db: Db; google: 
         service: "google",
         unsureHint: `Check the calendar of ${linked.email} before asking again: the event may have been created.`,
         async run() {
+          let made: { link: string; id: string };
           try {
-            return await calendar.create(await google.accessToken(refresh), event);
+            made = await calendar.create(await google.accessToken(refresh), event);
           } catch (error) {
             throw error instanceof GoogleError ? new ActionError(error.message, error.unsure) : error;
           }
+          // The event is made. Keep it on the team calendar too, with who made it, so that it can be seen and changed there. If this fails
+          // the event still exists in Google, and shows there as an event of Google Calendar.
+          await withOrg(db, approval.organizationId, (inner) => insertEmployeeEvent(inner, approval.organizationId, {
+            projectId: approval.projectId, taskId: approval.taskId, employeeId: approval.employeeId, googleEventId: made!.id,
+            values: {
+              title: event.title, day: event.start.slice(0, 10), kind: "meeting", startsAt: new Date(event.start), endsAt: new Date(event.end),
+              description: event.description || null, location: event.location || null,
+            },
+          })).catch(() => undefined);
+          return made.link;
         },
       };
     },

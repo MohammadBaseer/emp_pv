@@ -554,6 +554,13 @@
       "when": 1797028511053,
       "tag": "0078_calendar_event_details",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797038072241,
+      "tag": "0079_calendar_event_people",
+      "breakpoints": true
     }
   ]
 }

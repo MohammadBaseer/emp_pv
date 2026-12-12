@@ -760,6 +760,10 @@ export const calendarEvents = pgTable(
     /** What it is, for the colour and the filter: meeting, event, call, task, deadline or reminder. */
     kind: text("kind").notNull().default("event"),
     createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    /** An AI employee made it (its own Google Calendar, after a person approved). Changes to the event in Google use that employee's connection. */
+    createdByEmployeeId: uuid("created_by_employee_id").references(() => aiEmployees.id, { onDelete: "set null" }),
+    /** The task the employee was working on when it was made. No foreign key: a deleted task only means the link is gone. */
+    taskId: uuid("task_id"),
     createdAt: createdAt(),
   },
   (t) => [

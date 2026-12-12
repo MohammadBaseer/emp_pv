@@ -80,7 +80,7 @@ export function createCalendar(google: Google) {
       }));
       return { items, more: !!answer.nextPageToken };
     },
-    /** Creates one event on the primary calendar, without inviting anyone, and returns a link to it. */
+    /** Creates one event on the primary calendar, without inviting anyone, and returns a link to it and its id. */
     async create(accessToken: string, event: CalendarEvent) {
       const made = await google.call<{ htmlLink?: string; id: string }>(`${base}?sendUpdates=none`, google.authed(accessToken, {
         method: "POST",
@@ -90,7 +90,7 @@ export function createCalendar(google: Google) {
           start: { dateTime: event.start }, end: { dateTime: event.end },
         }),
       }));
-      return made.htmlLink ?? "https://calendar.google.com/calendar";
+      return { link: made.htmlLink ?? "https://calendar.google.com/calendar", id: made.id };
     },
     /**
      * Creates an event of the team calendar on the primary calendar, without inviting anyone: an all-day event (a plain day) or,

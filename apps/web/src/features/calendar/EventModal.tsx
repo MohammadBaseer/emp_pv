@@ -1,14 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { LuBot } from "react-icons/lu";
+import { routes } from "@/lib/routes";
 import { Modal } from "@/components/ui";
 import type { EventInput, EventKind } from "@/lib/inbox-calendar";
 import { KINDS, hhmm, type Item } from "./model";
 
 /** Creates an event, or shows and changes one that is already there. */
-export function EventModal({ event, day, kind, google, onSave, onDelete, onClose }: {
+export function EventModal({ event, projectId, day, kind, google, onSave, onDelete, onClose }: {
   /** The event being changed; none when a new one is made. */
   event?: Item;
+  projectId: string;
   day: string;
   kind: EventKind;
   /** Google Calendar is connected and the person may use it; `on` is for an event that is in Google already. */
@@ -97,6 +101,14 @@ export function EventModal({ event, day, kind, google, onSave, onDelete, onClose
           <label htmlFor="ev-notes">Notes</label>
           <textarea id="ev-notes" className="textarea" rows={3} maxLength={2000} disabled={locked} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
+        {event?.createdBy && (
+          <p className="small muted tc-by" data-testid="event-added-by">
+            {event.createdBy.type === "employee" ? <span className="badge primary"><LuBot aria-hidden /> AI employee</span> : null}{" "}
+            Added by <strong>{event.createdBy.name ?? "an AI employee that is no longer here"}</strong>
+            {event.createdBy.type === "employee" && " and approved by a person"}
+            {event.task?.title && <> while working on <Link href={`${routes.kanban(projectId)}?task=${event.task.id}`}>{event.task.title}</Link></>}
+          </p>
+        )}
         {google && !inGoogle && (
           <label className="row small" style={{ gap: 6 }}>
             <input type="checkbox" checked={toGoogle} onChange={(e) => setToGoogle(e.target.checked)} />
