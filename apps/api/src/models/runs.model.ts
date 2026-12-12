@@ -1,6 +1,6 @@
 // Database queries for runs. Each runs inside the caller's tenant transaction.
 import { schema } from "@uswah/db";
-import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import { type Tx } from "../tools/types.js";
 
 const { aiEmployees, approvals, jobDescriptionVersions: versions, projects, runJobs, taskComments, taskRuns, tasks, usageRecords, memories, knowledgeDocuments, feedbackItems } = schema;
@@ -110,9 +110,10 @@ export function selectDecidedRequests(tx: Tx, orgId: string, taskId: string) {
     .where(and(eq(approvals.taskId, taskId), eq(approvals.organizationId, orgId))).orderBy(asc(approvals.createdAt));
 }
 
-export function selectNotes(tx: Tx, orgId: string, employeeId: string) {
+/** The employee's own notes, and the notes of the whole project (team notes), pinned first and newest first. */
+export function selectNotes(tx: Tx, orgId: string, employeeId: string, projectId: string) {
   return tx.select({ id: memories.id, content: memories.content, pinned: memories.pinned }).from(memories)
-    .where(and(eq(memories.employeeId, employeeId), eq(memories.organizationId, orgId)))
+    .where(and(eq(memories.organizationId, orgId), or(eq(memories.employeeId, employeeId), and(isNull(memories.employeeId), eq(memories.projectId, projectId)))))
     .orderBy(desc(memories.pinned), desc(memories.createdAt));
 }
 

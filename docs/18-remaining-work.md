@@ -14,7 +14,7 @@ Built one at a time, in this order. Each is updated here when it is done.
 | 1 | Team calendar and feedback inbox saved on the server | ✅ 11 December 2026 |
 | 2 | Sprints, labels and attachments on tasks | ✅ 11 December 2026 |
 | 3 | Daily and weekly reports | ✅ 12 December 2026 (counted from the data, no model; email and Slack delivery not built) |
-| 4 | Shared team memory, and learning from corrections | ❌ |
+| 4 | Shared team memory, and learning from corrections | ✅ 12 December 2026 (not tried with the real model) |
 | 5 | Replying to email and comments, GitLab merge requests | ❌ |
 | 6 | Undoing what an employee did | ❌ |
 | 7 | Workflow builder | ❌ |
@@ -98,7 +98,7 @@ Built one at a time, in this order. Each is updated here when it is done.
 | Tools | TOOL-1, 3, 5, 6 ✅ · TOOL-4 🟡 (off, read or write; no per-action choice) | TOOL-2 custom MCP ❌ P2 |
 | Tasks | TASK-1 (labels, sprint, files) and TASK-2 to 8 ✅ (no "Blocked" state) | "retry with instructions" ❌ P2 |
 | Chat | COM-1 (no attachments), COM-5 to 8 ✅ | COM-2 voice ❌ P3 · COM-3 add a person to a call ❌ P3 · COM-4 screen share ❌ P3 |
-| Memory | MEM-1, 2, 4 (uploads and web pages) ✅ | MEM-3 shared team memory ❌ P2 · MEM-4 Notion and Drive sync ❌ P2 · MEM-5 citations 🟡 P2 |
+| Memory | MEM-1, 2, 4 (uploads and web pages) ✅ | MEM-3 shared team memory ✅ · MEM-4 Notion and Drive sync ❌ P2 · MEM-5 citations 🟡 P2 |
 | Approvals | APR-1 (no risk level), APR-2, APR-3 (in app and email) ✅ · ACT-1 ✅ · ACT-3 ✅ | ACT-2 rollback ❌ P2 · approvals from Slack ❌ P2 |
 | Computers | | CPU-1 to 5 ❌ P3 |
 | Automation | WF-2 recurring tasks ✅ | WF-1 workflow builder, WF-3 run history, WF-4 error policies, WF-5 versions ❌ P2 |
@@ -121,7 +121,7 @@ The design in `docs/10` describes a loop of plan, act, check and report that the
 | System | State | Missing, in priority order |
 |---|---|---|
 | 1 Intelligence | 🟡 | A backup model, model choice by difficulty, shortening long conversations (P2) |
-| 2 Memory | 🟡 | Automatic note writing and merging of duplicates, ranking by recency, shared team memory (P2) |
+| 2 Memory | 🟡 | Automatic note writing and merging of duplicates, ranking by recency (P2); shared team memory and lessons from corrections ✅ |
 | 3 Planning | 🟡 | A stored plan for each run (P1, with the loop below) |
 | 4 Skills | 🟡 | A library of reusable playbooks (P2; v2 in `docs/16`) |
 | 5 Tools | ✅ | Depth: email replies, GitLab merge requests, replying to comments, custom MCP (P2) |

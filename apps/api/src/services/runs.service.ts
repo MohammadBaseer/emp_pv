@@ -90,7 +90,7 @@ export function createRunStarter({ registry, llm, dailyRunLimit, embedder }: { r
       const comments = await selectComments(tx, orgId, taskId);
       const subtasks = await selectSubtaskTitles(tx, orgId, taskId);
       const decided = await selectDecidedRequests(tx, orgId, taskId);
-      const allNotes = await selectNotes(tx, orgId, employee.id);
+      const allNotes = await selectNotes(tx, orgId, employee.id, task.projectId);
       const documents = await selectDocuments(tx, orgId, task.projectId);
       const asked = [task.title, task.descriptionMd, ...comments.map((c) => c.bodyMd)].join("\n");
       // By words, and by meaning too when there are more documents or notes than fit.
