@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  LuActivity, LuBell, LuBookOpen, LuCalendarDays, LuColumns3, LuRepeat, LuFileText, LuFolders, LuInbox, LuLayoutDashboard, LuLogOut,
+  LuActivity, LuBell, LuChartColumn, LuBookOpen, LuCalendarDays, LuColumns3, LuRepeat, LuFileText, LuFolders, LuInbox, LuLayoutDashboard, LuLogOut,
   LuNetwork, LuOctagonX, LuUserCog, LuBuilding2, LuPanelLeftClose, LuPanelLeftOpen, LuPlug, LuRotateCcw, LuShieldCheck, LuSparkles, LuUsers,
 } from "react-icons/lu";
 import { LiveChat } from "@/features/conversation/LiveChat";
@@ -71,6 +71,7 @@ export function AppShell({ projectId, children }: { projectId: string; children:
   const oversight = [
     { href: routes.approvals(projectId), label: "Approvals", icon: <LuShieldCheck />, badge: approvals },
     { href: routes.activity(projectId), label: "Activity", icon: <LuActivity /> },
+    { href: routes.reports(projectId), label: "Reports", icon: <LuChartColumn /> },
     { href: routes.knowledge(projectId), label: "Knowledge", icon: <LuBookOpen /> },
     { href: routes.organization(projectId), label: "Organization", icon: <LuBuilding2 /> },
     { href: routes.members(projectId), label: "Members", icon: <LuUserCog /> },

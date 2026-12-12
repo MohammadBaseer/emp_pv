@@ -13,7 +13,7 @@ Built one at a time, in this order. Each is updated here when it is done.
 |---|---|---|
 | 1 | Team calendar and feedback inbox saved on the server | ✅ 11 December 2026 |
 | 2 | Sprints, labels and attachments on tasks | ✅ 11 December 2026 |
-| 3 | Daily and weekly reports | ❌ |
+| 3 | Daily and weekly reports | ✅ 12 December 2026 (counted from the data, no model; email and Slack delivery not built) |
 | 4 | Shared team memory, and learning from corrections | ❌ |
 | 5 | Replying to email and comments, GitLab merge requests | ❌ |
 | 6 | Undoing what an employee did | ❌ |
@@ -102,7 +102,7 @@ Built one at a time, in this order. Each is updated here when it is done.
 | Approvals | APR-1 (no risk level), APR-2, APR-3 (in app and email) ✅ · ACT-1 ✅ · ACT-3 ✅ | ACT-2 rollback ❌ P2 · approvals from Slack ❌ P2 |
 | Computers | | CPU-1 to 5 ❌ P3 |
 | Automation | WF-2 recurring tasks ✅ | WF-1 workflow builder, WF-3 run history, WF-4 error policies, WF-5 versions ❌ P2 |
-| Calendar, feedback | CAL-1 team calendar ✅ (events, due dates, coming recurring tasks) · FB-1 feedback inbox ✅ (added by hand) | Google Calendar sync, feedback arriving by itself from a form or email, triage by an employee ❌ P2 |
+| Calendar, feedback | CAL-1 team calendar ✅ (events, due dates, coming recurring tasks) · FB-1 feedback inbox ✅ (added by hand) | Coming recurring tasks sent to Google Calendar (the rest of the calendar, including Google sync and the events AI employees add, is ✅ 12 December 2026), feedback arriving by itself from a form or email, triage by an employee ❌ P2 |
 | Dashboard, notifications | DASH-1 ✅ · NOT-1 in app and approval email ✅ | notifications by Slack, per-channel settings ❌ P2 |
 
 ## 4. Pages that the sitemap lists (`docs/04`) and do not exist
@@ -130,7 +130,7 @@ The design in `docs/10` describes a loop of plan, act, check and report that the
 | 8 Learning | ❌ | Learning from edits and "request changes", suggested job description changes (P2; v2 in `docs/16`) |
 | 9 Self-review | ✅ | Each answer is checked against the job description and may be rewritten once (11 December 2026); not yet tried with the real model |
 | 10 Autonomy | 🟡 | Starting work by itself, working hours (P2) |
-| 11 Reporting | 🟡 | Daily or weekly summaries, per-employee performance, cost per task (P2) |
+| 11 Reporting | 🟡 | Daily and weekly reports with a row for each employee ✅ (12 December 2026). Left: cost per task, sending them by email or Slack, an AI-written summary (P2) |
 | 12 Governance | ✅ | A risk level on requests, outbound data checks, rollback (P1 and P2) |
 | 13 Perception | 🟡 | Attachments and images, incoming events, awareness of teammates' work (P2) |
 | 14 Proactive lifecycle | 🟡 | Scheduled follow-ups, reflection after a task, monitoring (P2) |

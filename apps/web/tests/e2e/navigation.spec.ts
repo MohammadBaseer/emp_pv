@@ -21,6 +21,7 @@ const PAGES: [string, string | RegExp][] = [
   ["Tools", "Tools"],
   ["Approvals", "Approvals"],
   ["Activity", "Activity"],
+  ["Reports", "Reports"],
   ["Knowledge", "Knowledge"],
 ];
 
@@ -73,7 +74,7 @@ test("pages render without console errors", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  for (const path of ["", "/team", "/kanban", "/employees", "/employees/nadia", "/employees/quinn", "/employees/new", "/approvals", "/activity", "/calendar"]) {
+  for (const path of ["", "/team", "/kanban", "/employees", "/employees/nadia", "/employees/quinn", "/employees/new", "/approvals", "/activity", "/reports", "/calendar"]) {
     await page.goto(`/p/northstar${path}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1); // one h1 per page
   }

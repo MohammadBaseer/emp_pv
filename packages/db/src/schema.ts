@@ -813,3 +813,30 @@ export const taskAttachments = pgTable(
     index().on(t.taskId),
   ],
 );
+
+// A daily or weekly report of what happened in a project, counted from the data when it is made (no model writes it). The period is in UTC.
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** daily or weekly. */
+    kind: text("kind").notNull(),
+    /** The first and the last day of the period (the same day for a daily report; a Monday and a Sunday for a weekly one). */
+    periodStart: date("period_start", { mode: "string" }).notNull(),
+    periodEnd: date("period_end", { mode: "string" }).notNull(),
+    /** False while the period is not over: a report asked for in the middle of it is replaced when the period ends. */
+    final: boolean("final").notNull().default(false),
+    /** What was counted; its shape is versioned by `v`. Text in it is from tasks and approvals: only ever shown as text. */
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    /** Empty for a report made by itself at the end of the period. */
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "reports_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    unique("reports_period_unique").on(t.projectId, t.kind, t.periodStart),
+    index().on(t.projectId, t.kind, t.periodStart),
+  ],
+);
