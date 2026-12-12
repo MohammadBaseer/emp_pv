@@ -1,6 +1,6 @@
 // Database queries for chat. Each runs inside the caller's tenant transaction.
 import { schema } from "@uswah/db";
-import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { type Tx } from "../tools/types.js";
 
 const { aiEmployees, chatMessages, jobDescriptionVersions: versions, knowledgeDocuments, memories, projects, usageRecords } = schema;
@@ -38,9 +38,10 @@ export function findApprovedJob(tx: Tx, orgId: string, jobDescriptionId: string)
   return tx.select().from(versions).where(and(eq(versions.jobDescriptionId, jobDescriptionId), eq(versions.organizationId, orgId), eq(versions.status, "approved")));
 }
 
-export function selectNotes(tx: Tx, orgId: string, id: string) {
+/** The employee's own notes, and the notes of the whole project (team notes), pinned first and newest first. */
+export function selectNotes(tx: Tx, orgId: string, id: string, projectId: string) {
   return tx.select({ id: memories.id, content: memories.content, pinned: memories.pinned }).from(memories)
-    .where(and(eq(memories.employeeId, id), eq(memories.organizationId, orgId)))
+    .where(and(eq(memories.organizationId, orgId), or(eq(memories.employeeId, id), and(isNull(memories.employeeId), eq(memories.projectId, projectId)))))
     .orderBy(desc(memories.pinned), desc(memories.createdAt));
 }
 

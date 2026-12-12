@@ -237,7 +237,10 @@ export const memories = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     organizationId: uuid("organization_id").notNull(),
     projectId: uuid("project_id").notNull(),
-    employeeId: uuid("employee_id").notNull(),
+    /** The employee that remembers it. Empty for a team note, which every employee of the project is given. */
+    employeeId: uuid("employee_id"),
+    /** Who made it: a person, or `learned` (suggested from a correction, and accepted by a person). */
+    source: text("source").notNull().default("person"),
     type: memoryType("type").notNull().default("fact"),
     content: text("content").notNull(),
     pinned: boolean("pinned").notNull().default(false),
@@ -838,5 +841,32 @@ export const reports = pgTable(
     foreignKey({ name: "reports_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
     unique("reports_period_unique").on(t.projectId, t.kind, t.periodStart),
     index().on(t.projectId, t.kind, t.periodStart),
+  ],
+);
+
+// What an employee may learn from a correction: a person edited its draft, or rejected it and said why. A model writes one short note
+// from it; nothing is remembered until a person accepts it (as a note of that employee, or of the whole team).
+export const memorySuggestions = pgTable(
+  "memory_suggestions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    employeeId: uuid("employee_id").notNull().references(() => aiEmployees.id, { onDelete: "cascade" }),
+    /** The request that was corrected. One suggestion at most for each. */
+    approvalId: uuid("approval_id").notNull().references(() => approvals.id, { onDelete: "cascade" }),
+    /** edited or rejected. */
+    cause: text("cause").notNull(),
+    content: text("content").notNull(),
+    /** pending, accepted or dismissed. */
+    status: text("status").notNull().default("pending"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamptz("decided_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "memory_suggestions_project_fk", columns: [t.projectId, t.organizationId], foreignColumns: [projects.id, projects.organizationId] }).onDelete("cascade"),
+    unique("memory_suggestions_approval_unique").on(t.approvalId),
+    index().on(t.employeeId, t.status),
   ],
 );

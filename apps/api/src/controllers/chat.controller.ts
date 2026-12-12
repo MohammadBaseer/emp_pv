@@ -75,7 +75,7 @@ export function chatController(db: Db, llm: Llm | undefined, dailyRunLimit: numb
         if (found.monthlyBudgetCents && (await spentThisMonth(tx, orgId, id)) >= found.monthlyBudgetCents * MICRO_PER_CENT) {
           return { refuse: () => sendError(res, 429, "budget_reached", `${found.name} has used this month's budget`) };
         }
-        const allNotes = await selectNotes(tx, orgId, id);
+        const allNotes = await selectNotes(tx, orgId, id, found.projectId);
         const documents = await selectDocuments(tx, orgId, found.projectId);
         const recent = await selectRecent(tx, orgId, id, userId, HISTORY_MESSAGES);
         // Newest first until it is too long, then back in order.

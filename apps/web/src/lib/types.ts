@@ -82,7 +82,7 @@ export interface Memory {
   content: string;
   type: MemoryType;
   pinned: boolean;
-  source: "manual" | "conversation" | "task" | "system";
+  source: "manual" | "learned" | "conversation" | "task" | "system";
   createdAt: number;
   editedAt?: number;
 }

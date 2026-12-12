@@ -222,6 +222,7 @@ describe("approvals", () => {
 
     await agent.post(`${url}/runs`).expect(202);
     await waits();
+    const runCalls = () => model.mock.calls.filter((c) => c[0].tools);
     expect(model.mock.calls[0][0].tools).toMatchObject([{ name: "propose_subtasks" }, { name: "propose_memory" }, { name: "ask_question" }]);
     const [first] = await pending();
     expect(first).toMatchObject({ taskId: task.id, summary: "Add 2 subtasks" });
@@ -249,15 +250,15 @@ describe("approvals", () => {
     model.mockImplementationOnce(async () => ({ text: "Carried on", inputTokens: 1, outputTokens: 1 }));
     await agent.post(`${url}/runs`).send({ continue: true }).expect(202);
     await vi.waitFor(async () => expect((await agent.get(url)).body.status).toBe("needs_review"));
-    expect(model.mock.calls[1][0].prompt).toContain("- Add 2 subtasks: approved and carried out");
-    expect(model.mock.calls[1][0].prompt).toContain("Carry on with what is left");
+    expect(runCalls()[1][0].prompt).toContain("- Add 2 subtasks: approved and carried out");
+    expect(runCalls()[1][0].prompt).toContain("Carry on with what is left");
     // The latest run asked for nothing, so there is nothing more to continue from.
     expect((await agent.post(`${url}/runs`).send({ continue: true })).status).toBe(409);
 
     await agent.post(`${url}/review`).send({ decision: "changes" });
     await agent.post(`${url}/runs`).expect(202);
     await waits();
-    expect(model.mock.calls[2][0].prompt).toContain("Only this");
+    expect(runCalls()[2][0].prompt).toContain("Only this");
     const [second] = await pending();
     expect((await decide(second.id, { decision: "reject", note: "Not needed" })).body.status).toBe("rejected");
     expect(await all()).toHaveLength(2);

@@ -310,10 +310,10 @@ export const jobs = {
   },
 };
 
-interface ApiMemory { id: string; employeeId: string; type: MemoryType; content: string; pinned: boolean; createdAt: string; editedAt: string | null }
+interface ApiMemory { id: string; employeeId: string; type: MemoryType; content: string; pinned: boolean; createdAt: string; editedAt: string | null; source?: string }
 
 const toMemory = (m: ApiMemory): Memory => ({
-  id: m.id, employeeId: m.employeeId, type: m.type, content: m.content, pinned: m.pinned, source: "manual",
+  id: m.id, employeeId: m.employeeId, type: m.type, content: m.content, pinned: m.pinned, source: m.source === "learned" ? "learned" : "manual",
   createdAt: Date.parse(m.createdAt), editedAt: m.editedAt ? Date.parse(m.editedAt) : undefined,
 });
 

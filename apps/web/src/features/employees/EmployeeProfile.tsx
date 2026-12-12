@@ -16,6 +16,7 @@ import { routes } from "@/lib/routes";
 import { byId, conversationsWith, STATUS_LABEL, taskKey } from "@/lib/selectors";
 import { actions, useAppState } from "@/lib/store";
 import { ui } from "@/lib/ui-store";
+import { TeamMemory } from "@/features/employees/TeamMemory";
 import { GitHubAccess } from "@/features/tools/GitHubAccess";
 import { SlackAccess } from "@/features/tools/SlackAccess";
 import { useSlack } from "@/features/tools/useSlack";
@@ -229,7 +230,7 @@ function MemoryTab({ e, state }: { e: Employee; state: AppState }) {
                   <span suppressHydrationWarning>{formatDateTime(m.createdAt)}</span>
                   {m.editedAt && <span className="faint" suppressHydrationWarning>Edited {formatDateTime(m.editedAt)}</span>}
                   <span className="badge">{m.type}</span>
-                  <span className="badge">{m.source === "manual" ? (demo ? "Added by you" : "Added by your team") : m.source === "system" ? "System" : `Learned from ${m.source}`}</span>
+                  <span className="badge">{m.source === "manual" ? (demo ? "Added by you" : "Added by your team") : m.source === "system" ? "System" : m.source === "learned" ? "Learned from a correction" : `Learned from ${m.source}`}</span>
                   {m.pinned && <span className="badge warning">Pinned</span>}
                 </div>
                 {editing === m.id ? (
@@ -255,6 +256,7 @@ function MemoryTab({ e, state }: { e: Employee; state: AppState }) {
           ))}
         </div>
       )}
+      {!demo && <TeamMemory e={e} />}
       {deleting && (
         <ConfirmDialog title="Delete this memory?" body={`${e.name} will no longer use it. This can't be undone.`} confirmLabel="Delete" danger onCancel={() => setDeleting(null)}
           onConfirm={() => { const note = memories.find((m) => m.id === deleting); if (note) save(memory.remove(note), "Memory deleted"); setDeleting(null); }} />

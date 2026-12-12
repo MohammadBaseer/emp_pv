@@ -79,6 +79,7 @@ import { inboxRoutes } from "./routes/inbox.routes.js";
 import { questionTool } from "./tools/question.js";
 import { createRecurringSweep } from "./jobs/recurring-tasks.js";
 import { createReportSweep } from "./jobs/reports.js";
+import { createLearner } from "./services/corrections.service.js";
 import { reportsRoutes } from "./routes/reports.routes.js";
 import { recurringRoutes } from "./routes/recurring.routes.js";
 import { createRateLimits, type RateLimitOptions } from "./middleware/rate-limit.js";
@@ -255,7 +256,7 @@ export function createApp({
     app.locals.reporter = reporter;
     api.use(errorReportingRoutes(db, vault, platform, reporter));
     api.use(githubSetupRoutes(db, { provider, vault, state, fetcher: githubFetch, web: webOrigin, platform }));
-    api.use(approvalRoutes(db, tools, approvalTiming));
+    api.use(approvalRoutes(db, tools, approvalTiming, llm && createLearner(db, llm)));
     api.use(usageRoutes(db, dailyRunLimit));
     api.use(modelRoutes(db, llm));
     api.use(invitationRoutes(db, { auth, webOrigin, platform, mailer }));

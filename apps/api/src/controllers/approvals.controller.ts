@@ -13,6 +13,7 @@ import { type ToolRegistry } from "../tools/registry.js";
 import { ActionError, type ExternalAction } from "../tools/types.js";
 import { findProject, selectApprovals, lockApproval, findProjectArchived, findEmployeeStatus, saveDecision, insertComment, reopenApproval, saveResultUrl } from "../models/approvals.model.js";
 import { releaseTask } from "../services/approvals.service.js";
+import type { Learner } from "../services/corrections.service.js";
 
 const { approvals } = schema;
 
@@ -22,7 +23,7 @@ const isId = (value: unknown): value is string => z.uuid().safeParse(value).succ
 
 const notFound = (res: Response, what: string) => sendError(res, 404, "not_found", `${what} not found`);
 
-export function approvalController(db: Db, registry: ToolRegistry, timing: ApprovalTiming = DEFAULT_APPROVAL_TIMING) {
+export function approvalController(db: Db, registry: ToolRegistry, timing: ApprovalTiming = DEFAULT_APPROVAL_TIMING, learn?: Learner) {
   const decision = z.strictObject({
     decision: z.enum(["approve", "reject"]),
     note: z.string().trim().max(10_000).optional(),
@@ -119,7 +120,10 @@ export function approvalController(db: Db, registry: ToolRegistry, timing: Appro
         });
         res.json(saved);
       };
-    }).then((respond) => respond());
+    }).then((respond) => respond()).then(() => {
+      // A correction (an edit, or a rejection with a reason) may hold a lasting preference: ask for it after the person has their answer.
+      if (learn && res.statusCode < 300) return learn(orgId, approvalId);
+    });
   };
 
   return { listApprovals, decideApproval };
