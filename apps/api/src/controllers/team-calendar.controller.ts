@@ -8,7 +8,8 @@ import { type Db } from "../utils/db.js";
 import { nextRun } from "../services/recurring.service.js";
 import type { Calendar, TeamEvent } from "../integrations/calendar.js";
 import { GoogleError, type Google } from "../integrations/google-api.js";
-import { projectGoogleConnected, projectGoogleToken } from "../models/google-connections.model.js";
+import { googleRefreshToken, projectGoogleConnected, projectGoogleToken } from "../models/google-connections.model.js";
+import type { Tx } from "../tools/types.js";
 import type { Vault } from "../utils/vault.js";
 import { googleEventDays, eventTimesProblem, EVENT_KINDS } from "../services/team-calendar.service.js";
 import { findProject, selectEvents, selectActiveRules, selectGoogleEventIds, lockProject, countEvents, insertEvent, updateEventValues, findEvent, setGoogleEvent, deleteEventById, type EventValues } from "../models/team-calendar.model.js";
@@ -71,6 +72,12 @@ const isId = (value: unknown): value is string => z.uuid().safeParse(value).succ
 const notFound = (res: Response, what: string) => sendError(res, 404, "not_found", `${what} not found`);
 
 export function teamCalendarController(db: Db, { vault, google, calendar }: CalendarGoogle, now: () => Date = () => new Date()) {
+  // An event an AI employee made is in the calendar its own connection points at, so changes to it use that connection; any other event uses the project's.
+  const tokenFor = async (tx: Tx, orgId: string, event: { projectId: string; createdByEmployeeId: string | null }) => {
+    if (!vault) return undefined;
+    return event.createdByEmployeeId ? googleRefreshToken(tx, vault, orgId, event.createdByEmployeeId, "calendar") : projectGoogleToken(tx, vault, orgId, event.projectId, "calendar");
+  };
+
   const getCalendar = async (req: Request, res: Response) => {
     const { orgId, projectId } = req.params as { orgId: string; projectId: string };
     const input = parse(res, range, req.query);
@@ -205,7 +212,7 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
     if (!event) return notFound(res, "Event");
     // Changing what is in Google, or putting it there, is outside Uswah: admins and owners only.
     if ((event.googleEventId || toGoogle) && !mayUseGoogle(res.locals.role)) return sendError(res, 403, "forbidden", "Only an admin or owner can change an event that is in Google Calendar");
-    const refresh = (event.googleEventId || toGoogle) && vault ? await withOrg(db, orgId, (tx) => projectGoogleToken(tx, vault, orgId, event.projectId, "calendar")) : undefined;
+    const refresh = event.googleEventId || toGoogle ? await withOrg(db, orgId, (tx) => tokenFor(tx, orgId, event)) : undefined;
     if (toGoogle && !event.googleEventId && !refresh) return sendError(res, 409, "conflict", "Google Calendar is not connected for this project. Connect it on Integration Tools first.");
     const [updated] = await withOrg(db, orgId, (tx) => updateEventValues(tx, orgId, eventId, values, !mayUseGoogle(res.locals.role)));
     if (!updated) {
@@ -236,7 +243,7 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
     if (!event) return notFound(res, "Event");
     if (event.googleEventId) {
       if (!mayUseGoogle(res.locals.role)) return sendError(res, 403, "forbidden", "Only an admin or owner can delete an event that is in Google Calendar");
-      const refresh = vault ? await withOrg(db, orgId, (tx) => projectGoogleToken(tx, vault, orgId, event.projectId, "calendar")) : undefined;
+      const refresh = await withOrg(db, orgId, (tx) => tokenFor(tx, orgId, event));
       // Without a connection (or when asked to keep it) there is nothing to ask Google; the event stays there and is only removed here.
       if (refresh && !keepInGoogle) {
         try {
@@ -251,7 +258,7 @@ export function teamCalendarController(db: Db, { vault, google, calendar }: Cale
     const [gone] = await withOrg(db, orgId, (tx) => deleteEventById(tx, orgId, eventId));
     if (!gone) return notFound(res, "Event");
     // Say so when it is still in Google, instead of leaving the person to think it is gone from there too.
-    if (event.googleEventId && (keepInGoogle || !(vault && (await withOrg(db, orgId, (tx) => projectGoogleToken(tx, vault, orgId, event.projectId, "calendar")))))) {
+    if (event.googleEventId && (keepInGoogle || !(await withOrg(db, orgId, (tx) => tokenFor(tx, orgId, event))))) {
       return res.status(200).json({ notice: "Removed here only. The event is still in Google Calendar: delete it there yourself." });
     }
     res.status(204).end();

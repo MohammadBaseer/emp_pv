@@ -67,7 +67,7 @@ export function selectGoogleEventIds(tx: Tx, orgId: string, projectId: string) {
 }
 
 export function findEvent(tx: Tx, orgId: string, eventId: string) {
-  return tx.select({ ...shown, projectId: events.projectId }).from(events)
+  return tx.select({ ...shown, projectId: events.projectId, createdByEmployeeId: events.createdByEmployeeId }).from(events)
     .where(and(eq(events.id, eventId), eq(events.organizationId, orgId)));
 }
 

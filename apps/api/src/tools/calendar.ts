@@ -6,7 +6,7 @@ import type { Calendar, CalendarEvent } from "../integrations/calendar.js";
 import type { Vault } from "../utils/vault.js";
 import { GoogleError, type Google } from "../integrations/google-api.js";
 import { employeeGoogle, googleRefreshToken } from "../models/google-connections.model.js";
-import { insertEmployeeEvent } from "../models/team-calendar.model.js";
+import { countEvents, insertEmployeeEvent } from "../models/team-calendar.model.js";
 import type { Db } from "../utils/db.js";
 import { ActionError, type AgentTool, type Refusal } from "./types.js";
 
@@ -16,6 +16,7 @@ const MAX_TEXT = 2_000;
 const EVENTS = 15;
 const DAYS = 14;
 const MAX_HOURS = 24 * 7;
+const MAX_EVENTS = 1_000;
 
 const when = z.iso.datetime({ offset: true });
 const eventText = z.strictObject({
@@ -116,13 +117,21 @@ export function calendarTool({ db, google, calendar, vault }: { db: Db; google: 
           }
           // The event is made. Keep it on the team calendar too, with who made it, so that it can be seen and changed there. If this fails
           // the event still exists in Google, and shows there as an event of Google Calendar.
-          await withOrg(db, approval.organizationId, (inner) => insertEmployeeEvent(inner, approval.organizationId, {
+          await withOrg(db, approval.organizationId, async (inner) => {
+            // The same limit as an event added by hand.
+            const [{ total }] = await countEvents(inner, approval.organizationId, approval.projectId);
+            if (total >= MAX_EVENTS) return;
+            await insertEmployeeEvent(inner, approval.organizationId, {
             projectId: approval.projectId, taskId: approval.taskId, employeeId: approval.employeeId, googleEventId: made!.id,
             values: {
               title: event.title, day: event.start.slice(0, 10), kind: "meeting", startsAt: new Date(event.start), endsAt: new Date(event.end),
               description: event.description || null, location: event.location || null,
             },
-          })).catch(() => undefined);
+            });
+          }).catch((error: unknown) => {
+            // Nobody can undo the event now: say so in the log (no names or text), the approval still succeeds.
+            console.error("The calendar event was made but could not be kept on the team calendar:", error instanceof Error ? error.name : "error");
+          });
           return made.link;
         },
       };
